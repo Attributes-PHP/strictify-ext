@@ -71,7 +71,47 @@ In loose mode:
 - Scalars are coerced to the declared type in loose mode.
 - `DateTimeInterface`-typed properties hydrate from date strings such as `1994-01-01T09:00:00+00:00`.
 - Properties typed with a `BaseModel` class hydrate recursively from nested arrays — see [Nested models and arrays](/guides/nested-models/).
+- Enum-typed properties accept cases of that enum and coerce backing values (backed enums) or case names (pure enums) to the matching case in both modes — see [Enums](#enums).
 - Union-typed properties keep the raw value's type when it already matches one of the arms; otherwise coercion follows the fixed arm order described above.
+
+## Enums
+
+A property typed with a PHP enum accepts that enum's cases — backed (`string` or `int`) and pure (non-backed) alike — and also coerces a scalar to the matching case, in both strict and loose mode: the backing value for backed enums, the case name for pure enums. A value with no matching case fails with an error listing the allowed cases: backing values for backed enums, case names for pure ones:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Exceptions\ValidationException;
+use function Attributes\Strictify\validate;
+
+enum Suit: string
+{
+    case Hearts = 'hearts';
+    case Spades = 'spades';
+}
+
+enum Level
+{
+    case Low;
+    case High;
+}
+
+class Card extends BaseModel
+{
+    public Suit $suit;   // string-backed enum
+    public Level $level; // pure (non-backed) enum
+}
+
+$card = validate(['suit' => 'hearts', 'level' => 'Low'], new Card());
+echo $card->suit->value, ' ', $card->level->name, "\n"; // hearts Low
+
+try {
+    validate(['suit' => 'diamonds', 'level' => 'Low'], new Card());
+} catch (ValidationException $e) {
+    print_r($e->getErrors()); // Array ( [suit] => Array ( [0] => Must be 'hearts' or 'spades' ) )
+}
+```
 
 ## Hooks
 

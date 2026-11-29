@@ -38,6 +38,7 @@ Returns the passed `$model` instance with every property populated from `$rawDat
 - Scalars are coerced to the declared type in [loose mode](/guides/validating-payloads/#strict-and-loose-mode).
 - `DateTimeInterface`-typed properties hydrate from date strings such as `1994-01-01T09:00:00+00:00`.
 - Properties typed with a `BaseModel` class hydrate recursively from nested arrays.
+- Enum-typed properties accept cases of that enum and coerce backing values (backed enums) or case names (pure enums) to the matching case in both modes — see [Enums](/guides/validating-payloads/#enums).
 - Union-typed properties keep the raw value's type when it already matches one of the arms; otherwise the engine coerces them in its fixed order (`int` → `float` → `string` → `bool`), never in declaration order — see [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
 
 ## Exceptions
@@ -58,6 +59,7 @@ Returns the passed `$model` instance with every property populated from `$rawDat
 | Strict vs loose mode | Strict by default; `#[ModelConfigs(strict: false)]` enables scalar coercion | [Validating payloads](/guides/validating-payloads/#strict-and-loose-mode) |
 | Aliases | `#[Alias]` maps one input key; `aliasGenerator` transforms all keys; resolved names appear in error paths | [Aliases](/guides/aliases/) |
 | Nested models & arrays | `BaseModel` properties hydrate recursively; `Sequence`/`Union`/`Intersection`/`Dict` shape arrays | [Nested models and arrays](/guides/nested-models/) |
+| Enums | Enum-typed properties accept cases of the enum and coerce a scalar (backing value, or case name for pure enums) to the matching case in both strict and loose mode; the error lists the allowed cases | [Validating payloads](/guides/validating-payloads/#enums) |
 | Constraints | Value-level rules via constraint attributes, running after the type check | [Constraints](/constraints/) |
 | Error messages | `Must be <type>` defaults; per-property `ErrorMessage`; translatable via `ErrorTranslator::set()` | [Error messages](/guides/error-messages/) |
 | Sensitive fields | `#[Sensitive]` keeps values out of `toDict()`, error messages and debug output | [Sensitive data](/guides/sensitive-data/) |

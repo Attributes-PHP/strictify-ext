@@ -3,6 +3,8 @@
 #include "zend_type_info.h"
 #include "zend_types.h"
 #include "Zend/zend_API.h"
+#include "Zend/zend_compile.h"
+#include "Zend/zend_enum.h"
 #include "Zend/zend_exceptions.h"
 #include "../as_model_configs.h"
 #include "../as_base_model.h"
@@ -58,6 +60,7 @@ void as_shutdown_typehint_validator(void)
 static zend_class_entry *resolve_single_class_type(zend_string *name, zend_class_entry *self_ce);
 static bool handle_intersection(as_field *field, as_property_info *prop_info, const zend_type *value_type);
 static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_model_configs_properties *properties, as_compiled_field *cf);
+static bool coerce_enum(zval *value, zend_class_entry *ce);
 static bool is_datetime_class(zend_class_entry *ce);
 static bool is_basemodel_class_type_hint(as_property_info *prop_info, const zend_type *property_type);
 static bool validate_intersection_group(as_field *field, as_compiled_field *cf, as_property_info *prop_info, zval *errors);
@@ -191,14 +194,72 @@ static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_model_c
 }
 
 /*
+ * Resolves a value to an enum case: the backing value for backed enums
+ * (string or int) and the case name for pure enums. Runs in both strict
+ * and loose mode, like the string-to-DateTime coercion. Case objects are
+ * owned by the class constants table, so the field value takes its own
+ * reference.
+ */
+static bool coerce_enum(zval *value, zend_class_entry *ce)
+{
+    if (Z_TYPE_P(value) == IS_OBJECT) {
+        return instanceof_function(Z_OBJCE_P(value), ce);
+    }
+
+    zend_object *case_obj = NULL;
+
+    if (ce->enum_backing_type == IS_STRING && Z_TYPE_P(value) == IS_STRING) {
+        if (zend_enum_get_case_by_value(&case_obj, ce, 0, Z_STR_P(value), true) == FAILURE) {
+            return false;
+        }
+    } else if (ce->enum_backing_type == IS_LONG && Z_TYPE_P(value) == IS_LONG) {
+        if (zend_enum_get_case_by_value(&case_obj, ce, Z_LVAL_P(value), NULL, true) == FAILURE) {
+            return false;
+        }
+    } else if (ce->enum_backing_type == IS_UNDEF && Z_TYPE_P(value) == IS_STRING) {
+        // Pure enum: match the case name in the constants table. Unlike
+        // zend_enum_get_case(), this guards the miss instead of asserting.
+        if (ce->type == ZEND_USER_CLASS && !(ce->ce_flags & ZEND_ACC_CONSTANTS_UPDATED)) {
+            if (zend_update_class_constants(ce) == FAILURE) {
+                return false;
+            }
+        }
+        zend_class_constant *c = zend_hash_find_ptr(CE_CONSTANTS_TABLE(ce), Z_STR_P(value));
+        if (c != NULL && (ZEND_CLASS_CONST_FLAGS(c) & ZEND_CLASS_CONST_IS_CASE) != 0) {
+            if (Z_TYPE(c->value) == IS_CONSTANT_AST && zval_update_constant_ex(&c->value, ce) == FAILURE) {
+                return false;
+            }
+            if (Z_TYPE(c->value) == IS_OBJECT) {
+                case_obj = Z_OBJ(c->value);
+            }
+        }
+    } else {
+        return false;
+    }
+
+    if (case_obj == NULL) {
+        return false;
+    }
+
+    zval_ptr_dtor(value);
+    ZVAL_OBJ_COPY(value, case_obj);
+    return true;
+}
+
+/*
  * Validates a value against a single class entry: accepts existing
- * instances, coerces strings for DateTime-like classes and hydrates raw
- * arrays into nested BaseModel instances. Shared with the array type-hint
- * validator, whose arms reuse the exact class semantics.
+ * instances, coerces strings for DateTime-like classes, resolves scalars
+ * to enum cases and hydrates raw arrays into nested BaseModel instances.
+ * Shared with the array type-hint validator, whose arms reuse the exact
+ * class semantics.
  */
 bool as_handle_class_by_ce(as_field *field, as_property_info *prop_info, zend_class_entry *ce, as_model_configs_properties *properties, zval *errors, as_compiled_field *cf)
 {
     ZEND_ASSERT(ce != NULL);
+
+    if (ce->ce_flags & ZEND_ACC_ENUM) {
+        return coerce_enum(field->value, ce);
+    }
 
     if (Z_TYPE_P(field->value) == IS_STRING && is_datetime_class(ce)) {
         return coerce_datetime(field->value, ce, properties, cf);
