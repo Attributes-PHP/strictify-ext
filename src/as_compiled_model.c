@@ -52,6 +52,8 @@
 extern zend_class_entry *datetime_interface_ce;
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
+#include "Zend/zend_compile.h"
+#include "Zend/zend_enum.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_hash.h"
 #include "Zend/zend_interfaces.h"
@@ -1231,16 +1233,18 @@ bool as_compiled_validate_model(zval *raw_data, zval *model, as_model_configs_pr
 }
 
 /*
- * Serializes a single value for toDict: DateTimeInterface -> string,
- * BaseModel -> recursive dict, array -> recurse into elements, else copy.
- * include_sensitive and use_alias propagate into nested models and arrays.
+ * Serializes a single value for toDict: in json mode DateTimeInterface ->
+ * string and enums -> backing value (case name for pure enums), in php
+ * mode both are copied as-is; BaseModel -> recursive dict, array ->
+ * recurse into elements, else copy. include_sensitive, use_alias and mode
+ * propagate into nested models and arrays.
  */
-static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, zval *return_value);
-static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, as_compiled_field *cf, zval *out);
+static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, zval *return_value);
+static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, bool mode_json, as_compiled_field *cf, zval *out);
 
-static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, as_compiled_field *cf, zval *out)
+static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, bool mode_json, as_compiled_field *cf, zval *out)
 {
-    if (Z_TYPE_P(value) == IS_OBJECT && instanceof_function(Z_OBJCE_P(value), datetime_interface_ce)) {
+    if (mode_json && Z_TYPE_P(value) == IS_OBJECT && instanceof_function(Z_OBJCE_P(value), datetime_interface_ce)) {
         zend_string *fmt_str = NULL;
         zval tz_copy;
         ZVAL_UNDEF(&tz_copy);
@@ -1315,6 +1319,19 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
         return true;
     }
 
+    if (mode_json && Z_TYPE_P(value) == IS_OBJECT && (Z_OBJCE_P(value)->ce_flags & ZEND_ACC_ENUM) != 0) {
+        zend_class_entry *enum_ce = Z_OBJCE_P(value);
+        zval rv;
+        zval *backing;
+        if (enum_ce->enum_backing_type != IS_UNDEF) {
+            backing = zend_read_property(enum_ce, Z_OBJ_P(value), "value", sizeof("value") - 1, false, &rv);
+        } else {
+            backing = zend_read_property(enum_ce, Z_OBJ_P(value), "name", sizeof("name") - 1, false, &rv);
+        }
+        ZVAL_COPY(out, backing);
+        return true;
+    }
+
     if (Z_TYPE_P(value) == IS_OBJECT && instanceof_function(Z_OBJCE_P(value), AS_BaseModel_ce)) {
         // Match validate(): a nested model serializes with its own
         // aliasGenerator only (inherited at most from a parent class), never
@@ -1326,7 +1343,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
             return false;
         }
         char nested_generator = use_alias ? nested_props.alias_generator : false;
-        return as_model_to_dict_with_generator(value, nested_generator, include_sensitive, use_alias, out);
+        return as_model_to_dict_with_generator(value, nested_generator, include_sensitive, use_alias, mode_json, out);
     }
 
     if (Z_TYPE_P(value) == IS_ARRAY) {
@@ -1337,7 +1354,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
         ZEND_HASH_FOREACH_KEY_VAL(Z_ARRVAL_P(value), idx, key, el)
         {
             zval serialized;
-            if (!as_serialize_value(el, generator, include_sensitive, use_alias, NULL, &serialized)) {
+            if (!as_serialize_value(el, generator, include_sensitive, use_alias, mode_json, NULL, &serialized)) {
                 zval_ptr_dtor(out);
                 return false;
             }
@@ -1361,11 +1378,12 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
  * matching what validate() expects as input, and the raw property names
  * otherwise. Uninitialized typed properties are skipped, and so are
  * #[Sensitive] properties unless include_sensitive is set (then their
- * real values are serialized). DateTimeInterface values are formatted
- * as strings. Nested BaseModel values recurse under the appropriate
- * generator.
+ * real values are serialized). In json mode DateTimeInterface values are
+ * formatted as strings and enums become their backing value; in php mode
+ * both are kept as-is. Nested BaseModel values recurse under the
+ * appropriate generator.
  */
-static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, zval *return_value)
+static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, zval *return_value)
 {
     zend_class_entry *ce = Z_OBJCE_P(model);
     as_class_plans *plans = get_class_plans(ce);
@@ -1416,7 +1434,7 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
         }
 
         zval serialized;
-        if (!as_serialize_value(slot, generator, include_sensitive, use_alias, cf, &serialized)) {
+        if (!as_serialize_value(slot, generator, include_sensitive, use_alias, mode_json, cf, &serialized)) {
             return false;
         }
         zend_hash_update(Z_ARRVAL_P(return_value), use_alias ? cf->name : cf->prop->name, &serialized);
@@ -1425,7 +1443,7 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
     return true;
 }
 
-bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool use_alias, zval *return_value)
+bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool use_alias, bool mode_json, zval *return_value)
 {
     as_compiled_model *plan = as_get_root_compiled_model(model);
     if (UNEXPECTED(plan == NULL)) {
@@ -1433,5 +1451,5 @@ bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool use_ali
     }
 
     char generator = use_alias ? plan->generator : false;
-    return as_model_to_dict_with_generator(model, generator, include_sensitive, use_alias, return_value);
+    return as_model_to_dict_with_generator(model, generator, include_sensitive, use_alias, mode_json, return_value);
 }

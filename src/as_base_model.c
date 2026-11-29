@@ -28,14 +28,29 @@ ZEND_METHOD(AS_BaseModel, toDict)
 {
     bool include_sensitive = false;
     bool use_alias = false;
+    zend_string *mode = NULL;
 
-    ZEND_PARSE_PARAMETERS_START(0, 2)
+    ZEND_PARSE_PARAMETERS_START(0, 3)
     Z_PARAM_OPTIONAL
     Z_PARAM_BOOL(include_sensitive)
     Z_PARAM_BOOL(use_alias)
+    Z_PARAM_STR(mode)
     ZEND_PARSE_PARAMETERS_END();
 
-    if (!as_compiled_model_to_dict(getThis(), include_sensitive, use_alias, return_value)) {
+    // omitted $mode keeps the arginfo default 'json'
+    bool mode_json = true;
+    if (mode != NULL) {
+        if (zend_string_equals_literal(mode, "json")) {
+            mode_json = true;
+        } else if (zend_string_equals_literal(mode, "php")) {
+            mode_json = false;
+        } else {
+            zend_argument_value_error(3, "must be \"json\" or \"php\", \"%s\" given", ZSTR_VAL(mode));
+            RETURN_THROWS();
+        }
+    }
+
+    if (!as_compiled_model_to_dict(getThis(), include_sensitive, use_alias, mode_json, return_value)) {
         RETURN_THROWS();
     }
 }

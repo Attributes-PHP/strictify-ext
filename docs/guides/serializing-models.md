@@ -1,6 +1,6 @@
 ---
 title: "Guide: serializing models"
-description: "Turn a hydrated model back into a plain array with toDict(): field names, useAlias, DateTime formatting, nesting and sensitive fields."
+description: "Turn a hydrated model back into a plain array with toDict(): field names, useAlias, json/php modes, DateTime formatting, nesting and sensitive fields."
 ---
 
 # Serializing models
@@ -55,8 +55,9 @@ validate($user->toDict(useAlias: true), new User()); // round-trips
 ## Value serialization
 
 - Scalars and arrays (including `Sequence`/`Dict` shapes) are returned as-is, recursing into nested elements.
-- `DateTimeInterface` values are formatted as ISO 8601 strings (`Y-m-d\TH:i:sP`), or with the format/timezone of a `#[DateTime]` constraint on the property.
-- Nested `BaseModel` properties are serialized recursively.
+- `DateTimeInterface` values are formatted as ISO 8601 strings in the default `'json'` mode (`Y-m-d\TH:i:sP`), or with the format/timezone of a `#[DateTime]` constraint on the property.
+- Enum values serialize to their own value in `'json'` mode (backing value, or case name for pure enums) and stay case objects in `'php'` mode.
+- Nested `BaseModel` properties are serialized recursively, with the same `$mode`.
 - Properties marked with [`#[Sensitive]`](/guides/sensitive-data/) are omitted unless `includeSensitive: true` is passed (the flag propagates into nested models and arrays).
 - Uninitialized typed properties are omitted from the output.
 
@@ -88,6 +89,36 @@ $user = validate([
 
 print_r($user->toDict());
 // Array ( [name] => John [address] => Array ( [street] => Main St ) [birthday] => 1994-01-01 )
+```
+
+## Modes: `json` vs `php`
+
+The `$mode` argument controls how `DateTimeInterface` and enum values are serialized, and propagates into nested models and arrays. `'json'` (default) converts them to plain scalars; `'php'` returns them as-is. Any other value throws a `ValueError`.
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\BaseModel;
+use function Attributes\Strictify\validate;
+
+enum Level: string
+{
+    case Low = 'low';
+    case High = 'high';
+}
+
+class Task extends BaseModel
+{
+    public Level $level;
+    public ?\DateTime $due = null;
+}
+
+$task = validate(['level' => 'high', 'due' => '2026-12-01T09:00:00+00:00'], new Task());
+
+var_export($task->toDict()['level']);                    // 'high'
+var_export($task->toDict()['due']);                      // '2026-12-01T09:00:00+00:00'
+var_export($task->toDict(mode: 'php')['level'] === Level::High); // true
+var_export($task->toDict(mode: 'php')['due'] instanceof \DateTime); // true
 ```
 
 ## See also
