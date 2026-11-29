@@ -1,6 +1,6 @@
 ---
 title: "toDict()"
-description: 'Reference for the Attributes\\Strictify\\BaseModel::toDict() method: array serialization, field names, DateTime formatting, nesting and property hooks.'
+description: 'Reference for the Attributes\\Strictify\\BaseModel::toDict() method: array serialization, field names, json/php modes, DateTime formatting, nesting and property hooks.'
 
 ---
 
@@ -14,7 +14,7 @@ namespace Attributes\Strictify;
 
 abstract class BaseModel
 {
-    public function toDict(bool $includeSensitive = false, bool $useAlias = false): array {}
+    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json'): array {}
 }
 ```
 
@@ -55,8 +55,9 @@ validate($user->toDict(useAlias: true), new User()); // works
 ## Value serialization
 
 - Scalars and arrays (including `Sequence`/`Dict` shapes) are returned as-is, recursing into nested elements.
-- `DateTimeInterface` values are formatted as ISO 8601 strings (`Y-m-d\TH:i:sP`).
-- Nested `BaseModel` properties are serialized recursively.
+- `DateTimeInterface` values are formatted as ISO 8601 strings in the default `'json'` mode, and returned as-is in `'php'` mode (`Y-m-d\TH:i:sP`).
+- Enum values serialize to their own value in `'json'` mode (backing value for backed enums, case name for pure enums) and stay case objects in `'php'` mode.
+- Nested `BaseModel` properties are serialized recursively, with the same `$mode`.
 - Properties marked with [`#[Sensitive]`](/guides/sensitive-data/) are omitted from the output. Pass `includeSensitive: true` to `toDict()` to serialize their real values (the flag propagates into nested models and arrays). The key is the property name by default and the resolved alias with `useAlias: true`.
 - Uninitialized typed properties are omitted from the output.
 
@@ -96,6 +97,30 @@ $event->toDict();
 // ['startsAt' => '1994-01-01'] (Madrid is UTC+1 in January, formatted as Y-m-d)
 ```
 
+
+## Modes: `json` vs `php`
+
+The `$mode` argument controls how `DateTimeInterface` and enum values are serialized. Any other value throws a `ValueError`.
+
+```php
+<?php
+enum Level: string
+{
+    case Low = 'low';
+    case High = 'high';
+}
+
+class Task extends BaseModel
+{
+    public Level $level;
+    public ?DateTime $due;
+}
+
+$task = validate(['level' => 'high', 'due' => '2026-12-01T09:00:00+00:00'], new Task());
+
+$task->toDict();            // ['level' => 'high', 'due' => '2026-12-01T09:00:00+00:00']
+$task->toDict(mode: 'php'); // ['level' => Level::High, 'due' => DateTime ...]
+```
 
 ## See also
 

@@ -11,6 +11,13 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Added
 
+- `toDict()` gains a `$mode` argument: `'json'` (default) serializes `DateTimeInterface` values as strings and enums as their own value (backing value for backed enums, case name for pure enums); `'php'` returns both as-is. Any other value throws a `ValueError`. **BC note:** enum properties previously serialized as case objects; with the default `'json'` mode they now serialize as scalars — pass `mode: 'php'` to keep the old shape. The mode propagates into nested models and arrays.
+
+  ```php
+  $task->toDict();            // ['level' => 'high', 'due' => '2026-12-01T09:00:00+00:00']
+  $task->toDict(mode: 'php'); // ['level' => Level::High, 'due' => DateTime ...]
+  ```
+
 - Enum-typed properties now coerce a scalar to the matching case in both strict and loose mode: the backing value for backed enums, the case name for pure enums. The same coercion applies to enum class arms inside `Sequence`, `Dict` and `Union` specs. A value with no matching case still fails with the allowed-cases error.
 
   ```php

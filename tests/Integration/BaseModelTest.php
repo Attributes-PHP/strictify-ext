@@ -8,7 +8,12 @@ use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraints\DateTime;
+use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Tests\Models\Enums\EnumBasicTwoValues;
+use Attributes\Strictify\Tests\Models\Enums\EnumIntTwoValues;
+use Attributes\Strictify\Tests\Models\Enums\EnumStrTwoValues;
+use ValueError;
 
 use function Attributes\Strictify\validate;
 
@@ -313,3 +318,82 @@ it('DateTime format constraint rejects wrong date format on DateTime-typed prope
 
     validate(['d' => '01/01/1994'], $model);
 })->throws(ValidationException::class);
+
+describe('toDict mode argument', function () {
+    it('json mode (default) serializes enums to their value and DateTime to a string', function () {
+        $model = new class extends BaseModel {
+            public EnumStrTwoValues $str;
+            public EnumIntTwoValues $int;
+            public EnumBasicTwoValues $pure;
+            public ?\DateTime $birthday;
+        };
+
+        validate([
+            'str' => EnumStrTwoValues::Two,
+            'int' => EnumIntTwoValues::Two,
+            'pure' => EnumBasicTwoValues::Two,
+            'birthday' => '1994-01-01T09:00:00+00:00',
+        ], $model);
+
+        $expected = [
+            'str' => 'two',
+            'int' => 2,
+            'pure' => 'Two',
+            'birthday' => '1994-01-01T09:00:00+00:00',
+        ];
+        expect($model->toDict())->toBe($expected);
+        expect($model->toDict(mode: 'json'))->toBe($expected);
+    });
+
+    it('php mode keeps DateTime and enums as-is', function () {
+        $model = new class extends BaseModel {
+            public EnumStrTwoValues $str;
+            public EnumIntTwoValues $int;
+            public EnumBasicTwoValues $pure;
+            public ?\DateTime $birthday;
+        };
+
+        validate([
+            'str' => EnumStrTwoValues::Two,
+            'int' => EnumIntTwoValues::Two,
+            'pure' => EnumBasicTwoValues::Two,
+            'birthday' => '1994-01-01T09:00:00+00:00',
+        ], $model);
+
+        $dict = $model->toDict(mode: 'php');
+        expect($dict['str'])->toBe(EnumStrTwoValues::Two);
+        expect($dict['int'])->toBe(EnumIntTwoValues::Two);
+        expect($dict['pure'])->toBe(EnumBasicTwoValues::Two);
+        expect($dict['birthday'])->toBe($model->birthday);
+    });
+
+    it('mode propagates into nested models and arrays', function () {
+        class Profile extends BaseModel
+        {
+            public EnumStrTwoValues $level;
+        }
+
+        $model = new class extends BaseModel {
+            public Profile $profile;
+            #[Sequence(of: EnumIntTwoValues::class)]
+            public array $scores;
+        };
+
+        validate(['profile' => ['level' => 'one'], 'scores' => [1, 2]], $model);
+
+        expect($model->toDict(mode: 'json'))->toBe(['profile' => ['level' => 'one'], 'scores' => [1, 2]]);
+
+        $dict = $model->toDict(mode: 'php');
+        expect($dict['profile'])->toBe(['level' => EnumStrTwoValues::One]);
+        expect($dict['scores'])->toBe([EnumIntTwoValues::One, EnumIntTwoValues::Two]);
+    });
+
+    it('rejects an unknown mode', function () {
+        $model = new class extends BaseModel {
+            public string $name;
+        };
+
+        validate(['name' => 'John'], $model);
+        $model->toDict(mode: 'yaml');
+    })->throws(ValueError::class, 'must be "json" or "php"');
+});
