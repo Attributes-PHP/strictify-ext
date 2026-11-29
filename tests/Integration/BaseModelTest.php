@@ -388,6 +388,34 @@ describe('toDict mode argument', function () {
         expect($dict['scores'])->toBe([EnumIntTwoValues::One, EnumIntTwoValues::Two]);
     });
 
+    it('php mode ignores DateTime constraint format and timezone, returning the object as-is', function () {
+        $model = new class extends BaseModel {
+            #[DateTime(format: 'Y-m-d', timezone: 'Europe/Madrid')]
+            public ?\DateTime $birthday;
+        };
+
+        validate(['birthday' => '1994-01-01'], $model);
+
+        expect($model->toDict())->toBe(['birthday' => '1994-01-01']);
+        expect($model->toDict(mode: 'php')['birthday'])->toBe($model->birthday);
+    });
+
+    it('mode composes with useAlias: keys follow aliases, values follow the mode', function () {
+        $model = new class extends BaseModel {
+            #[Alias('user_name')]
+            public string $name;
+            public EnumStrTwoValues $level;
+        };
+
+        validate(['user_name' => 'John', 'level' => 'two'], $model);
+
+        expect($model->toDict(useAlias: true))->toBe(['user_name' => 'John', 'level' => 'two']);
+        expect($model->toDict(useAlias: true, mode: 'php'))->toBe([
+            'user_name' => 'John',
+            'level' => EnumStrTwoValues::Two,
+        ]);
+    });
+
     it('rejects an unknown mode', function () {
         $model = new class extends BaseModel {
             public string $name;
