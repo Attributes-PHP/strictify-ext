@@ -11,6 +11,23 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Added
 
+- Enum-typed properties now coerce a scalar to the matching case in both strict and loose mode: the backing value for backed enums, the case name for pure enums. The same coercion applies to enum class arms inside `Sequence`, `Dict` and `Union` specs. A value with no matching case still fails with the allowed-cases error.
+
+  ```php
+  enum Level
+  {
+      case Low;
+      case High;
+  }
+
+  class Task extends BaseModel
+  {
+      public Level $level;
+  }
+
+  $task = validate(['level' => 'Low'], new Task()); // Level::Low, strict or loose
+  ```
+
 - `CallException`: a new exception class. `call()` throws it when a required parameter has no dependency. It extends `\ArgumentCountError` and implements `StrictifyThrowable`. The message is `No value provided for parameter $x of f().` It replaces the previous plain `Error`, so `catch (StrictifyThrowable $e)` now covers the whole call path. Errors thrown inside the callable or inside a dependency container still propagate unwrapped.
 
   ```php
