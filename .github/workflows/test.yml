@@ -130,7 +130,9 @@ jobs:
           make -j"$(sysctl -n hw.ncpu)"
 
       - name: Run integration and docs tests
-        run: php -d extension="$(pwd)/modules/attributes_strictify.so" ./vendor/bin/pest --colors=always tests/Integration tests/Docs
+        # No paths: phpunit.xml defines the suite and what it leaves out, so
+        # passing directories here would bypass <exclude>.
+        run: php -d extension="$(pwd)/modules/attributes_strictify.so" ./vendor/bin/pest --colors=always
 
   test-windows:
     name: Run tests (Windows, PHP ${{ matrix.php-version }})
@@ -185,6 +187,8 @@ jobs:
         shell: pwsh
         env:
           STRICTIFY_EXTENSION: ${{ steps.extension.outputs.path }}
+        # No paths: phpunit.xml defines the suite and what it leaves out, so
+        # passing directories here would bypass <exclude>.
         run: |
-          php -d extension="$env:STRICTIFY_EXTENSION" ./vendor/bin/pest --colors=always tests/Integration tests/Docs
+          php -d extension="$env:STRICTIFY_EXTENSION" ./vendor/bin/pest --colors=always
 
