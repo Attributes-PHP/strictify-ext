@@ -7,5 +7,8 @@ namespace Attributes\Strictify\Fields\Constraints {
         public array $values;
 
         public function __construct(string|int|float ...$values) {}
+
+        /** The reason these arguments make the constraint unsatisfiable, or null when they are fine */
+        public function argError(): ?string {}
     }
 }

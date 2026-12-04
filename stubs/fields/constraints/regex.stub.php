@@ -7,5 +7,11 @@ namespace Attributes\Strictify\Fields\Constraints {
         public string $regex;
 
         public function __construct(string $regex) {}
+
+        /** The reason this pattern is unusable, or null when it compiles */
+        public function argError(): ?string {}
+
+        /** The reason a preg pattern is unusable, or null when it compiles */
+        public static function patternError(string $pattern): ?string {}
     }
 }

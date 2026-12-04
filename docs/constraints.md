@@ -57,6 +57,8 @@ validate(['age' => 5], new User());
 
 Degenerate-but-satisfiable arguments are accepted: `Between(5, 5)`, `Between(-INF, INF)`, `Size` with no bounds, `MultipleOf(0)`, `MultipleOf(-5)`, and a pattern with every supported modifier (`/^[a-z]+$/iDSUXn`).
 
+The same rules answer `argError()` on the constraint, so the reason is available without compiling a model: `(new Between(99, 18))->argError()` returns `$min (99) must be less than or equal to $max (18).`, and `null` when the arguments are fine. `Regex::patternError('/abc')` is the pattern rule on its own.
+
 Because the rule runs during the field's first compile, the check is per model class: the `InvalidBaseModelException` fires even when the payload has no value for the property, and it never caches a partial result.
 
 ## Built-in constraints at a glance

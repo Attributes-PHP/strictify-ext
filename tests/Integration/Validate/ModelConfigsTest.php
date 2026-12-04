@@ -8,19 +8,11 @@ use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\ModelConfigs;
+use ValueError;
 
 use function Attributes\Strictify\validate;
 
 describe('validate function model configs handling', function () {
-    it('uses default configs when no ModelConfigs attribute is present', function () {
-        $model = new class extends BaseModel {
-            public string $name;
-        };
-
-        $result = validate(['name' => 'John'], $model);
-        expect($result->name)->toBe('John');
-    });
-
     it('is strict by default', function () {
         $model = new class extends BaseModel {
             public int $age;
@@ -166,4 +158,21 @@ describe('validate function model configs handling', function () {
         InvalidBaseModelException::class,
         'Attributes\Strictify\ModelConfigs::__construct(): Argument #1 must be of one of the following options: pascal, camel, snake, kebab',
     );
+});
+
+describe('ModelConfigs option normalization', function () {
+    it('normalizes the alias generator and extra values', function () {
+        expect((new ModelConfigs(aliasGenerator: 'SNAKE'))->getAliasGenerator())->toBe('snake');
+        expect((new ModelConfigs(extra: 'ALLOW'))->getExtra())->toBe('allow');
+        expect((new ModelConfigs)->getAliasGenerator())->toBeNull();
+        expect((new ModelConfigs)->getExtra())->toBeNull();
+    });
+
+    it('rejects an unknown alias generator', function () {
+        new ModelConfigs(aliasGenerator: 'bogus');
+    })->throws(ValueError::class, 'pascal, camel, snake, kebab');
+
+    it('rejects an unknown extra mode', function () {
+        new ModelConfigs(extra: 'bogus');
+    })->throws(ValueError::class, 'ignore, forbid, allow');
 });

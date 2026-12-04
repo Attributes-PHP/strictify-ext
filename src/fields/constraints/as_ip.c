@@ -170,7 +170,7 @@ ZEND_METHOD(AS_Fields_Constraints_Ip, __construct)
     ZEND_PARSE_PARAMETERS_END();
 
     if (version != NULL && strcmp(ZSTR_VAL(version), "v4") != 0 && strcmp(ZSTR_VAL(version), "v6") != 0) {
-        zend_argument_value_error(1, "must be \"v4\", \"v6\" or null, %s given", ZSTR_VAL(version));
+        zend_argument_value_error(1, "must be \"v4\", \"v6\" or null, \"%s\" given", ZSTR_VAL(version));
         RETURN_THROWS();
     }
 

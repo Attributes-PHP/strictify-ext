@@ -7,6 +7,8 @@ description: "Invoke any callable with validated model parameters and injected d
 
 `call($function, $params, $dependencies)` invokes a function or callable: every `BaseModel`-typed parameter hydrates from `$params` through the same engine [validate()](/validate/) uses, and every other parameter is injected from `$dependencies`. See the [call() reference](/call/) for the signature.
 
+A parameter finds its entry in `$params` by parameter name (`'user' => [...]`), or positionally (`[0 => [...]]`) for the parameters in declaration order.
+
 ```php
 <?php
 // doctest: run
@@ -24,20 +26,21 @@ function registerUser(User $user): string
     return "registered {$user->name}";
 }
 
-echo call('registerUser', ['age' => 30, 'name' => 'Andre']), "\n"; // registered Andre
+// keyed by parameter name, or positionally as [['age' => 30, 'name' => 'Andre']]
+echo call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']]), "\n"; // registered Andre
 ```
 
 A `ValidationException` thrown while hydrating a parameter propagates out of `call()` unchanged, with the same dot-notation field paths.
 
 ## Dependencies
 
-Non-model parameters take their values from `$dependencies` (an array or any `ArrayAccess` container):
+Non-model parameters take a `$params` entry named after them, the next positional `$params` entry, a `$dependencies` entry named after them (an array or any `ArrayAccess` container), then the next positional dependency:
 
-- Matched by parameter name first, then in positional order.
-- Internal functions (whose signatures cannot declare models) receive them positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
-- A missing value for an optional parameter lets the engine apply the declared default.
+- Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
+- A dependency holding a closure is a factory: `call()` invokes it and injects the result.
+- A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter throws a `CallException` (an `ArgumentCountError` subclass): `No value provided for parameter $second of registerUser().`
-- Variadic targets receive the leftover positional dependencies.
+- Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
 
 ```php
 <?php

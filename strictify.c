@@ -165,6 +165,9 @@ PHP_MINIT_FUNCTION(strictify)
     as_register_Negative_class();
     as_register_PrimeNumber_class();
     as_register_ContainsAny_class();
+
+    // Registered once every constraint class above exists
+    as_register_constraint_arg_error_methods();
     return SUCCESS;
 }
 

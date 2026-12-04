@@ -13,6 +13,8 @@ ZEND_END_ARG_INFO()
 
 ZEND_METHOD(AS_Fields_Constraints_Regex, __construct);
 
+/* patternError() and argError() are registered by as_constraint.c, next to
+ * the pattern rule they report: the unit build links this file without it. */
 static const zend_function_entry class_AS_Fields_Constraints_Regex_methods[] = {ZEND_ME(AS_Fields_Constraints_Regex, __construct, arginfo_class_AS_Fields_Constraints_Regex___construct, ZEND_ACC_PUBLIC) ZEND_FE_END};
 
 /* Validation logic: returns true when the field value satisfies the

@@ -138,20 +138,11 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
  * constructors only enforce their stub signatures; the value rules below
  * make sure a model cannot carry a constraint that can never be satisfied
  * (or can never fail), which would otherwise stay silent forever.
+ *
+ * Each rule returns the reason its arguments are unusable, or NULL when they
+ * are fine, so the same code answers the public argError() of a constraint
+ * and the compile-time check that turns the reason into an exception.
  * ========================================================================= */
-
-static void as_throw_constraint_arg_error(zend_class_entry *constraint_ce, as_property_info *property, const char *format, ...);
-
-static void as_throw_constraint_arg_error(zend_class_entry *constraint_ce, as_property_info *property, const char *format, ...)
-{
-    va_list args;
-    va_start(args, format);
-    zend_string *message = zend_vstrpprintf(0, format, args);
-    va_end(args);
-
-    zend_throw_exception_ex(zend_ce_value_error, 0, "Attribute \"%s\" on %s::$%s: %s", ZSTR_VAL(constraint_ce->name), ZSTR_VAL(property->model_ce->name), ZSTR_VAL(property->property->name), ZSTR_VAL(message));
-    zend_string_release(message);
-}
 
 static zend_always_inline double as_number_of(zval *value)
 {
@@ -166,48 +157,53 @@ static zend_always_inline bool as_is_nan(zval *value)
 /* Rejects NAN bounds: every comparison against NAN is false, so a NAN bound
  * silently turns the constraint into an always-fail (or, for Max/Min, an
  * always-pass) rule. */
-static bool as_check_numeric_bound(zval *bound, zend_class_entry *ce, as_property_info *property, const char *argument)
+static zend_string *as_numeric_bound_error(zval *bound, const char *argument)
 {
     if (!as_is_nan(bound)) {
-        return true;
+        return NULL;
     }
 
-    as_throw_constraint_arg_error(ce, property, "$%s must be a number, NAN given.", argument);
-    return false;
+    return zend_strpprintf(0, "$%s must be a number, NAN given.", argument);
 }
 
-static bool as_check_between_args(zval *instance, as_property_info *property)
+static zend_string *as_between_arg_error(zval *instance)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *min = zend_read_property(ce, Z_OBJ_P(instance), "min", sizeof("min") - 1, false, NULL);
     zval *max = zend_read_property(ce, Z_OBJ_P(instance), "max", sizeof("max") - 1, false, NULL);
 
-    if (!as_check_numeric_bound(min, ce, property, "min") || !as_check_numeric_bound(max, ce, property, "max")) {
-        return false;
+    zend_string *reason = as_numeric_bound_error(min, "min");
+    if (reason != NULL) {
+        return reason;
+    }
+
+    reason = as_numeric_bound_error(max, "max");
+    if (reason != NULL) {
+        return reason;
     }
 
     if (as_number_of(min) <= as_number_of(max)) {
-        return true;
+        return NULL;
     }
 
     zend_string *min_str = as_value_to_string(min);
     zend_string *max_str = as_value_to_string(max);
-    as_throw_constraint_arg_error(ce, property, "$min (%s) must be less than or equal to $max (%s).", ZSTR_VAL(min_str), ZSTR_VAL(max_str));
+    reason = zend_strpprintf(0, "$min (%s) must be less than or equal to $max (%s).", ZSTR_VAL(min_str), ZSTR_VAL(max_str));
     as_string_release(min_str);
     as_string_release(max_str);
 
-    return false;
+    return reason;
 }
 
-static bool as_check_single_bound_args(zval *instance, as_property_info *property)
+static zend_string *as_single_bound_arg_error(zval *instance)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *bound = zend_read_property(ce, Z_OBJ_P(instance), "value", sizeof("value") - 1, false, NULL);
 
-    return as_check_numeric_bound(bound, ce, property, "value");
+    return as_numeric_bound_error(bound, "value");
 }
 
-static bool as_check_size_args(zval *instance, as_property_info *property)
+static zend_string *as_size_arg_error(zval *instance)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *min = zend_read_property(ce, Z_OBJ_P(instance), "min", sizeof("min") - 1, false, NULL);
@@ -216,42 +212,38 @@ static bool as_check_size_args(zval *instance, as_property_info *property)
     const bool has_max = Z_TYPE_P(max) != IS_NULL;
 
     if (has_min && Z_LVAL_P(min) < 0) {
-        as_throw_constraint_arg_error(ce, property, "$min must not be negative, " ZEND_LONG_FMT " given.", Z_LVAL_P(min));
-        return false;
+        return zend_strpprintf(0, "$min must not be negative, " ZEND_LONG_FMT " given.", Z_LVAL_P(min));
     }
 
     if (has_max && Z_LVAL_P(max) < 0) {
-        as_throw_constraint_arg_error(ce, property, "$max must not be negative, " ZEND_LONG_FMT " given.", Z_LVAL_P(max));
-        return false;
+        return zend_strpprintf(0, "$max must not be negative, " ZEND_LONG_FMT " given.", Z_LVAL_P(max));
     }
 
     if (has_min && has_max && Z_LVAL_P(min) > Z_LVAL_P(max)) {
-        as_throw_constraint_arg_error(ce, property, "$min (" ZEND_LONG_FMT ") must be less than or equal to $max (" ZEND_LONG_FMT ").", Z_LVAL_P(min), Z_LVAL_P(max));
-        return false;
+        return zend_strpprintf(0, "$min (" ZEND_LONG_FMT ") must be less than or equal to $max (" ZEND_LONG_FMT ").", Z_LVAL_P(min), Z_LVAL_P(max));
     }
 
-    return true;
+    return NULL;
 }
 
 /* #[In], #[StartsWith] and #[EndsWith] need at least one declared value:
  * an empty list makes the constraint fail every input. */
-static bool as_check_declared_values(zval *instance, as_property_info *property, const char *what)
+static zend_string *as_declared_values_error(zval *instance, const char *what)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *values = zend_read_property(ce, Z_OBJ_P(instance), "values", sizeof("values") - 1, false, NULL);
 
     if (zend_hash_num_elements(Z_ARRVAL_P(values)) > 0) {
-        return true;
+        return NULL;
     }
 
-    as_throw_constraint_arg_error(ce, property, "at least one %s must be declared.", what);
-    return false;
+    return zend_strpprintf(0, "at least one %s must be declared.", what);
 }
 
 /* A declared numeric prefix/suffix is rendered with its string
  * representation, so a float that stringifies to "" cannot exist; empty
  * strings are the only needless entries: they match every value. */
-static bool as_check_no_empty_affix(zval *instance, as_property_info *property)
+static zend_string *as_empty_affix_error(zval *instance)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *values = zend_read_property(ce, Z_OBJ_P(instance), "values", sizeof("values") - 1, false, NULL);
@@ -260,66 +252,64 @@ static bool as_check_no_empty_affix(zval *instance, as_property_info *property)
     ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(values), entry)
     {
         if (Z_TYPE_P(entry) == IS_STRING && Z_STRLEN_P(entry) == 0) {
-            as_throw_constraint_arg_error(ce, property, "an empty string matches every value: declare only non-empty values.");
-            return false;
+            return zend_string_init("an empty string matches every value: declare only non-empty values.", sizeof("an empty string matches every value: declare only non-empty values.") - 1, 0);
         }
     }
     ZEND_HASH_FOREACH_END();
 
-    return true;
+    return NULL;
 }
 
 /* #[Email(domain: ...)] and #[Url(protocol: ..., domain: ...)]: an empty
  * string or an empty list allows no domain/protocol at all, so the
  * constraint fails every input (with a dangling ": " in the message). */
-static bool as_check_allowed_list(zval *allowed, zend_class_entry *ce, as_property_info *property, const char *argument)
+static zend_string *as_allowed_list_error(zval *allowed, const char *argument)
 {
     if (Z_TYPE_P(allowed) == IS_NULL) {
-        return true;
+        return NULL;
     }
 
     if (Z_TYPE_P(allowed) == IS_STRING) {
         if (Z_STRLEN_P(allowed) > 0) {
-            return true;
+            return NULL;
         }
 
-        as_throw_constraint_arg_error(ce, property, "$%s must not be empty.", argument);
-        return false;
+        return zend_strpprintf(0, "$%s must not be empty.", argument);
     }
 
     if (zend_hash_num_elements(Z_ARRVAL_P(allowed)) == 0) {
-        as_throw_constraint_arg_error(ce, property, "$%s must declare at least one entry.", argument);
-        return false;
+        return zend_strpprintf(0, "$%s must declare at least one entry.", argument);
     }
 
     zval *entry;
     ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(allowed), entry)
     {
         if (Z_TYPE_P(entry) == IS_STRING && Z_STRLEN_P(entry) == 0) {
-            as_throw_constraint_arg_error(ce, property, "$%s must not contain an empty string.", argument);
-            return false;
+            return zend_strpprintf(0, "$%s must not contain an empty string.", argument);
         }
     }
     ZEND_HASH_FOREACH_END();
 
-    return true;
+    return NULL;
 }
 
-static bool as_check_email_args(zval *instance, as_property_info *property)
+static zend_string *as_email_arg_error(zval *instance)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *domain = zend_read_property(ce, Z_OBJ_P(instance), "domain", sizeof("domain") - 1, false, NULL);
 
-    return as_check_allowed_list(domain, ce, property, "domain");
+    return as_allowed_list_error(domain, "domain");
 }
 
-static bool as_check_url_args(zval *instance, as_property_info *property)
+static zend_string *as_url_arg_error(zval *instance)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *protocol = zend_read_property(ce, Z_OBJ_P(instance), "protocol", sizeof("protocol") - 1, false, NULL);
     zval *domain = zend_read_property(ce, Z_OBJ_P(instance), "domain", sizeof("domain") - 1, false, NULL);
 
-    return as_check_allowed_list(protocol, ce, property, "protocol") && as_check_allowed_list(domain, ce, property, "domain");
+    zend_string *reason = as_allowed_list_error(protocol, "protocol");
+
+    return reason != NULL ? reason : as_allowed_list_error(domain, "domain");
 }
 
 /* Modifiers PHP accepts after the closing delimiter (the "e" modifier is
@@ -327,27 +317,28 @@ static bool as_check_url_args(zval *instance, as_property_info *property)
 static const char AS_REGEX_MODIFIERS[] = "imsxADSUXJunr";
 
 /*
- * Validates a preg pattern without touching PHP's compiled-regex cache:
- * compiling through it raises an E_WARNING on failure (and, under a
- * warning-to-exception error handler, that warning would escape from
- * validate() on every call). Delimiter parsing mirrors preg's rules and
- * PCRE2 does the syntax check.
+ * Reports why a preg pattern is unusable, or NULL when it compiles. The
+ * check never touches PHP's compiled-regex cache: compiling through it
+ * raises an E_WARNING on failure (and, under a warning-to-exception error
+ * handler, that warning would escape from validate() on every call).
+ * Delimiter parsing mirrors preg's rules and PCRE2 does the syntax check.
+ *
+ * Each reason is a full sentence, since it is also the public answer of
+ * Regex::patternError() and of Regex::argError().
  */
-static bool as_regex_pattern_is_valid(zend_string *pattern, zend_string **reason)
+zend_string *as_regex_pattern_error(zend_string *pattern)
 {
     const char *value = ZSTR_VAL(pattern);
     const size_t length = ZSTR_LEN(pattern);
 
     if (length == 0) {
-        *reason = zend_string_init("the pattern is empty", sizeof("the pattern is empty") - 1, 0);
-        return false;
+        return zend_string_init("the pattern is empty.", sizeof("the pattern is empty.") - 1, 0);
     }
 
     const char delimiter = value[0];
     if ((delimiter >= 'a' && delimiter <= 'z') || (delimiter >= 'A' && delimiter <= 'Z') || (delimiter >= '0' && delimiter <= '9') || delimiter == '\\' || delimiter == ' ' || delimiter == '\t' || delimiter == '\n' ||
         delimiter == '\r' || delimiter == '\v' || delimiter == '\f') {
-        *reason = zend_string_init("the delimiter must not be alphanumeric, a backslash or whitespace", sizeof("the delimiter must not be alphanumeric, a backslash or whitespace") - 1, 0);
-        return false;
+        return zend_string_init("the delimiter must not be alphanumeric, a backslash or whitespace.", sizeof("the delimiter must not be alphanumeric, a backslash or whitespace.") - 1, 0);
     }
 
     char closing = delimiter;
@@ -398,8 +389,7 @@ static bool as_regex_pattern_is_valid(zend_string *pattern, zend_string **reason
     }
 
     if (!found) {
-        *reason = zend_string_init("no ending delimiter was found", sizeof("no ending delimiter was found") - 1, 0);
-        return false;
+        return zend_string_init("no ending delimiter was found.", sizeof("no ending delimiter was found.") - 1, 0);
     }
 
     uint32_t flags = 0;
@@ -407,14 +397,12 @@ static bool as_regex_pattern_is_valid(zend_string *pattern, zend_string **reason
     for (size_t i = body_end + 1; i < length; i++) {
         const char *modifier = memchr(AS_REGEX_MODIFIERS, value[i], sizeof(AS_REGEX_MODIFIERS) - 1);
         if (modifier == NULL) {
-            *reason = zend_strpprintf(0, "unknown modifier '%c'", value[i]);
-            return false;
+            return zend_strpprintf(0, "unknown modifier '%c'.", value[i]);
         }
 
         const size_t index = (size_t)(modifier - AS_REGEX_MODIFIERS);
         if (seen[index]) {
-            *reason = zend_strpprintf(0, "duplicate modifier '%c'", value[i]);
-            return false;
+            return zend_strpprintf(0, "duplicate modifier '%c'.", value[i]);
         }
         seen[index] = true;
 
@@ -464,8 +452,7 @@ static bool as_regex_pattern_is_valid(zend_string *pattern, zend_string **reason
     const char *body = value + 1;
     const size_t body_length = body_end - 1;
     if (memchr(body, '\0', body_length) != NULL) {
-        *reason = zend_string_init("the pattern contains a NUL byte", sizeof("the pattern contains a NUL byte") - 1, 0);
-        return false;
+        return zend_string_init("the pattern contains a NUL byte.", sizeof("the pattern contains a NUL byte.") - 1, 0);
     }
 
     int error_code = 0;
@@ -475,27 +462,62 @@ static bool as_regex_pattern_is_valid(zend_string *pattern, zend_string **reason
     if (compiled == NULL) {
         PCRE2_UCHAR error_message[256];
         pcre2_get_error_message(error_code, error_message, sizeof(error_message));
-        *reason = zend_strpprintf(0, "the pattern does not compile: %s at offset " ZEND_LONG_FMT, (const char *)error_message, (zend_long)error_offset);
-        return false;
+        return zend_strpprintf(0, "the pattern does not compile: %s at offset " ZEND_LONG_FMT ".", (const char *)error_message, (zend_long)error_offset);
     }
 
     pcre2_code_free(compiled);
-    return true;
+
+    return NULL;
 }
 
-static bool as_check_regex_args(zval *instance, as_property_info *property)
+static zend_string *as_regex_arg_error(zval *instance)
 {
     zend_class_entry *ce = Z_OBJCE_P(instance);
     zval *pattern = zend_read_property(ce, Z_OBJ_P(instance), "regex", sizeof("regex") - 1, false, NULL);
 
-    zend_string *reason = NULL;
-    if (as_regex_pattern_is_valid(Z_STR_P(pattern), &reason)) {
-        return true;
+    return as_regex_pattern_error(Z_STR_P(pattern));
+}
+
+/* The argument rules of a constraint instance: the reason its arguments
+ * leave it unsatisfiable (or a no-op), or NULL when they are fine. Exposed
+ * as the argError() method, and used by the compile-time check below. */
+zend_string *as_constraint_arg_error(zval *constraint)
+{
+    zend_class_entry *ce = Z_OBJCE_P(constraint);
+
+    if (ce == AS_Fields_Constraints_Between_ce) {
+        return as_between_arg_error(constraint);
+    }
+    if (ce == AS_Fields_Constraints_Max_ce || ce == AS_Fields_Constraints_Min_ce || ce == AS_Fields_Constraints_MultipleOf_ce) {
+        return as_single_bound_arg_error(constraint);
+    }
+    if (ce == AS_Fields_Constraints_Size_ce) {
+        return as_size_arg_error(constraint);
+    }
+    if (ce == AS_Fields_Constraints_In_ce) {
+        return as_declared_values_error(constraint, "value");
+    }
+    if (ce == AS_Fields_Constraints_StartsWith_ce) {
+        zend_string *reason = as_declared_values_error(constraint, "prefix");
+
+        return reason != NULL ? reason : as_empty_affix_error(constraint);
+    }
+    if (ce == AS_Fields_Constraints_EndsWith_ce) {
+        zend_string *reason = as_declared_values_error(constraint, "suffix");
+
+        return reason != NULL ? reason : as_empty_affix_error(constraint);
+    }
+    if (ce == AS_Fields_Constraints_Email_ce) {
+        return as_email_arg_error(constraint);
+    }
+    if (ce == AS_Fields_Constraints_Url_ce) {
+        return as_url_arg_error(constraint);
+    }
+    if (ce == AS_Fields_Constraints_Regex_ce) {
+        return as_regex_arg_error(constraint);
     }
 
-    as_throw_constraint_arg_error(ce, property, "%s.", ZSTR_VAL(reason));
-    zend_string_release(reason);
-    return false;
+    return NULL;
 }
 
 /*
@@ -507,35 +529,67 @@ static bool as_check_regex_args(zval *instance, as_property_info *property)
  */
 bool as_validate_constraint_attribute_args(zval *constraint, as_property_info *property)
 {
-    zend_class_entry *ce = Z_OBJCE_P(constraint);
+    zend_string *reason = as_constraint_arg_error(constraint);
 
-    if (ce == AS_Fields_Constraints_Between_ce) {
-        return as_check_between_args(constraint, property);
-    }
-    if (ce == AS_Fields_Constraints_Max_ce || ce == AS_Fields_Constraints_Min_ce || ce == AS_Fields_Constraints_MultipleOf_ce) {
-        return as_check_single_bound_args(constraint, property);
-    }
-    if (ce == AS_Fields_Constraints_Size_ce) {
-        return as_check_size_args(constraint, property);
-    }
-    if (ce == AS_Fields_Constraints_In_ce) {
-        return as_check_declared_values(constraint, property, "value");
-    }
-    if (ce == AS_Fields_Constraints_StartsWith_ce) {
-        return as_check_declared_values(constraint, property, "prefix") && as_check_no_empty_affix(constraint, property);
-    }
-    if (ce == AS_Fields_Constraints_EndsWith_ce) {
-        return as_check_declared_values(constraint, property, "suffix") && as_check_no_empty_affix(constraint, property);
-    }
-    if (ce == AS_Fields_Constraints_Regex_ce) {
-        return as_check_regex_args(constraint, property);
-    }
-    if (ce == AS_Fields_Constraints_Email_ce) {
-        return as_check_email_args(constraint, property);
-    }
-    if (ce == AS_Fields_Constraints_Url_ce) {
-        return as_check_url_args(constraint, property);
+    if (reason == NULL) {
+        return true;
     }
 
-    return true;
+    zend_throw_exception_ex(zend_ce_value_error, 0, "Attribute \"%s\" on %s::$%s: %s", ZSTR_VAL(Z_OBJCE_P(constraint)->name), ZSTR_VAL(property->model_ce->name), ZSTR_VAL(property->property->name), ZSTR_VAL(reason));
+    zend_string_release(reason);
+
+    return false;
+}
+
+ZEND_METHOD(AS_Constraint, argError)
+{
+    zend_string *reason = as_constraint_arg_error(getThis());
+
+    if (reason == NULL) {
+        RETURN_NULL();
+    }
+
+    RETVAL_STR(reason);
+}
+
+static const zend_function_entry as_constraint_arg_error_method[] = {ZEND_ME(AS_Constraint, argError, arginfo_class_AS_Constraint_argError, ZEND_ACC_PUBLIC) ZEND_FE_END};
+
+/* Regex::patternError(): the compile-time pattern rule, callable on its own */
+ZEND_METHOD(AS_Constraint, patternError)
+{
+    zend_string *pattern;
+
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STR(pattern)
+    ZEND_PARSE_PARAMETERS_END();
+
+    zend_string *reason = as_regex_pattern_error(pattern);
+
+    if (reason == NULL) {
+        RETURN_NULL();
+    }
+
+    RETVAL_STR(reason);
+}
+
+static const zend_function_entry as_constraint_pattern_error_method[] = {ZEND_ME(AS_Constraint, patternError, arginfo_class_AS_Constraint_patternError, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC) ZEND_FE_END};
+
+/*
+ * Registers argError() on every constraint that has argument rules, and the
+ * static pattern rule on Regex, like the pure-PHP implementation declares
+ * them on those classes. The classes are already registered when this runs,
+ * during MINIT.
+ */
+void as_register_constraint_arg_error_methods(void)
+{
+    zend_class_entry *classes[] = {
+        AS_Fields_Constraints_Between_ce,    AS_Fields_Constraints_Max_ce,      AS_Fields_Constraints_Min_ce,   AS_Fields_Constraints_MultipleOf_ce, AS_Fields_Constraints_Size_ce,  AS_Fields_Constraints_In_ce,
+        AS_Fields_Constraints_StartsWith_ce, AS_Fields_Constraints_EndsWith_ce, AS_Fields_Constraints_Email_ce, AS_Fields_Constraints_Url_ce,        AS_Fields_Constraints_Regex_ce,
+    };
+
+    for (size_t i = 0; i < sizeof(classes) / sizeof(classes[0]); i++) {
+        zend_register_functions(classes[i], as_constraint_arg_error_method, &classes[i]->function_table, MODULE_PERSISTENT);
+    }
+
+    zend_register_functions(AS_Fields_Constraints_Regex_ce, as_constraint_pattern_error_method, &AS_Fields_Constraints_Regex_ce->function_table, MODULE_PERSISTENT);
 }

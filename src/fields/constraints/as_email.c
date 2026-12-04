@@ -33,7 +33,7 @@ ZEND_METHOD(AS_Fields_Constraints_Email, __construct)
         ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(domain), allowed)
         {
             if (Z_TYPE_P(allowed) != IS_STRING) {
-                zend_argument_type_error(1, "must contain only strings, %s given", zend_zval_type_name(allowed));
+                zend_argument_type_error(1, "must contain only strings, %s given", as_value_type_name(allowed));
                 RETURN_THROWS();
             }
         }
@@ -42,7 +42,7 @@ ZEND_METHOD(AS_Fields_Constraints_Email, __construct)
     } else if (Z_TYPE_P(domain) == IS_STRING) {
         ZVAL_COPY(&domain_z, domain);
     } else {
-        zend_argument_type_error(1, "must be of type string|array|null, %s given", zend_zval_type_name(domain));
+        zend_argument_type_error(1, "must be of type array|string|null, %s given", as_value_type_name(domain));
         RETURN_THROWS();
     }
 

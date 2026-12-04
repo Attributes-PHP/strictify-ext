@@ -7,5 +7,7 @@ namespace Attributes\Strictify\Fields {
         public array $of;
 
         public function __construct(int|string|\Attributes\Strictify\Type|Sequence|Union|Intersection|Dict ...$of) {}
+
+        public function armsExpected(): string {}
     }
 }

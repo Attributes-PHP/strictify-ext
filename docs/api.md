@@ -55,6 +55,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
+| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, ?string $extra = null, bool $strict = true, bool $stopAtFirstError = false)` |
 | `public function getAliasGenerator(): ?string` |
 | `public function isStrToLower(): bool` |
 | `public function isStrToUpper(): bool` |
@@ -299,6 +300,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(int|string|\Attributes\Strictify\Type|Sequence|Union|Intersection|Dict ...$of)` |
+| `public function armsExpected(): string` |
 
 ## `Attributes\Strictify\Fields\Constraints`
 
@@ -362,6 +364,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(int|float $min, int|float $max)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Contains` — final readonly class implements Field
 
@@ -440,6 +443,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(string|array|null $domain = null)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\EndsWith` — final readonly class implements Field
 
@@ -456,6 +460,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(string|int|float ...$values)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Even` — final readonly class implements Field
 
@@ -484,6 +489,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(string|int|float|bool ...$values)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Ip` — final readonly class implements Field
 
@@ -528,6 +534,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(int|float $value)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Min` — final readonly class implements Field
 
@@ -544,6 +551,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(int|float $value)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\MultipleOf` — final readonly class implements Field
 
@@ -560,6 +568,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(int|float $value)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Negative` — final readonly class implements Field
 
@@ -592,6 +601,8 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(string $regex)` |
+| `public function argError(): ?string` |
+| `public static function patternError(string $pattern): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Size` — final readonly class implements Field
 
@@ -609,6 +620,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(?int $min = null, ?int $max = null)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Slug` — final readonly class implements Field
 
@@ -629,6 +641,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(string|int|float ...$values)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Ulid` — final readonly class implements Field
 
@@ -650,6 +663,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(string|array|null $protocol = null, string|array|null $domain = null)` |
+| `public function argError(): ?string` |
 
 ### `Attributes\Strictify\Fields\Constraints\Uuid` — final readonly class implements Field
 

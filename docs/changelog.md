@@ -11,6 +11,48 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Added
 
+- `call()` resolves every parameter from `$params` first: the entry named after the parameter, then the positional entries in declaration order. A parameter with no `$params` entry takes a dependency named after it, then the next positional dependency. **BC note:** a `BaseModel` parameter used to hydrate from the whole `$params` array; it now reads the entry named after it or the next positional entry. A flat payload must be keyed by the parameter name, or wrapped in a list.
+
+  ```php
+  call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']]); // named
+  call('registerUser', [['age' => 30, 'name' => 'Andre']]);          // positional
+  ```
+
+- A dependency holding a closure is a factory: `call()` invokes it and injects the result. Any other dependency value is injected as it is.
+
+  ```php
+  call('registerUser', [['name' => 'Andre']], ['id' => static fn (): int => 20]);
+  ```
+
+- A declared default fills a skipped parameter, and the arguments after it are passed by name. A variadic target receives the leftover positional entries of `$params` first, then those of `$dependencies`.
+- `argError()`: every constraint with argument rules reports why its arguments leave it unsatisfiable (or a no-op), or `null` when they are fine. The method is on `Between`, `Max`, `Min`, `MultipleOf`, `Size`, `In`, `StartsWith`, `EndsWith`, `Regex`, `Email` and `Url`, and uses the same rules the compile-time check applies.
+
+  ```php
+  (new Url(protocol: []))->argError(); // '$protocol must declare at least one entry.'
+  ```
+
+- `Regex::patternError($pattern)` is the pattern rule on its own: the reason the pattern cannot be used, or `null` when it compiles.
+
+  ```php
+  Regex::patternError('/abc'); // 'no ending delimiter was found.'
+  ```
+
+- `new ModelConfigs(...)` accepts the same seven options as the attribute, normalizes the two string options and rejects an unknown one with a `ValueError`. The getters return the normalized spelling, so `'SNAKE'` reports as `'snake'`.
+
+- `Union::armsExpected()` renders the arm list the way the union error renders it, `mixed` when the attribute declares no arm.
+
+- A native intersection hint now renders as `A&B` in an error message, with every member fully qualified in declaration order. A DNF hint renders as `null or A&B`; it used to say `mixed`.
+
+- `toDict()` json mode returns a structure `json_encode()` accepts. A `JsonSerializable` value is asked for its own form and recursed, a `Stringable` becomes its string, and any other object is recursed through its public properties. `php` mode leaves all three untouched.
+
+- `toDict()` json mode rejects `NAN`, `INF`, resources and closures with a `ValueError`, and both modes stop a cyclic object graph with `MaxDepthException` instead of exhausting the stack.
+
+- `toDict()` includes the dynamic properties stored by `#[ModelConfigs(extra: 'allow')]`, under their own name and never through an alias or a `#[Sensitive]` mask. The dates of a list use the property's `#[DateTime]` format and timezone, and an immutable `DateTime` takes the declared timezone without the model's object being mutated.
+
+- A class arm of a type hint resolves with autoloading, so a scalar coerces to an enum case even when no earlier code loaded that enum.
+
+- A malformed declaration keeps the engine `TypeError`/`ValueError` it wraps as the previous exception of `InvalidBaseModelException`.
+
 - `toDict()` gains a `$mode` argument: `'json'` (default) serializes `DateTimeInterface` values as strings and enums as their own value (backing value for backed enums, case name for pure enums); `'php'` returns both as-is. Any other value throws a `ValueError`. **BC note:** enum properties previously serialized as case objects; with the default `'json'` mode they now serialize as scalars — pass `mode: 'php'` to keep the old shape. The mode propagates into nested models and arrays.
 
   ```php
@@ -126,6 +168,8 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- Argument messages now render a boolean argument as `true`/`false` instead of `bool`, and a rejected `string|array|null` argument in PHP's canonical type order (`array|string|null`).
+- **BC note:** the array type attribute errors name `Attributes\Strictify` where they used to say `Strictify`. The messages are now identical to the pure-PHP implementation's.
 - **BC note:** the minimum PHP version is now 8.3. PHP 8.2 reached end of life on December 31, 2026, so `composer.json` requires `"php": "^8.3"` and the build checks in `config.m4` and `config.w32` reject older versions. Development dependencies were upgraded to the latest releases supporting PHP 8.3: `pestphp/pest` 4.7.8 (PHPUnit 12.5.33), `illuminate/validation` and `illuminate/translation` 13.44.1, `carthage-software/mago` 1.61.0, `phpbench/phpbench` 1.7.1 and the symfony 7.4.x patches.
 
   ```json

@@ -390,6 +390,16 @@ bool as_check_union_matches_hint(zval *union_instance, zend_type hint, zend_clas
     return true;
 }
 
+/* The arm list rendered the way the type errors show it: the same string
+ * the union error carries, so callers can report what the attribute expects
+ * without validating a value. An empty arm list is "mixed". */
+ZEND_METHOD(AS_Fields_Union, armsExpected)
+{
+    zval *arms = zend_read_property(AS_Fields_Union_ce, Z_OBJ_P(getThis()), "of", sizeof("of") - 1, false, NULL);
+
+    RETVAL_STR(union_scalar_arms_to_expected_string(arms));
+}
+
 void as_register_Union_class(void)
 {
     zend_class_entry ce;

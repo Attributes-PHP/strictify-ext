@@ -8,5 +8,8 @@ namespace Attributes\Strictify\Fields\Constraints {
         public string|array|null $domain;
 
         public function __construct(string|array|null $domain = null) {}
+
+        /** The reason this argument makes the constraint unsatisfiable, or null when it is fine */
+        public function argError(): ?string {}
     }
 }
