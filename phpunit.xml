@@ -4,9 +4,6 @@
         <testsuite name="Default">
             <directory>tests/Integration/</directory>
             <directory>tests/Docs/</directory>
-            <!-- Tests of the pure-PHP library internals: the classes under
-                 Attributes\Strictify\Internal are implemented in C here. -->
-            <exclude>tests/Integration/InternalUnitTest.php</exclude>
         </testsuite>
     </testsuites>
     <php>
