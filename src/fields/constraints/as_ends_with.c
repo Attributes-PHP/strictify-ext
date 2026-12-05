@@ -1,4 +1,5 @@
 #include "as_ends_with.h"
+#include "as_arg_rule_helpers.h"
 #include "../as_field.h"
 #include "../../helpers/as_error_messages.h"
 #include "../../helpers/as_wrappers.h"
@@ -84,6 +85,15 @@ zend_always_inline static void add_invalid_ends_with_error_message(zval *suffixe
     zend_string *expected = as_values_to_list_string(suffixes);
     as_add_field_error_with_expected(AS_ERROR_ENDS_WITH, field, property, errors, expected);
     as_string_release(expected);
+}
+
+/* The argument rule of #[EndsWith]: at least one suffix must be declared, and
+ * an empty string matches every value. */
+zend_string *as_EndsWith_arg_error(zval *instance)
+{
+    zend_string *reason = as_declared_values_error(instance, "suffix");
+
+    return reason != NULL ? reason : as_empty_affix_error(instance);
 }
 
 AS_REGISTER_CONSTRAINT_CLASS(

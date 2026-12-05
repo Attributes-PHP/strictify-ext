@@ -22,4 +22,8 @@ bool as_validate_Email_constraint(zval *constraint, as_field *field, as_property
 /* Registration function */
 void as_register_Email_class(void);
 
+/* The argument rule: the reason the declared domain restriction is unusable,
+ * or NULL when it is fine. */
+zend_string *as_Email_arg_error(zval *instance);
+
 #endif /* AS_Fields_Constraints_Email_H */

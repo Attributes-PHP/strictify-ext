@@ -23,4 +23,8 @@ bool as_validate_Size_constraint(zval *constraint, as_field *field, as_property_
 /* Registration function */
 void as_register_Size_class(void);
 
+/* The argument rule: the reason the declared range is unusable, or NULL when
+ * it is fine. */
+zend_string *as_Size_arg_error(zval *instance);
+
 #endif /* AS_Fields_Constraints_Size_H */

@@ -1,4 +1,5 @@
 #include "as_email.h"
+#include "as_arg_rule_helpers.h"
 #include "../as_field.h"
 #include "../../helpers/as_error_messages.h"
 #include "../../helpers/as_wrappers.h"
@@ -126,6 +127,16 @@ bool as_validate_Email_constraint(zval *constraint, as_field *field, as_property
     zval_ptr_dtor(&allowed_list);
 
     return false;
+}
+
+/* The argument rule of #[Email]: an empty domain restriction allows no
+ * address at all. */
+zend_string *as_Email_arg_error(zval *instance)
+{
+    zend_class_entry *ce = Z_OBJCE_P(instance);
+    zval *domain = zend_read_property(ce, Z_OBJ_P(instance), "domain", sizeof("domain") - 1, false, NULL);
+
+    return as_allowed_list_error(domain, "domain");
 }
 
 AS_REGISTER_CONSTRAINT_CLASS(

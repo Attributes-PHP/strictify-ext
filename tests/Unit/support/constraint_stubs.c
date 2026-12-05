@@ -56,9 +56,10 @@
  * exactly (several of these are declared with const / different arg types).
  */
 
-/* as_field.c is not linked into constraint tests; its class entry global is
- * only referenced by the registration functions. */
+/* as_field.c and as_native_constraint.c are not linked into constraint tests;
+ * their class entry globals are only referenced by the registration macro. */
 zend_class_entry *AS_Fields_Field_ce = NULL;
+zend_class_entry *AS_Fields_NativeConstraint_ce = NULL;
 
 /* NTS executor globals, referenced through EG() in as_datetime.c */
 zend_executor_globals executor_globals;
@@ -518,6 +519,52 @@ void php_pcre_match_impl(pcre_cache_entry *pce, zend_string *subject_str, zval *
     (void)flags;
     (void)start_offset;
     ZVAL_LONG(return_value, stub_pcre_match_result);
+}
+
+/*
+ * as_regex.c carries the pattern rule (as_regex_pattern_error()), so linking it
+ * needs the PCRE2 entry points that rule calls. The stub compiles every
+ * pattern: the unit tests exercise validate(), and the argument rules that
+ * reject a pattern are delimiter and modifier rules that run before compiling.
+ */
+pcre2_compile_context *php_pcre_cctx(void)
+{
+    return NULL;
+}
+
+int pcre2_get_error_message(int error_code, PCRE2_UCHAR *buffer, PCRE2_SIZE bufflen)
+{
+    (void)error_code;
+    if (bufflen > 0) {
+        buffer[0] = '\0';
+    }
+    return 0;
+}
+
+pcre2_code *pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE length, uint32_t options, int *error_code, PCRE2_SIZE *error_offset, pcre2_compile_context *context)
+{
+    (void)pattern;
+    (void)length;
+    (void)options;
+    (void)error_code;
+    (void)error_offset;
+    (void)context;
+    return (pcre2_code *)1;
+}
+
+void pcre2_code_free(pcre2_code *code)
+{
+    (void)code;
+}
+
+/* The argument rules format their reason with zend_strpprintf(). No unit test
+ * asserts on that text: the rules are reached through validate() only, which
+ * never builds one. */
+zend_string *zend_strpprintf(size_t max_len, const char *format, ...)
+{
+    (void)max_len;
+    (void)format;
+    return zend_string_init("", 0, 0);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 #include "as_url.h"
+#include "as_arg_rule_helpers.h"
 #include "../as_field.h"
 #include "../../helpers/as_error_messages.h"
 #include "../../helpers/as_wrappers.h"
@@ -196,6 +197,19 @@ bool as_validate_Url_constraint(zval *constraint, as_field *field, as_property_i
     }
 
     return true;
+}
+
+/* The argument rule of #[Url]: an empty protocol or domain restriction
+ * allows no URL at all. */
+zend_string *as_Url_arg_error(zval *instance)
+{
+    zend_class_entry *ce = Z_OBJCE_P(instance);
+    zval *protocol = zend_read_property(ce, Z_OBJ_P(instance), "protocol", sizeof("protocol") - 1, false, NULL);
+    zval *domain = zend_read_property(ce, Z_OBJ_P(instance), "domain", sizeof("domain") - 1, false, NULL);
+
+    zend_string *reason = as_allowed_list_error(protocol, "protocol");
+
+    return reason != NULL ? reason : as_allowed_list_error(domain, "domain");
 }
 
 AS_REGISTER_CONSTRAINT_CLASS(
