@@ -79,7 +79,7 @@ describe('Union constructor argument validation', function () {
 describe('Union arm rendering', function () {
     it('renders an empty arm list as mixed', function () {
         expect((new Union)->armsExpected())->toBe('mixed');
-    });
+    })->skip('Union::armsExpected() is not part of the extension API, only of the pure-PHP library');
 });
 
 describe('Union attribute array data validation', function () {

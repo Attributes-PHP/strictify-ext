@@ -34,8 +34,6 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 - `new ModelConfigs(...)` accepts the same seven options as the attribute, normalizes the two string options and rejects an unknown one with a `ValueError`. The getters return the normalized spelling, so `'SNAKE'` reports as `'snake'`.
 
-- `Union::armsExpected()` renders the arm list the way the union error renders it, `mixed` when the attribute declares no arm.
-
 - A native intersection hint now renders as `A&B` in an error message, with every member fully qualified in declaration order. A DNF hint renders as `null or A&B`; it used to say `mixed`.
 
 - `toDict()` json mode returns a structure `json_encode()` accepts. A `JsonSerializable` value is asked for its own form and recursed, a `Stringable` becomes its string, and any other object is recursed through its public properties. `php` mode leaves all three untouched.

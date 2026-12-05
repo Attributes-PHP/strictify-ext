@@ -308,7 +308,6 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(int|string|\Attributes\Strictify\Type|Sequence|Union|Intersection|Dict ...$of)` |
-| `public function armsExpected(): string` |
 
 ## `Attributes\Strictify\Fields\Constraints`
 
