@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Max implements Field {
+    final readonly class Max implements \Attributes\Strictify\Fields\NativeConstraint {
         public int|float $value;
 
         public function __construct(int|float $value) {}

@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Negative implements Field {}
+    final readonly class Negative implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

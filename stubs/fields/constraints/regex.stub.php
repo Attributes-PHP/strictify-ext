@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Regex implements Field {
+    final readonly class Regex implements \Attributes\Strictify\Fields\NativeConstraint {
         public string $regex;
 
         public function __construct(string $regex) {}

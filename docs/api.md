@@ -145,6 +145,10 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string $name)` |
 
+### `Attributes\Strictify\Fields\BaseConstraint` — interface extends `Field`
+
+- Attribute: no
+
 ### `Attributes\Strictify\Fields\ConfigAwareConstraint` — interface extends `Constraint`
 
 - Attribute: no
@@ -155,7 +159,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function setModelConfigs(\Attributes\Strictify\ModelConfigs $configs): void` |
 
-### `Attributes\Strictify\Fields\Constraint` — interface extends `Field`
+### `Attributes\Strictify\Fields\Constraint` — interface extends `BaseConstraint`
 
 - Attribute: no
 
@@ -262,6 +266,10 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string ...$of)` |
 
+### `Attributes\Strictify\Fields\NativeConstraint` — interface extends `BaseConstraint`
+
+- Attribute: no
+
 ### `Attributes\Strictify\Fields\Sensitive` — readonly class implements Field
 
 - Attribute: yes
@@ -304,7 +312,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 ## `Attributes\Strictify\Fields\Constraints`
 
-### `Attributes\Strictify\Fields\Constraints\Alnum` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Alnum` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -320,7 +328,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string $extra = '')` |
 
-### `Attributes\Strictify\Fields\Constraints\Alpha` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Alpha` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -336,19 +344,19 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string $extra = '')` |
 
-### `Attributes\Strictify\Fields\Constraints\AlphaDash` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\AlphaDash` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Ascii` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Ascii` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Base64` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Base64` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Between` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Between` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -365,7 +373,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(int|float $min, int|float $max)` |
 
-### `Attributes\Strictify\Fields\Constraints\Contains` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Contains` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -381,7 +389,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string|int|float ...$values)` |
 
-### `Attributes\Strictify\Fields\Constraints\ContainsAny` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\ContainsAny` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -397,11 +405,11 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string|int|float ...$values)` |
 
-### `Attributes\Strictify\Fields\Constraints\CreditCard` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\CreditCard` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\DateTime` — final class implements Field
+### `Attributes\Strictify\Fields\Constraints\DateTime` — final class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -418,15 +426,15 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string $format = 'X-m-d\\TH:i:sP', \DateTimeZone|string|null $timezone = null)` |
 
-### `Attributes\Strictify\Fields\Constraints\Digit` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Digit` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Domain` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Domain` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Email` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Email` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -442,7 +450,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string|array|null $domain = null)` |
 
-### `Attributes\Strictify\Fields\Constraints\EndsWith` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\EndsWith` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -458,19 +466,19 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string|int|float ...$values)` |
 
-### `Attributes\Strictify\Fields\Constraints\Even` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Even` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\HexRgbColor` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\HexRgbColor` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Iban` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Iban` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\In` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\In` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -486,7 +494,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string|int|float|bool ...$values)` |
 
-### `Attributes\Strictify\Fields\Constraints\Ip` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Ip` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -502,35 +510,19 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(?string $version = null)` |
 
-### `Attributes\Strictify\Fields\Constraints\Isbn` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Isbn` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Json` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Json` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\MacAddress` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\MacAddress` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Max` — final readonly class implements Field
-
-- Attribute: yes
-
-**Properties**
-
-| Property | Default |
-| -------- | ------- |
-| `public int|float $value` | — |
-
-**Methods**
-
-| Method |
-| ------ |
-| `public function __construct(int|float $value)` |
-
-### `Attributes\Strictify\Fields\Constraints\Min` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Max` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -546,7 +538,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(int|float $value)` |
 
-### `Attributes\Strictify\Fields\Constraints\MultipleOf` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Min` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -562,23 +554,39 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(int|float $value)` |
 
-### `Attributes\Strictify\Fields\Constraints\Negative` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\MultipleOf` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Odd` — final readonly class implements Field
+**Properties**
+
+| Property | Default |
+| -------- | ------- |
+| `public int|float $value` | — |
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __construct(int|float $value)` |
+
+### `Attributes\Strictify\Fields\Constraints\Negative` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Positive` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Odd` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\PrimeNumber` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Positive` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Regex` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\PrimeNumber` — final readonly class implements Fields\NativeConstraint
+
+- Attribute: yes
+
+### `Attributes\Strictify\Fields\Constraints\Regex` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -594,7 +602,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string $regex)` |
 
-### `Attributes\Strictify\Fields\Constraints\Size` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Size` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -611,11 +619,11 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(?int $min = null, ?int $max = null)` |
 
-### `Attributes\Strictify\Fields\Constraints\Slug` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Slug` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\StartsWith` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\StartsWith` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -631,11 +639,11 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string|int|float ...$values)` |
 
-### `Attributes\Strictify\Fields\Constraints\Ulid` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Ulid` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Url` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Url` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
@@ -652,15 +660,15 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(string|array|null $protocol = null, string|array|null $domain = null)` |
 
-### `Attributes\Strictify\Fields\Constraints\Uuid` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Uuid` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Version` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Version` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 
-### `Attributes\Strictify\Fields\Constraints\Xdigit` — final readonly class implements Field
+### `Attributes\Strictify\Fields\Constraints\Xdigit` — final readonly class implements Fields\NativeConstraint
 
 - Attribute: yes
 

@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class MultipleOf implements Field {
+    final readonly class MultipleOf implements \Attributes\Strictify\Fields\NativeConstraint {
         public int|float $value;
 
         public function __construct(int|float $value) {}

@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Isbn implements Field {}
+    final readonly class Isbn implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

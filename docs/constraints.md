@@ -842,7 +842,7 @@ The contract:
 - Constructor arguments are passed through unchanged, named arguments included: `#[LessThan(bound: 10)]` reaches the constructor as a named parameter.
 - Exceptions thrown inside `validate()` or `message()` propagate to the caller of `validate()`, like model hook errors.
 
-The built-in constraint classes are final: custom constraints implement the `Constraint` interface rather than extending a built-in.
+The built-in constraint classes are final: custom constraints implement the `Constraint` interface rather than extending a built-in. Every built-in implements `NativeConstraint`, which marks a constraint the extension runs in C; a userland class implements `Constraint` and never `NativeConstraint`, so `$constraint instanceof NativeConstraint` tells the two apart. Both interfaces extend `BaseConstraint`, so `$constraint instanceof BaseConstraint` accepts either kind.
 
 Unlike the built-ins, userland constraints may declare `Attribute::IS_REPEATABLE` and be declared multiple times on one property. Instances are compiled once per property and reused for every `validate()` call of the request.
 

@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
    #[\Attribute]
-   final class DateTime implements Field {
+   final class DateTime implements \Attributes\Strictify\Fields\NativeConstraint {
       public readonly string $format;
       public readonly \DateTimeZone|string|null $timezone;
 

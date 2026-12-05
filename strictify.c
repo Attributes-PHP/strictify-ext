@@ -19,6 +19,8 @@
 #include "src/fields/as_constraint.h"
 #include "src/fields/as_config_aware_constraint.h"
 #include "src/fields/as_field.h"
+#include "src/fields/as_base_constraint.h"
+#include "src/fields/as_native_constraint.h"
 #include "src/fields/as_alias.h"
 #include "src/fields/as_dict.h"
 #include "src/fields/as_error_message.h"
@@ -113,6 +115,8 @@ PHP_MINIT_FUNCTION(strictify)
 
     /** Fields **/
     as_register_Field_interface();
+    as_register_BaseConstraint_interface();
+    as_register_NativeConstraint_interface();
     as_register_Constraint_interface();
     as_register_ConfigAwareConstraint_interface();
     as_register_Alias_class();

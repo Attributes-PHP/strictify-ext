@@ -181,6 +181,13 @@ def parse_class_inner(inner: str):
     return methods, props, cases
 
 
+def shorten_parent(name: str) -> str:
+    """Drop the vendor root of a parent name: every section on the page is
+    under Attributes\\Strictify, so the prefix carries no information. Names
+    from another vendor (\\Exception) stay untouched."""
+    return name.removeprefix("\\Attributes\\Strictify\\")
+
+
 def main() -> int:
     files = FILE_ORDER + sorted(
         str(p.relative_to(STUBS))
@@ -237,9 +244,9 @@ def main() -> int:
             mods = (decl["mods"] + " " if decl["mods"] else "") + kind
             suffix = ""
             if decl["extends"]:
-                suffix += f" extends `{decl['extends']}`"
+                suffix += f" extends `{shorten_parent(decl['extends'])}`"
             if decl["implements"]:
-                suffix += f" implements {decl['implements']}"
+                suffix += f" implements {shorten_parent(decl['implements'])}"
             if decl["backing"]:
                 suffix += f" (backed by `{decl['backing']}`)"
             lines.append(f"### `{fqcn}` — {mods}{suffix}")

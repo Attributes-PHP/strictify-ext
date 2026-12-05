@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Even implements Field {}
+    final readonly class Even implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

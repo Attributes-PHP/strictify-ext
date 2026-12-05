@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Email implements Field {
+    final readonly class Email implements \Attributes\Strictify\Fields\NativeConstraint {
         /** Allowed domains after the @: a string or a list of strings; null allows any */
         public string|array|null $domain;
 

@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Size implements Field {
+    final readonly class Size implements \Attributes\Strictify\Fields\NativeConstraint {
         public ?int $min;
         public ?int $max;
 

@@ -1,4 +1,5 @@
 #include "as_constraint.h"
+#include "as_base_constraint.h"
 #include "as_config_aware_constraint.h"
 #include "as_field.h"
 #include "constraints/as_between.h"
@@ -31,8 +32,8 @@ void as_register_Constraint_interface(void)
     AS_Fields_Constraint_ce = zend_register_internal_interface(&ce);
     ZEND_ASSERT(AS_Fields_Constraint_ce != NULL);
 
-    ZEND_ASSERT(AS_Fields_Field_ce != NULL);
-    zend_class_implements(AS_Fields_Constraint_ce, 1, AS_Fields_Field_ce);
+    ZEND_ASSERT(AS_Fields_BaseConstraint_ce != NULL);
+    zend_class_implements(AS_Fields_Constraint_ce, 1, AS_Fields_BaseConstraint_ce);
 }
 
 static void as_set_model_configs_if_aware(zval *constraint, as_property_info *property);

@@ -32,6 +32,13 @@ All notable changes to Strictify are documented here, newest first. Install the 
   Regex::patternError('/abc');         // 'no ending delimiter was found.'
   ```
 
+- `BaseConstraint` roots the two constraint kinds. `Constraint` extends it for a class the engine runs through `validate()`/`message()`, and `NativeConstraint` extends it for a built-in the extension implements in C. Both extend `Field`. `$constraint instanceof BaseConstraint` accepts every constraint; `NativeConstraint` alone narrows to the built-ins, so a userland class never matches it.
+
+  ```php
+  new Min(5) instanceof NativeConstraint; // true
+  new Min(5) instanceof BaseConstraint;   // true
+  ```
+
 - `new ModelConfigs(...)` accepts the same seven options as the attribute, normalizes the two string options and rejects an unknown one with a `ValueError`. The getters return the normalized spelling, so `'SNAKE'` reports as `'snake'`.
 
 - `Union::armsExpected()` renders the arm list the way the union error renders it, `mixed` when the attribute declares no arm.

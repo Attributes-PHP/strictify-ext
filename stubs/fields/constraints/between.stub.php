@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Between implements Field {
+    final readonly class Between implements \Attributes\Strictify\Fields\NativeConstraint {
         public int|float $min;
         public int|float $max;
 
