@@ -25,13 +25,6 @@ All notable changes to Strictify are documented here, newest first. Install the 
   ```
 
 - A declared default fills a skipped parameter, and the arguments after it are passed by name. A variadic target receives the leftover positional entries of `$params` first, then those of `$dependencies`.
-- Every constraint with argument rules exposes an internal `argError()` hook: the reason its arguments leave it unsatisfiable (or a no-op), or `null` when they are fine. It sits on `Between`, `Max`, `Min`, `MultipleOf`, `Size`, `In`, `StartsWith`, `EndsWith`, `Regex`, `Email` and `Url`, and applies the same rules as the compile-time check. `Regex::patternError($pattern)` is that rule for a pattern on its own. Neither is on the `Field` interface, so a userland constraint never implements them.
-
-  ```php
-  (new Url(protocol: []))->argError(); // '$protocol must declare at least one entry.'
-  Regex::patternError('/abc');         // 'no ending delimiter was found.'
-  ```
-
 - `BaseConstraint` roots the two constraint kinds. `Constraint` extends it for a class the engine runs through `validate()`/`message()`, and `NativeConstraint` extends it for a built-in the extension implements in C. Both extend `Field`. `$constraint instanceof BaseConstraint` accepts every constraint; `NativeConstraint` alone narrows to the built-ins, so a userland class never matches it.
 
   ```php
