@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Xdigit implements Field {}
+    final readonly class Xdigit implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

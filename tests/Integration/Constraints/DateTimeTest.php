@@ -17,6 +17,14 @@ use ValueError;
 use function Attributes\Strictify\validate;
 
 describe('DateTime constraint constructor argument validation', function () {
+    it('rejects a non-DateTimeZone timezone object', function () {
+        new DateTime(timezone: new \stdClass);
+    })->throws(TypeError::class);
+
+    it('rejects an invalid timezone identifier', function () {
+        new DateTime(timezone: 'Mars/Olympus');
+    })->throws(ValueError::class, 'Argument #2 ($timezone) must be a valid timezone identifier');
+
     it('applies the stub defaults when no arguments are given', function () {
         $constraint = new DateTime;
 
@@ -36,9 +44,11 @@ describe('DateTime constraint constructor argument validation', function () {
 
         expect($constraint->timezone)->toBe($timezone);
     })->with([
+        'Europe/Paris',
         'UTC',
         null,
         new DateTimeZone('Europe/London'),
+        new DateTimeZone('UTC'),
     ]);
 
     it('accepts both arguments together', function () {
@@ -171,4 +181,35 @@ describe('DateTime validation', function () {
 
         validate(['value' => '2026-10-16'], $model);
     })->throws(InvalidBaseModelException::class, 'Argument #2 ($timezone) must be a valid timezone identifier');
+});
+
+describe('DateTime rejects dates that do not exist', function () {
+    it('accepts real dates, including the lenient unpadded form', function (string $value) {
+        $model = new class extends BaseModel {
+            #[DateTime(format: 'Y-m-d')]
+            public string $value;
+        };
+
+        expect(validate(['value' => $value], $model)->value)->toBe($value);
+    })->with(['1994-01-01', '1994-1-1', '2024-02-29', '0000-01-01']);
+
+    it('rejects dates the date extension would roll over', function (string $value) {
+        $model = new class extends BaseModel {
+            #[DateTime(format: 'Y-m-d')]
+            public string $value;
+        };
+
+        expect(fn () => validate(['value' => $value], $model))->toThrow(ValidationException::class);
+    })->with(['1994-02-30', '1994-04-31', '1994-13-01', '1994-00-10', '2023-02-29']);
+
+    it('rejects a rolled-over timestamp in the default format', function () {
+        $model = new class extends BaseModel {
+            #[DateTime]
+            public string $value;
+        };
+
+        expect(fn () => validate(['value' => '2024-02-31T10:00:00+00:00'], $model))->toThrow(ValidationException::class)
+            ->and(validate(['value' => '2024-02-29T10:00:00+00:00'], $model)->value)
+            ->toBe('2024-02-29T10:00:00+00:00');
+    });
 });

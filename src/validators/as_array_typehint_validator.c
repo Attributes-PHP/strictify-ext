@@ -16,6 +16,7 @@
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_enum.h"
 #include "Zend/zend_exceptions.h"
+#include "Zend/zend_smart_str.h"
 #include "zend_type_info.h"
 #include <stdint.h>
 #include <string.h>
@@ -311,6 +312,22 @@ static zend_class_entry *resolve_arm_class_name(zend_string *name, zend_class_en
 }
 
 /*
+ * Throws a ValueError from a prebuilt message. The engine's throwing
+ * helpers format with %s, which stops at a NUL byte: the name of an
+ * anonymous class carries one, so a message naming it must be concatenated
+ * and handed over as a zend_string instead.
+ */
+static void throw_value_error_message(zend_string *message)
+{
+    zval exception;
+
+    object_init_ex(&exception, zend_ce_value_error);
+    zend_update_property_stringl(zend_ce_value_error, Z_OBJ(exception), "message", sizeof("message") - 1, ZSTR_VAL(message), ZSTR_LEN(message));
+    zend_throw_exception_object(&exception);
+    zend_string_release(message);
+}
+
+/*
  * Throws the hard error for a class arm that cannot be resolved. The
  * message carries the property, the declaring class and every fully
  * qualified name the resolution attempted.
@@ -320,18 +337,25 @@ static void throw_arm_class_not_found(zend_string *name, as_property_info *prop_
     zend_class_entry *declaring_ce = prop_info->property->ce;
     zend_string *qualified = qualify_name_with_namespace(name, declaring_ce);
 
+    smart_str message = {0};
+
+    smart_str_appends(&message, "Type \"");
+    smart_str_append(&message, name);
+    smart_str_appends(&message, "\" for property \"");
+    smart_str_append(&message, prop_info->property->name);
+    smart_str_appends(&message, "\" of class \"");
+    smart_str_append(&message, declaring_ce->name);
+    smart_str_appends(&message, "\" could not be found: looked for \"");
+
     if (qualified != NULL) {
-        zend_throw_exception_ex(
-            zend_ce_value_error, 0, "Type \"%s\" for property \"%s\" of class \"%s\" could not be found: looked for \"%s\" and \"%s\".", ZSTR_VAL(name), ZSTR_VAL(prop_info->property->name), ZSTR_VAL(declaring_ce->name),
-            ZSTR_VAL(qualified), ZSTR_VAL(name)
-        );
+        smart_str_append(&message, qualified);
+        smart_str_appends(&message, "\" and \"");
         zend_string_release(qualified);
-        return;
     }
 
-    zend_throw_exception_ex(
-        zend_ce_value_error, 0, "Type \"%s\" for property \"%s\" of class \"%s\" could not be found: looked for \"%s\".", ZSTR_VAL(name), ZSTR_VAL(prop_info->property->name), ZSTR_VAL(declaring_ce->name), ZSTR_VAL(name)
-    );
+    smart_str_append(&message, name);
+    smart_str_appends(&message, "\".");
+    throw_value_error_message(smart_str_extract(&message));
 }
 
 /* =========================================================================
@@ -386,7 +410,7 @@ static void free_arms(as_arm *arms, uint32_t arms_count)
 static bool build_basic_arm(zend_long type_value, bool is_key, as_arm *arm)
 {
     if (type_value <= 0 || ((uint32_t)type_value & ~AS_TYPE_ALL_BITS) != 0) {
-        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type value " ZEND_LONG_FMT " in an Strictify array type attribute.", type_value);
+        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type value " ZEND_LONG_FMT " in an Attributes\\Strictify array type attribute.", type_value);
         return false;
     }
 
@@ -439,7 +463,7 @@ static bool evaluate_attribute_argument(zval *value, const zend_attribute *attri
 static bool build_nested_arm(zval *object, as_spec_context *ctx, as_arm *arm)
 {
     if (!is_array_attribute_ce(Z_OBJCE_P(object))) {
-        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type \"%s\" in an Strictify array type attribute.", ZSTR_VAL(Z_OBJCE_P(object)->name));
+        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type \"%s\" in an Attributes\\Strictify array type attribute.", ZSTR_VAL(Z_OBJCE_P(object)->name));
         return false;
     }
 
@@ -553,7 +577,7 @@ static bool build_arm(zval *arm_value, bool is_key, as_spec_context *ctx, as_arm
         }
 
         default:
-            zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type in an Strictify array type attribute.");
+            zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type in an Attributes\\Strictify array type attribute.");
             return false;
     }
 }

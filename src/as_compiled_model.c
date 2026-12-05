@@ -52,12 +52,14 @@
 extern zend_class_entry *datetime_interface_ce;
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
+#include "Zend/zend_closures.h"
 #include "Zend/zend_compile.h"
 #include "Zend/zend_enum.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_hash.h"
 #include "Zend/zend_interfaces.h"
 #include <ext/date/php_date.h>
+#include <ext/json/php_json.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -1233,90 +1235,204 @@ bool as_compiled_validate_model(zval *raw_data, zval *model, as_model_configs_pr
 }
 
 /*
- * Serializes a single value for toDict: in json mode DateTimeInterface ->
+ * Serializes a single value for toDict(): in json mode DateTimeInterface ->
  * string and enums -> backing value (case name for pure enums), in php
- * mode both are copied as-is; BaseModel -> recursive dict, array ->
- * recurse into elements, else copy. include_sensitive, use_alias and mode
- * propagate into nested models and arrays.
+ * mode both are copied as-is; BaseModel -> recursive dict, array -> recurse
+ * into elements, else copy in php mode and convert to its json form
+ * otherwise. include_sensitive, use_alias and mode propagate into nested
+ * models and arrays. depth counts the recursion, so a cyclic graph stops
+ * with MaxDepthException instead of exhausting the stack.
  */
-static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, zval *return_value);
-static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, bool mode_json, as_compiled_field *cf, zval *out);
+static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, uint32_t depth, zval *return_value);
+static void as_serialize_dynamic_properties(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, uint32_t depth, zval *result);
+static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, bool mode_json, as_compiled_field *cf, uint32_t depth, zval *out);
 
-static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, bool mode_json, as_compiled_field *cf, zval *out)
+/*
+ * Guards one level of the serialization walk. The limit is the one
+ * validate() uses: a graph too deep to serialize is as fatal as a payload
+ * too deep to validate.
+ */
+static bool as_serialization_too_deep(uint32_t depth)
 {
-    if (mode_json && Z_TYPE_P(value) == IS_OBJECT && instanceof_function(Z_OBJCE_P(value), datetime_interface_ce)) {
-        zend_string *fmt_str = NULL;
-        zval tz_copy;
-        ZVAL_UNDEF(&tz_copy);
-        if (cf != NULL) {
-            for (uint32_t c = 0; c < cf->constraints_count; c++) {
-                zval *inst = &cf->constraints[c].instance;
-                if (Z_TYPE_P(inst) == IS_OBJECT && instanceof_function(Z_OBJCE_P(inst), AS_Fields_Constraints_DateTime_ce)) {
-                    zval rv;
-                    zval *fmt = zend_read_property(Z_OBJCE_P(inst), Z_OBJ_P(inst), "format", sizeof("format") - 1, false, &rv);
-                    if (Z_TYPE_P(fmt) == IS_STRING) {
-                        fmt_str = Z_STR_P(fmt);
-                    }
-                    zend_property_info *tz_prop = zend_hash_str_find_ptr(&AS_Fields_Constraints_DateTime_ce->properties_info, "timezone_obj", sizeof("timezone_obj") - 1);
-                    if (tz_prop != NULL) {
-                        zval *tz = OBJ_PROP(Z_OBJ_P(inst), tz_prop->offset);
-                        if (Z_TYPE_P(tz) == IS_OBJECT) {
-                            ZVAL_COPY(&tz_copy, tz);
-                        }
-                    }
-                    break;
+    const uint32_t limit = AS_G(validation_depth_limit);
+
+    if (depth < limit) {
+        return false;
+    }
+
+    zend_throw_exception_ex(class_AS_Exceptions_MaxDepthException, 0, "Maximum serialization nesting depth of %u exceeded: the payload nests models or arrays too deeply.", limit);
+    return true;
+}
+
+/*
+ * Rejects a value json_encode() cannot represent. In php mode the same value
+ * is copied untouched, so the message names the escape hatch.
+ */
+static bool as_add_to_dict_value_error(const char *what)
+{
+    zend_throw_exception_ex(zend_ce_value_error, 0, "BaseModel::toDict(): %s is not representable in \"json\" mode, use mode: \"php\" to keep it.", what);
+    return false;
+}
+
+/*
+ * Copies the public properties of a plain object into $out, recursed for
+ * json mode. A mangled key (leading NUL byte) belongs to a private or
+ * protected property, which get_object_vars() from an unrelated scope does
+ * not see either.
+ */
+static bool as_serialize_public_properties(zval *object, char generator, bool include_sensitive, bool use_alias, bool mode_json, uint32_t depth, zval *out)
+{
+    HashTable *properties = zend_std_get_properties(Z_OBJ_P(object));
+
+    array_init(out);
+
+    if (properties == NULL) {
+        return true;
+    }
+
+    zend_string *key;
+    zval *element;
+    ZEND_HASH_FOREACH_STR_KEY_VAL(properties, key, element)
+    {
+        if (key == NULL || ZSTR_VAL(key)[0] == '\0' || Z_TYPE_P(element) == IS_UNDEF) {
+            continue;
+        }
+
+        zval serialized;
+        if (!as_serialize_value(element, generator, include_sensitive, use_alias, mode_json, NULL, depth + 1, &serialized)) {
+            zval_ptr_dtor(out);
+            return false;
+        }
+        zend_hash_update(Z_ARRVAL_P(out), key, &serialized);
+    }
+    ZEND_HASH_FOREACH_END();
+
+    return true;
+}
+
+/*
+ * Formats a DateTimeInterface for json mode with the #[DateTime] constraint
+ * of the owning property when it declares one. The declared timezone is
+ * applied to the object the engine's setTimezone() returns, and a mutable
+ * DateTime (same object back) has its own timezone restored afterwards, so
+ * the model's value is never left mutated.
+ */
+static bool as_serialize_datetime(zval *value, as_compiled_field *cf, zval *out)
+{
+    zend_string *fmt_str = NULL;
+    zval tz_copy;
+    ZVAL_UNDEF(&tz_copy);
+
+    if (cf != NULL) {
+        for (uint32_t c = 0; c < cf->constraints_count; c++) {
+            zval *inst = &cf->constraints[c].instance;
+            if (Z_TYPE_P(inst) == IS_OBJECT && instanceof_function(Z_OBJCE_P(inst), AS_Fields_Constraints_DateTime_ce)) {
+                zval rv;
+                zval *fmt = zend_read_property(Z_OBJCE_P(inst), Z_OBJ_P(inst), "format", sizeof("format") - 1, false, &rv);
+                if (Z_TYPE_P(fmt) == IS_STRING) {
+                    fmt_str = Z_STR_P(fmt);
                 }
+                zend_property_info *tz_prop = zend_hash_str_find_ptr(&AS_Fields_Constraints_DateTime_ce->properties_info, "timezone_obj", sizeof("timezone_obj") - 1);
+                if (tz_prop != NULL) {
+                    zval *tz = OBJ_PROP(Z_OBJ_P(inst), tz_prop->offset);
+                    if (Z_TYPE_P(tz) == IS_OBJECT) {
+                        ZVAL_COPY(&tz_copy, tz);
+                    }
+                }
+                break;
             }
         }
+    }
 
-        // The constraint's default format is a parse format; use ISO 8601 for output then
-        zend_string *out_format;
-        if (fmt_str != NULL && !(ZSTR_LEN(fmt_str) == 13 && memcmp(ZSTR_VAL(fmt_str), "X-m-d\\TH:i:sP", 13) == 0)) {
-            out_format = zend_string_copy(fmt_str);
-        } else {
-            out_format = zend_string_init("Y-m-d\\TH:i:sP", sizeof("Y-m-d\\TH:i:sP") - 1, 0);
-        }
+    // The constraint's default format is a parse format; use ISO 8601 for output then
+    zend_string *out_format;
+    if (fmt_str != NULL && !(ZSTR_LEN(fmt_str) == 13 && memcmp(ZSTR_VAL(fmt_str), "X-m-d\\TH:i:sP", 13) == 0)) {
+        out_format = zend_string_copy(fmt_str);
+    } else {
+        out_format = zend_string_init("Y-m-d\\TH:i:sP", sizeof("Y-m-d\\TH:i:sP") - 1, 0);
+    }
 
-        // Apply timezone, format, then restore so the model's object is not mutated
-        zval orig_tz;
-        ZVAL_UNDEF(&orig_tz);
-        if (Z_TYPE(tz_copy) == IS_OBJECT) {
-            zval get_ret;
-            zend_call_method_with_0_params(Z_OBJ_P(value), Z_OBJCE_P(value), NULL, "gettimezone", &get_ret);
-            if (!EG(exception) && Z_TYPE(get_ret) == IS_OBJECT) {
-                ZVAL_COPY(&orig_tz, &get_ret);
-            }
+    zval *formatted_from = value;
+    zval adjusted, orig_tz;
+    ZVAL_UNDEF(&adjusted);
+    ZVAL_UNDEF(&orig_tz);
+    bool restore = false;
+
+    if (Z_TYPE(tz_copy) == IS_OBJECT) {
+        zval get_ret;
+        ZVAL_UNDEF(&get_ret);
+        zend_call_method_with_0_params(Z_OBJ_P(value), Z_OBJCE_P(value), NULL, "gettimezone", &get_ret);
+        if (UNEXPECTED(EG(exception) != NULL)) {
             zval_ptr_dtor(&get_ret);
-
-            zval set_ret;
-            zend_call_method_with_1_params(Z_OBJ_P(value), Z_OBJCE_P(value), NULL, "settimezone", &set_ret, &tz_copy);
-            zval_ptr_dtor(&set_ret);
-            if (UNEXPECTED(EG(exception) != NULL)) {
-                zend_string_release(out_format);
-                zval_ptr_dtor(&tz_copy);
-                return false;
-            }
+            zval_ptr_dtor(&tz_copy);
+            zend_string_release(out_format);
+            return false;
+        }
+        if (Z_TYPE(get_ret) == IS_OBJECT) {
+            ZVAL_COPY_VALUE(&orig_tz, &get_ret);
+        } else {
+            zval_ptr_dtor(&get_ret);
         }
 
-        zval format_arg, formatted;
-        ZVAL_STR(&format_arg, out_format);
-        zend_call_method_with_1_params(Z_OBJ_P(value), Z_OBJCE_P(value), NULL, "format", &formatted, &format_arg);
-        zval_ptr_dtor(&format_arg);
+        zval set_ret;
+        ZVAL_UNDEF(&set_ret);
+        zend_call_method_with_1_params(Z_OBJ_P(value), Z_OBJCE_P(value), NULL, "settimezone", &set_ret, &tz_copy);
         zval_ptr_dtor(&tz_copy);
         if (UNEXPECTED(EG(exception) != NULL)) {
+            zval_ptr_dtor(&set_ret);
+            zval_ptr_dtor(&orig_tz);
             zend_string_release(out_format);
             return false;
         }
 
-        if (Z_TYPE(orig_tz) == IS_OBJECT) {
-            zval restore_ret;
-            zend_call_method_with_1_params(Z_OBJ_P(value), Z_OBJCE_P(value), NULL, "settimezone", &restore_ret, &orig_tz);
-            zval_ptr_dtor(&restore_ret);
+        if (Z_TYPE(set_ret) == IS_OBJECT) {
+            /* A mutable DateTime returns itself and is restored below; an
+             * immutable one returns the converted copy to format instead. */
+            restore = Z_OBJ(set_ret) == Z_OBJ_P(value);
+            ZVAL_COPY_VALUE(&adjusted, &set_ret);
+            formatted_from = &adjusted;
+        } else {
+            zval_ptr_dtor(&set_ret);
             zval_ptr_dtor(&orig_tz);
+            ZVAL_UNDEF(&orig_tz);
         }
+    }
 
-        ZVAL_COPY_VALUE(out, &formatted);
-        return true;
+    zval format_arg, formatted;
+    ZVAL_UNDEF(&formatted);
+    /* The zval owns the format string from here on: its dtor releases it. */
+    ZVAL_STR(&format_arg, out_format);
+    zend_call_method_with_1_params(Z_OBJ_P(formatted_from), Z_OBJCE_P(formatted_from), NULL, "format", &formatted, &format_arg);
+    zval_ptr_dtor(&format_arg);
+    if (Z_TYPE(adjusted) == IS_OBJECT) {
+        zval_ptr_dtor(&adjusted);
+    }
+
+    if (restore && Z_TYPE(orig_tz) == IS_OBJECT) {
+        zval restore_ret;
+        ZVAL_UNDEF(&restore_ret);
+        zend_call_method_with_1_params(Z_OBJ_P(value), Z_OBJCE_P(value), NULL, "settimezone", &restore_ret, &orig_tz);
+        zval_ptr_dtor(&restore_ret);
+    }
+    zval_ptr_dtor(&orig_tz);
+
+    if (UNEXPECTED(EG(exception) != NULL)) {
+        zval_ptr_dtor(&formatted);
+        return false;
+    }
+
+    ZVAL_COPY_VALUE(out, &formatted);
+    return true;
+}
+
+static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool use_alias, bool mode_json, as_compiled_field *cf, uint32_t depth, zval *out)
+{
+    if (UNEXPECTED(as_serialization_too_deep(depth))) {
+        return false;
+    }
+
+    if (mode_json && Z_TYPE_P(value) == IS_OBJECT && instanceof_function(Z_OBJCE_P(value), datetime_interface_ce)) {
+        return as_serialize_datetime(value, cf, out);
     }
 
     if (mode_json && Z_TYPE_P(value) == IS_OBJECT && (Z_OBJCE_P(value)->ce_flags & ZEND_ACC_ENUM) != 0) {
@@ -1343,7 +1459,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
             return false;
         }
         char nested_generator = use_alias ? nested_props.alias_generator : false;
-        return as_model_to_dict_with_generator(value, nested_generator, include_sensitive, use_alias, mode_json, out);
+        return as_model_to_dict_with_generator(value, nested_generator, include_sensitive, use_alias, mode_json, depth + 1, out);
     }
 
     if (Z_TYPE_P(value) == IS_ARRAY) {
@@ -1354,7 +1470,9 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
         ZEND_HASH_FOREACH_KEY_VAL(Z_ARRVAL_P(value), idx, key, el)
         {
             zval serialized;
-            if (!as_serialize_value(el, generator, include_sensitive, use_alias, mode_json, NULL, &serialized)) {
+            // The owning property travels along, so its #[DateTime] format
+            // and timezone reach the dates of a list
+            if (!as_serialize_value(el, generator, include_sensitive, use_alias, mode_json, cf, depth + 1, &serialized)) {
                 zval_ptr_dtor(out);
                 return false;
             }
@@ -1366,6 +1484,65 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
         }
         ZEND_HASH_FOREACH_END();
         return true;
+    }
+
+    if (!mode_json) {
+        ZVAL_COPY(out, value);
+        return true;
+    }
+
+    /* json mode: a value json_encode() cannot represent is rejected rather
+     * than returned in a dict the caller cannot encode */
+    if (Z_TYPE_P(value) == IS_DOUBLE && !zend_finite(Z_DVAL_P(value))) {
+        const double number = Z_DVAL_P(value);
+        return as_add_to_dict_value_error(zend_isnan(number) ? "NAN" : (number > 0 ? "INF" : "-INF"));
+    }
+
+    if (Z_TYPE_P(value) == IS_RESOURCE) {
+        return as_add_to_dict_value_error("a resource");
+    }
+
+    if (Z_TYPE_P(value) == IS_OBJECT) {
+        zend_object *object = Z_OBJ_P(value);
+        zend_class_entry *object_ce = object->ce;
+
+        if (object_ce == zend_ce_closure) {
+            return as_add_to_dict_value_error("a closure");
+        }
+
+        if (instanceof_function(object_ce, php_json_serializable_ce)) {
+            zval serialized;
+            ZVAL_UNDEF(&serialized);
+            zend_call_method_with_0_params(object, object_ce, NULL, "jsonserialize", &serialized);
+            if (UNEXPECTED(EG(exception) != NULL)) {
+                zval_ptr_dtor(&serialized);
+                return false;
+            }
+            const bool result = as_serialize_value(&serialized, generator, include_sensitive, use_alias, mode_json, NULL, depth + 1, out);
+            zval_ptr_dtor(&serialized);
+            return result;
+        }
+
+        if (instanceof_function(object_ce, zend_ce_stringable)) {
+            zval as_string;
+            ZVAL_UNDEF(&as_string);
+            zend_call_method_with_0_params(object, object_ce, NULL, "__tostring", &as_string);
+            if (UNEXPECTED(EG(exception) != NULL)) {
+                zval_ptr_dtor(&as_string);
+                return false;
+            }
+            if (Z_TYPE(as_string) != IS_STRING) {
+                zval_ptr_dtor(&as_string);
+                ZVAL_EMPTY_STRING(out);
+                return true;
+            }
+            ZVAL_COPY_VALUE(out, &as_string);
+            return true;
+        }
+
+        // Any other object has no dict contract of its own: its public
+        // properties are recursed so the result stays json-ready
+        return as_serialize_public_properties(value, generator, include_sensitive, use_alias, mode_json, depth, out);
     }
 
     ZVAL_COPY(out, value);
@@ -1381,12 +1558,18 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
  * real values are serialized). In json mode DateTimeInterface values are
  * formatted as strings and enums become their backing value; in php mode
  * both are kept as-is. Nested BaseModel values recurse under the
- * appropriate generator.
+ * appropriate generator. Dynamic properties (ModelConfigs extra: 'allow')
+ * follow the declared ones under their own name: they carry no #[Alias] and
+ * can never be #[Sensitive].
  */
-static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, zval *return_value)
+static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, uint32_t depth, zval *return_value)
 {
     zend_class_entry *ce = Z_OBJCE_P(model);
     as_class_plans *plans = get_class_plans(ce);
+
+    if (UNEXPECTED(as_serialization_too_deep(depth))) {
+        return false;
+    }
 
     const uint32_t index = generator_index(generator);
     as_compiled_model *plan = plans->by_generator[index];
@@ -1434,13 +1617,50 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
         }
 
         zval serialized;
-        if (!as_serialize_value(slot, generator, include_sensitive, use_alias, mode_json, cf, &serialized)) {
+        if (!as_serialize_value(slot, generator, include_sensitive, use_alias, mode_json, cf, depth + 1, &serialized)) {
             return false;
         }
         zend_hash_update(Z_ARRVAL_P(return_value), use_alias ? cf->name : cf->prop->name, &serialized);
     }
 
+    as_serialize_dynamic_properties(model, generator, include_sensitive, use_alias, mode_json, depth, return_value);
+
     return true;
+}
+
+/*
+ * Appends the initialized dynamic properties the compiled plan cannot see
+ * (ModelConfigs extra: 'allow'). A declared property is skipped by name, so
+ * an aliased or sensitive one keeps the key it was emitted under or stays
+ * omitted; a mangled key belongs to a private or protected property.
+ */
+static void as_serialize_dynamic_properties(zval *model, char generator, bool include_sensitive, bool use_alias, bool mode_json, uint32_t depth, zval *result)
+{
+    HashTable *properties = zend_std_get_properties(Z_OBJ_P(model));
+
+    if (properties == NULL) {
+        return;
+    }
+
+    zend_string *key;
+    zval *value;
+    ZEND_HASH_FOREACH_STR_KEY_VAL(properties, key, value)
+    {
+        if (key == NULL || ZSTR_VAL(key)[0] == '\0' || Z_TYPE_P(value) == IS_UNDEF) {
+            continue;
+        }
+
+        if (zend_hash_exists(&Z_OBJCE_P(model)->properties_info, key) || zend_hash_exists(Z_ARRVAL_P(result), key)) {
+            continue;
+        }
+
+        zval serialized;
+        if (!as_serialize_value(value, generator, include_sensitive, use_alias, mode_json, NULL, depth + 1, &serialized)) {
+            return;
+        }
+        zend_hash_update(Z_ARRVAL_P(result), key, &serialized);
+    }
+    ZEND_HASH_FOREACH_END();
 }
 
 bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool use_alias, bool mode_json, zval *return_value)
@@ -1451,5 +1671,5 @@ bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool use_ali
     }
 
     char generator = use_alias ? plan->generator : false;
-    return as_model_to_dict_with_generator(model, generator, include_sensitive, use_alias, mode_json, return_value);
+    return as_model_to_dict_with_generator(model, generator, include_sensitive, use_alias, mode_json, 0, return_value);
 }

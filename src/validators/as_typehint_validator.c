@@ -65,6 +65,12 @@ static bool is_datetime_class(zend_class_entry *ce);
 static bool is_basemodel_class_type_hint(as_property_info *prop_info, const zend_type *property_type);
 static bool validate_intersection_group(as_field *field, as_compiled_field *cf, as_property_info *prop_info, zval *errors);
 
+/*
+ * Resolves one name of a type hint. The lookup autoloads, like the engine
+ * does when it checks a typed property: a hint naming an enum or a class
+ * that no code has touched yet must still resolve, otherwise the arm is
+ * skipped and a scalar that would coerce to a case is rejected.
+ */
 static zend_class_entry *resolve_single_class_type(zend_string *name, zend_class_entry *self_ce)
 {
     if (zend_string_equals_literal_ci(name, "self")) {
@@ -72,7 +78,7 @@ static zend_class_entry *resolve_single_class_type(zend_string *name, zend_class
     } else if (zend_string_equals_literal_ci(name, "parent")) {
         return self_ce->parent;
     } else {
-        return zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_NO_AUTOLOAD);
+        return zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
     }
 }
 
@@ -83,7 +89,7 @@ zend_class_entry *as_get_ce_from_type(zend_property_info *info, const zend_type 
     if (ZSTR_HAS_CE_CACHE(name)) {
         zend_class_entry *ce = ZSTR_GET_CE_CACHE(name);
         if (!ce) {
-            ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_NO_AUTOLOAD);
+            ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
         }
         return ce;
     }

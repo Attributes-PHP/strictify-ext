@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class MacAddress implements Field {}
+    final readonly class MacAddress implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

@@ -24,4 +24,8 @@ bool as_validate_Between_constraint(zval *constraint, as_field *field, as_proper
 /* Registration function */
 void as_register_Between_class(void);
 
+/* The argument rule: the reason the declared bounds are unusable, or NULL
+ * when they are fine. */
+zend_string *as_Between_arg_error(zval *instance);
+
 #endif /* AS_Fields_Constraints_Between_H */

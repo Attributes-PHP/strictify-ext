@@ -4,7 +4,9 @@
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_exceptions.h"
+#include "helpers/as_error_messages.h"
 #include "helpers/as_options.h"
+#include <ctype.h>
 #include "Zend/zend_type_info.h"
 #include "Zend/zend_types.h"
 
@@ -30,8 +32,9 @@ static bool parse_bool_option(zval *arg_val, int argument_number, const char *na
 static bool parse_string_option(zval *arg_val, int argument_number, const char *name, char *pretty_name, size_t pretty_name_size);
 static void update_model_properties(zend_object *this, as_model_configs_properties *properties, char *pretty_alias_generator, char *pretty_extra);
 static zend_always_inline void set_default_properties(as_model_configs_properties *properties);
-static bool validate_alias_generator(char *pretty_alias_generator);
-static bool validate_extra(char *pretty_extra);
+static zend_always_inline void normalize_option(char *option);
+static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce);
+static bool validate_extra(char *pretty_extra, zend_class_entry *exception_ce);
 static zend_always_inline void declare_typed_property_bool(const char *name, size_t length, bool default_value);
 static zend_always_inline void declare_typed_property_string(const char *name, size_t length, char *default_value, size_t default_length, bool allow_null);
 static zend_always_inline void declare_typed_property(const char *name, size_t length, zval *default_value, int type, int visibility);
@@ -164,11 +167,12 @@ static void as_parse_model_configs(zend_class_entry *model_ce, as_model_configs_
                         return;
                     }
                     if (alias_generator_name[0] != '\0') {
-                        if (!validate_alias_generator(alias_generator_name)) {
+                        if (!validate_alias_generator(alias_generator_name, class_AS_Exceptions_InvalidBaseModelException)) {
                             zval_ptr_dtor(&arg_val);
                             return;
                         }
 
+                        normalize_option(alias_generator_name);
                         properties->alias_generator = alias_generator_name[0];
                     }
                     break;
@@ -196,11 +200,12 @@ static void as_parse_model_configs(zend_class_entry *model_ce, as_model_configs_
                         return;
                     }
                     if (extra_name[0] != '\0') {
-                        if (!validate_extra(extra_name)) {
+                        if (!validate_extra(extra_name, class_AS_Exceptions_InvalidBaseModelException)) {
                             zval_ptr_dtor(&arg_val);
                             return;
                         }
 
+                        normalize_option(extra_name);
                         properties->extra = extra_name[0];
                     }
                     break;
@@ -308,7 +313,7 @@ static bool parse_bool_option(zval *arg_val, int argument_number, const char *na
 {
     if (Z_TYPE_P(arg_val) != IS_TRUE && Z_TYPE_P(arg_val) != IS_FALSE) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\ModelConfigs::__construct(): Argument #%d ($%s) must be of type bool, %s given", argument_number, name, zend_zval_type_name(arg_val)
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\ModelConfigs::__construct(): Argument #%d ($%s) must be of type bool, %s given", argument_number, name, as_value_type_name(arg_val)
         );
         return false;
     }
@@ -331,8 +336,7 @@ static bool parse_string_option(zval *arg_val, int argument_number, const char *
 
     if (Z_TYPE_P(arg_val) != IS_STRING) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\ModelConfigs::__construct(): Argument #%d ($%s) must be of type ?string, %s given", argument_number, name,
-            zend_zval_type_name(arg_val)
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\ModelConfigs::__construct(): Argument #%d ($%s) must be of type ?string, %s given", argument_number, name, as_value_type_name(arg_val)
         );
         return false;
     }
@@ -375,18 +379,91 @@ static zend_always_inline void set_default_properties(as_model_configs_propertie
     properties->stop_first_error = false;
 }
 
-static bool validate_alias_generator(char *pretty_alias_generator)
+/*
+ * Lowercases an option value in place: the option tables, the resolved
+ * property flags and the getters all use the normalized spelling, so
+ * 'SNAKE' and 'snake' behave (and report) the same.
+ */
+static zend_always_inline void normalize_option(char *option)
+{
+    for (char *c = option; *c != '\0'; c++) {
+        *c = (char)tolower((unsigned char)*c);
+    }
+}
+
+static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce)
 {
     char *all_pretty_alias[] = {"pascal", "camel", "snake", "kebab"};
     as_invalid_method_parameter invalid_parameter_error = {.class_name = "Attributes\\Strictify\\ModelConfigs", .method_name = "__construct()", .parameter_number = 1};
-    return as_validate_method_parameter(pretty_alias_generator, all_pretty_alias, 4, &invalid_parameter_error);
+    return as_validate_method_parameter(pretty_alias_generator, all_pretty_alias, 4, &invalid_parameter_error, exception_ce);
 }
 
-static bool validate_extra(char *pretty_extra)
+static bool validate_extra(char *pretty_extra, zend_class_entry *exception_ce)
 {
     char *all_pretty_extra[] = {"ignore", "forbid", "allow"};
     as_invalid_method_parameter invalid_parameter_error = {.class_name = "Attributes\\Strictify\\ModelConfigs", .method_name = "__construct()", .parameter_number = 5};
-    return as_validate_method_parameter(pretty_extra, all_pretty_extra, 3, &invalid_parameter_error);
+    return as_validate_method_parameter(pretty_extra, all_pretty_extra, 3, &invalid_parameter_error, exception_ce);
+}
+
+/*
+ * The public constructor: the same option rules the attribute goes through,
+ * with the exception class the pure-PHP implementation uses for a value the
+ * caller passed by hand. Omitted options keep the declared defaults, and a
+ * null $aliasGenerator/$extra stays null rather than being resolved per
+ * model class (that resolution only happens for the attribute).
+ */
+ZEND_METHOD(AS_ModelConfigs, __construct)
+{
+    zend_string *alias_generator = NULL;
+    bool str_to_lower = false;
+    bool str_to_upper = false;
+    bool strip_whitespace = false;
+    zend_string *extra = NULL;
+    bool strict = true;
+    bool stop_at_first_error = false;
+
+    ZEND_PARSE_PARAMETERS_START(0, 7)
+    Z_PARAM_OPTIONAL
+    Z_PARAM_STR_OR_NULL(alias_generator)
+    Z_PARAM_BOOL(str_to_lower)
+    Z_PARAM_BOOL(str_to_upper)
+    Z_PARAM_BOOL(strip_whitespace)
+    Z_PARAM_STR_OR_NULL(extra)
+    Z_PARAM_BOOL(strict)
+    Z_PARAM_BOOL(stop_at_first_error)
+    ZEND_PARSE_PARAMETERS_END();
+
+    zend_object *this = Z_OBJ_P(getThis());
+
+    if (alias_generator == NULL) {
+        zend_update_property_null(AS_ModelConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1);
+    } else {
+        zend_string *normalized = zend_string_tolower(alias_generator);
+        if (!validate_alias_generator(ZSTR_VAL(normalized), zend_ce_value_error)) {
+            zend_string_release(normalized);
+            RETURN_THROWS();
+        }
+        zend_update_property_str(AS_ModelConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1, normalized);
+        zend_string_release(normalized);
+    }
+
+    if (extra == NULL) {
+        zend_update_property_null(AS_ModelConfigs_ce, this, "extra", sizeof("extra") - 1);
+    } else {
+        zend_string *normalized = zend_string_tolower(extra);
+        if (!validate_extra(ZSTR_VAL(normalized), zend_ce_value_error)) {
+            zend_string_release(normalized);
+            RETURN_THROWS();
+        }
+        zend_update_property_str(AS_ModelConfigs_ce, this, "extra", sizeof("extra") - 1, normalized);
+        zend_string_release(normalized);
+    }
+
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, str_to_lower);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "stopAtFirstError", sizeof("stopAtFirstError") - 1, stop_at_first_error);
 }
 
 static zend_always_inline void declare_typed_property_bool(const char *name, size_t length, bool default_value)

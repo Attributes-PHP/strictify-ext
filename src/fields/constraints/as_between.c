@@ -1,4 +1,5 @@
 #include "as_between.h"
+#include "as_arg_rule_helpers.h"
 #include "../as_field.h"
 #include "../../helpers/as_error_messages.h"
 #include "../../helpers/as_wrappers.h"
@@ -56,6 +57,39 @@ ZEND_METHOD(AS_Fields_Constraints_Between, __construct)
 
     zend_update_property(AS_Fields_Constraints_Between_ce, Z_OBJ_P(getThis()), "min", sizeof("min") - 1, min);
     zend_update_property(AS_Fields_Constraints_Between_ce, Z_OBJ_P(getThis()), "max", sizeof("max") - 1, max);
+}
+
+/*
+ * The argument rule of #[Between]: a NAN bound compares false against
+ * everything, and inverted bounds make the constraint unsatisfiable.
+ */
+zend_string *as_Between_arg_error(zval *instance)
+{
+    zend_class_entry *ce = Z_OBJCE_P(instance);
+    zval *min = zend_read_property(ce, Z_OBJ_P(instance), "min", sizeof("min") - 1, false, NULL);
+    zval *max = zend_read_property(ce, Z_OBJ_P(instance), "max", sizeof("max") - 1, false, NULL);
+
+    zend_string *reason = as_numeric_bound_error(min, "min");
+    if (reason != NULL) {
+        return reason;
+    }
+
+    reason = as_numeric_bound_error(max, "max");
+    if (reason != NULL) {
+        return reason;
+    }
+
+    if (as_number_of(min) <= as_number_of(max)) {
+        return NULL;
+    }
+
+    zend_string *min_str = as_value_to_string(min);
+    zend_string *max_str = as_value_to_string(max);
+    reason = zend_strpprintf(0, "$min (%s) must be less than or equal to $max (%s).", ZSTR_VAL(min_str), ZSTR_VAL(max_str));
+    as_string_release(min_str);
+    as_string_release(max_str);
+
+    return reason;
 }
 
 AS_REGISTER_CONSTRAINT_CLASS(

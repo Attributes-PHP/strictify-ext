@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class CreditCard implements Field {}
+    final readonly class CreditCard implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

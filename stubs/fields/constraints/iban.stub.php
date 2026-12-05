@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Iban implements Field {}
+    final readonly class Iban implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

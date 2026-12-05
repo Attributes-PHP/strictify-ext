@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class PrimeNumber implements Field {}
+    final readonly class PrimeNumber implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

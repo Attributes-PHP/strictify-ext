@@ -475,7 +475,7 @@ class Request extends BaseModel
 }
 ```
 
-Passes: any IPv4 or IPv6 literal (`192.168.0.1`, `::1`, `2001:db8::ff00:42:8329`). Fails: `256.1.1.1` (octet above 255), `1.2.3` (incomplete), `hello`. With `version: 'v4'`/`'v6'` the other family fails too.
+Passes: any IPv4 or IPv6 literal (`192.168.0.1`, `::1`, `2001:db8::ff00:42:8329`). Fails: `256.1.1.1` (octet above 255), `1.2.3` (incomplete), `hello`. With `version: 'v4'`/`'v6'` the other family fails too. The error names the family the attribute asked for: `Ip('v4')` reports `Must be a valid IPv4 address`, `Ip('v6')` reports `Must be a valid IPv6 address`, and a bare `#[Ip]` keeps `Must be a valid IP address`.
 
 ### `Iban`
 
@@ -840,7 +840,7 @@ The contract:
 - Constructor arguments are passed through unchanged, named arguments included: `#[LessThan(bound: 10)]` reaches the constructor as a named parameter.
 - Exceptions thrown inside `validate()` or `message()` propagate to the caller of `validate()`, like model hook errors.
 
-The built-in constraint classes are final: custom constraints implement the `Constraint` interface rather than extending a built-in.
+The built-in constraint classes are final: custom constraints implement the `Constraint` interface rather than extending a built-in. Every built-in implements `NativeConstraint`, which marks a constraint the extension runs in C; a userland class implements `Constraint` and never `NativeConstraint`, so `$constraint instanceof NativeConstraint` tells the two apart. Both interfaces extend `BaseConstraint`, so `$constraint instanceof BaseConstraint` accepts either kind.
 
 Unlike the built-ins, userland constraints may declare `Attribute::IS_REPEATABLE` and be declared multiple times on one property. Instances are compiled once per property and reused for every `validate()` call of the request.
 

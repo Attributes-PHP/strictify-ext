@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Ip implements Field {
+    final readonly class Ip implements \Attributes\Strictify\Fields\NativeConstraint {
         public ?string $version;
 
         public function __construct(?string $version = null) {}

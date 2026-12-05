@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Ulid implements Field {}
+    final readonly class Ulid implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

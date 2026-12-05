@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Contains implements Field {
+    final readonly class Contains implements \Attributes\Strictify\Fields\NativeConstraint {
         public array $values;
 
         public function __construct(string|int|float ...$values) {}

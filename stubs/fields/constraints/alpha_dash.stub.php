@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class AlphaDash implements Field {}
+    final readonly class AlphaDash implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

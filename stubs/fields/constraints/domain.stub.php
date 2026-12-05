@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Domain implements Field {}
+    final readonly class Domain implements \Attributes\Strictify\Fields\NativeConstraint {}
 }
