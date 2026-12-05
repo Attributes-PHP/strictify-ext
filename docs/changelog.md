@@ -170,6 +170,12 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- `#[Ip('v4')]` and `#[Ip('v6')]` name the family in the error: `Must be a valid IPv4 address` and `Must be a valid IPv6 address`. A bare `#[Ip]` keeps `Must be a valid IP address`. The `ip` catalog key is unchanged: its template is now `Must be a valid {expected} address` and `{expected}` carries the family, so a translator or an `#[ErrorMessage(ip: ...)]` override still applies. **BC note:** code matching the old message on a versioned `Ip` must match the new one.
+
+  ```php
+  #[Ip('v4')] public string $address; // 'Must be a valid IPv4 address'
+  ```
+
 - Argument messages now render a boolean argument as `true`/`false` instead of `bool`, and a rejected `string|array|null` argument in PHP's canonical type order (`array|string|null`).
 - **BC note:** the array type attribute errors name `Attributes\Strictify` where they used to say `Strictify`. The messages are now identical to the pure-PHP implementation's.
 - **BC note:** the minimum PHP version is now 8.3. PHP 8.2 reached end of life on December 31, 2026, so `composer.json` requires `"php": "^8.3"` and the build checks in `config.m4` and `config.w32` reject older versions. Development dependencies were upgraded to the latest releases supporting PHP 8.3: `pestphp/pest` 4.7.8 (PHPUnit 12.5.33), `illuminate/validation` and `illuminate/translation` 13.44.1, `carthage-software/mago` 1.61.0, `phpbench/phpbench` 1.7.1 and the symfony 7.4.x patches.

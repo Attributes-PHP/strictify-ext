@@ -135,29 +135,32 @@ static bool as_is_ipv6(zend_string *str)
 }
 
 /*
- * #[Ip]: see docs/constraints.md.
+ * #[Ip]: see docs/constraints.md. The error names the family the constraint
+ * asked for, so Ip('v4') reports "Must be a valid IPv4 address".
  */
 bool as_validate_Ip_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)
 {
     zval *value = field->value;
-    if (Z_TYPE_P(value) != IS_STRING) {
-        as_add_field_error_with_prefix(AS_ERROR_IP, field, property, errors);
-        return false;
-    }
 
     zval *version = zend_read_property(Z_OBJCE_P(constraint), Z_OBJ_P(constraint), "version", sizeof("version") - 1, false, NULL);
     const char *v = (Z_TYPE_P(version) == IS_STRING) ? Z_STRVAL_P(version) : NULL;
     const bool want_v4 = v != NULL && strcmp(v, "v4") == 0;
     const bool want_v6 = v != NULL && strcmp(v, "v6") == 0;
 
-    if (!want_v6 && as_is_ipv4(Z_STR_P(value))) {
-        return true;
-    }
-    if (!want_v4 && as_is_ipv6(Z_STR_P(value))) {
-        return true;
+    if (Z_TYPE_P(value) == IS_STRING) {
+        if (!want_v6 && as_is_ipv4(Z_STR_P(value))) {
+            return true;
+        }
+        if (!want_v4 && as_is_ipv6(Z_STR_P(value))) {
+            return true;
+        }
     }
 
-    as_add_field_error_with_prefix(AS_ERROR_IP, field, property, errors);
+    const char *family = want_v4 ? "IPv4" : (want_v6 ? "IPv6" : "IP");
+    zend_string *expected = as_string_init(family, strlen(family), 0);
+    as_add_field_error_with_expected(AS_ERROR_IP, field, property, errors, expected);
+    as_string_release(expected);
+
     return false;
 }
 ZEND_METHOD(AS_Fields_Constraints_Ip, __construct)

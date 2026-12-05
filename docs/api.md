@@ -222,7 +222,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public string $urlProtocol` | `'Must be a URL using an allowed protocol: {expected}'` |
 | `public string $urlDomain` | `'Must be a URL on an allowed domain: {expected}'` |
 | `public string $domain` | `'Must be a valid domain name'` |
-| `public string $ip` | `'Must be a valid IP address'` |
+| `public string $ip` | `'Must be a valid {expected} address'` |
 | `public string $iban` | `'Must be a valid IBAN'` |
 | `public string $isbn` | `'Must be a valid ISBN'` |
 | `public string $creditCard` | `'Must be a valid credit card number'` |

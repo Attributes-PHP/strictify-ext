@@ -477,7 +477,7 @@ class Request extends BaseModel
 }
 ```
 
-Passes: any IPv4 or IPv6 literal (`192.168.0.1`, `::1`, `2001:db8::ff00:42:8329`). Fails: `256.1.1.1` (octet above 255), `1.2.3` (incomplete), `hello`. With `version: 'v4'`/`'v6'` the other family fails too.
+Passes: any IPv4 or IPv6 literal (`192.168.0.1`, `::1`, `2001:db8::ff00:42:8329`). Fails: `256.1.1.1` (octet above 255), `1.2.3` (incomplete), `hello`. With `version: 'v4'`/`'v6'` the other family fails too. The error names the family the attribute asked for: `Ip('v4')` reports `Must be a valid IPv4 address`, `Ip('v6')` reports `Must be a valid IPv6 address`, and a bare `#[Ip]` keeps `Must be a valid IP address`.
 
 ### `Iban`
 

@@ -42,7 +42,7 @@ Every template — the defaults, translated messages and `ErrorMessage` override
 | --- | --- |
 | `{field}` | The resolved field name — the dot-notation path for nested fields, the [alias](/guides/aliases/) when one is declared |
 | `{value}` | The rejected value: strings are quoted (`'abc'`), `null`/`true`/`false` render literally, numbers as-is, arrays as `array`, stringable objects via `__toString()` — redacted to `***` for [`#[Sensitive]`](/guides/sensitive-data/) properties |
-| `{expected}` | For `type`/`union` errors the expected type list (`Must be integer, float or string`); for constraint errors the constraint parameters (`18`, a regex pattern, ...) |
+| `{expected}` | For `type`/`union` errors the expected type list (`Must be integer, float or string`); for constraint errors the constraint parameters (`18`, a regex pattern, the `IPv4`/`IPv6` family of an `#[Ip]`, ...) |
 
 `{expected}` renders as an empty string for the `extra` error (unknown key under `extra: 'forbid'`), which has no owning property. Userland constraint `message()` output goes through the same substitution, so `{field}` and `{value}` work there too — see [Constraints](/constraints/).
 

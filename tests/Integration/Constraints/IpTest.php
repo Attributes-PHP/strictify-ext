@@ -97,7 +97,7 @@ describe('Ip constraint version parameter', function () {
             validate(['value' => $ipv6], $model);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
-            expect($e->getErrors())->toBe(['value' => ['Must be a valid IP address']]);
+            expect($e->getErrors())->toBe(['value' => ['Must be a valid IPv4 address']]);
         }
     })->with('valid ipv6');
 
@@ -120,7 +120,7 @@ describe('Ip constraint version parameter', function () {
             validate(['value' => $ipv4], $model);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
-            expect($e->getErrors())->toBe(['value' => ['Must be a valid IP address']]);
+            expect($e->getErrors())->toBe(['value' => ['Must be a valid IPv6 address']]);
         }
     })->with('valid ipv4');
 
@@ -149,7 +149,7 @@ describe('Ip constraint version parameter', function () {
             validate(['value' => $ipv6], $model);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
-            expect($e->getErrors())->toBe(['value' => ['Must be a valid IP address']]);
+            expect($e->getErrors())->toBe(['value' => ['Must be a valid IPv6 address']]);
         }
     })->with([
         '1:2:3:4:5:6:7:8::', // eight groups plus compression
@@ -157,6 +157,20 @@ describe('Ip constraint version parameter', function () {
         '::ffff:1.2.3.256', // same, in the last octet
         '::ffff:1.2.3', // embedded IPv4 with three parts
     ]);
+
+    it('names the family for a non-string value', function () {
+        $model = new class extends BaseModel {
+            #[Ip('v4')]
+            public mixed $value;
+        };
+
+        try {
+            validate(['value' => 42], $model);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['value' => ['Must be a valid IPv4 address']]);
+        }
+    });
 
     it('rejects an unsupported version at construction time', function () {
         new Ip('v5');
