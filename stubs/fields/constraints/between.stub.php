@@ -9,7 +9,11 @@ namespace Attributes\Strictify\Fields\Constraints {
 
         public function __construct(int|float $min, int|float $max) {}
 
-        /** The reason these arguments make the constraint unsatisfiable, or null when they are fine */
+        /**
+         * The reason these arguments make the constraint unsatisfiable, or null when they are fine
+         *
+         * @internal
+         */
         public function argError(): ?string {}
     }
 }

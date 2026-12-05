@@ -26,6 +26,21 @@ FILE_ORDER = [
 ]
 
 
+INTERNAL_MEMBER_RE = re.compile(
+    r"/\*\*(?:(?!\*/).)*?@internal(?:(?!\*/).)*?\*/\s*[^{};]*(?:\{[^{}]*\}|;)",
+    re.S,
+)
+
+
+def drop_internal_members(src: str) -> str:
+    """Remove every member whose docblock carries @internal.
+
+    Internal engine hooks (Regex::patternError(), the constraints' argError(),
+    DateTime::$timezone_obj) stay out of the public reference.
+    """
+    return INTERNAL_MEMBER_RE.sub("", src)
+
+
 def strip_comments(src: str) -> str:
     """Remove PHP comments while respecting single/double quoted strings."""
     out = []
@@ -176,7 +191,7 @@ def main() -> int:
     namespaces = {}  # ns -> {"functions": [...], "classes": [...]}
     order = []
     for rel in files:
-        src = strip_comments((STUBS / rel).read_text())
+        src = strip_comments(drop_internal_members((STUBS / rel).read_text()))
         ns, body = parse_namespace(src)
         if ns is None:
             continue

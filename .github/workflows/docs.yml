@@ -42,7 +42,11 @@ jobs:
         run: pip install "zensical>=0.0.70"
 
       - name: Generate API reference from stubs
-        run: python tools/generate_api_docs.py
+        # Fails when docs/api.md is stale: the committed reference must match
+        # what the stubs (and their @internal markers) produce.
+        run: |
+          python tools/generate_api_docs.py
+          git diff --exit-code docs/api.md
 
       - name: Build docs
         run: zensical build

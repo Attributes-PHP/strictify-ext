@@ -25,16 +25,11 @@ All notable changes to Strictify are documented here, newest first. Install the 
   ```
 
 - A declared default fills a skipped parameter, and the arguments after it are passed by name. A variadic target receives the leftover positional entries of `$params` first, then those of `$dependencies`.
-- `argError()`: every constraint with argument rules reports why its arguments leave it unsatisfiable (or a no-op), or `null` when they are fine. The method is on `Between`, `Max`, `Min`, `MultipleOf`, `Size`, `In`, `StartsWith`, `EndsWith`, `Regex`, `Email` and `Url`, and uses the same rules the compile-time check applies.
+- Every constraint with argument rules exposes an internal `argError()` hook: the reason its arguments leave it unsatisfiable (or a no-op), or `null` when they are fine. It sits on `Between`, `Max`, `Min`, `MultipleOf`, `Size`, `In`, `StartsWith`, `EndsWith`, `Regex`, `Email` and `Url`, and applies the same rules as the compile-time check. `Regex::patternError($pattern)` is that rule for a pattern on its own. Neither is on the `Field` interface, so a userland constraint never implements them.
 
   ```php
   (new Url(protocol: []))->argError(); // '$protocol must declare at least one entry.'
-  ```
-
-- `Regex::patternError($pattern)` is the pattern rule on its own: the reason the pattern cannot be used, or `null` when it compiles.
-
-  ```php
-  Regex::patternError('/abc'); // 'no ending delimiter was found.'
+  Regex::patternError('/abc');         // 'no ending delimiter was found.'
   ```
 
 - `new ModelConfigs(...)` accepts the same seven options as the attribute, normalizes the two string options and rejects an unknown one with a `ValueError`. The getters return the normalized spelling, so `'SNAKE'` reports as `'snake'`.

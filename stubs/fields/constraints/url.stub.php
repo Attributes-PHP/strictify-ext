@@ -12,7 +12,11 @@ namespace Attributes\Strictify\Fields\Constraints {
 
         public function __construct(string|array|null $protocol = null, string|array|null $domain = null) {}
 
-        /** The reason these arguments make the constraint unsatisfiable, or null when they are fine */
+        /**
+         * The reason these arguments make the constraint unsatisfiable, or null when they are fine
+         *
+         * @internal
+         */
         public function argError(): ?string {}
     }
 }

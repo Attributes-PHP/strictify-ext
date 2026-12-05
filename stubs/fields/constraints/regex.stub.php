@@ -8,10 +8,18 @@ namespace Attributes\Strictify\Fields\Constraints {
 
         public function __construct(string $regex) {}
 
-        /** The reason this pattern is unusable, or null when it compiles */
+        /**
+         * The reason this pattern is unusable, or null when it compiles
+         *
+         * @internal
+         */
         public function argError(): ?string {}
 
-        /** The reason a preg pattern is unusable, or null when it compiles */
+        /**
+         * The reason a preg pattern is unusable, or null when it compiles
+         *
+         * @internal
+         */
         public static function patternError(string $pattern): ?string {}
     }
 }
