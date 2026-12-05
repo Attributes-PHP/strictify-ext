@@ -277,16 +277,15 @@ describe('type-hint validation (loose mode)', function () {
             expect(validate(['value' => 2.0], $model)->value)->toBe(2);
 
             try {
-                validate(['value' => 9.223372036854776E+18], $model);
+                validate(['value' => 9.223_372_036_854_776E+18], $model);
                 expect(false)->toBeTrue();
             } catch (ValidationException $e) {
                 expect($e->getErrors())->toBe(['value' => ['Must be integer']]);
             }
 
-            $negative = validate(['value' => -9.223372036854775E+18], $model)->value;
+            $negative = validate(['value' => -9.223_372_036_854_775E+18], $model)->value;
             expect($negative)->toBeInt()->toBeLessThan(0);
         });
-
     });
 
     describe('DateTime types', function () {

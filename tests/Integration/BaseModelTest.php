@@ -525,7 +525,7 @@ describe('toDict mode argument', function () {
         };
         $model->value = $value;
 
-        expect(fn () => $model->toDict())->toThrow(ValueError::class, $reason);
+        expect($model->toDict(...))->toThrow(ValueError::class, $reason);
     })->with([
         'nan' => [NAN, 'NAN is not representable'],
         'inf' => [INF, 'INF is not representable'],
@@ -566,7 +566,7 @@ describe('toDict mode argument', function () {
 
         $model->child = $model;
 
-        expect(fn () => $model->toDict())->toThrow(MaxDepthException::class, 'Maximum serialization nesting depth');
+        expect($model->toDict(...))->toThrow(MaxDepthException::class, 'Maximum serialization nesting depth');
         expect(fn () => $model->toDict(mode: 'php'))->toThrow(MaxDepthException::class);
     });
 

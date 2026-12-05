@@ -369,9 +369,7 @@ describe('call function dependencies', function () {
     });
 
     it('honours a named dependency after an unfilled optional parameter', function () {
-        $fn = function (string $a, string $b = 'd', string $c = 'e'): string {
-            return $a.$b.$c;
-        };
+        $fn = fn (string $a, string $b = 'd', string $c = 'e'): string => $a.$b.$c;
 
         // No positional dependency is left for $b, so it keeps its default
         // and $c is passed by name
@@ -379,9 +377,7 @@ describe('call function dependencies', function () {
     });
 
     it('treats a union-typed parameter as a dependency, not a model', function () {
-        $fn = function (string|int $value): string {
-            return is_string($value) ? 'str' : 'int';
-        };
+        $fn = fn (string|int $value): string => is_string($value) ? 'str' : 'int';
 
         expect(call($fn, [], ['v']))->toBe('str');
         expect(call($fn, [], [7]))->toBe('int');

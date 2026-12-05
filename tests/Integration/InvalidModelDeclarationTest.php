@@ -140,7 +140,7 @@ describe('invalid array spec declarations', function () {
 
     it('rejects a type mask with foreign bits', function () {
         $model = new class extends BaseModel {
-            #[Sequence(of: 268435965)]
+            #[Sequence(of: 268_435_965)]
             public array $items;
         };
 

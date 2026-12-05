@@ -52,6 +52,6 @@ describe('CreditCard constraint', function () {
         str_repeat('4', 20), // too long
         '4111a11111111111', // non-digit
         '',
-        4111111111111111,
+        4_111_111_111_111_111,
     ]);
 });
