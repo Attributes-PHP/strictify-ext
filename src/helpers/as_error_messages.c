@@ -147,10 +147,12 @@ static zend_always_inline void add_field_error(zval *errors, zend_string *field_
  * no "or" of its own: each member must match, so or-joining them would
  * describe a different type.
  */
-static zend_string *build_intersection_string(const zend_type_list *members)
+/* ZEND_TYPE_LIST_FOREACH reads the list through a non-const pointer, so the
+ * parameter cannot be const-qualified. */
+static zend_string *build_intersection_string(zend_type_list *members)
 {
     zend_string *result = NULL;
-    const zend_type *member;
+    zend_type *member;
 
     ZEND_TYPE_LIST_FOREACH(members, member)
     {
