@@ -1,6 +1,6 @@
 ---
 title: "FAQ"
-description: "Frequently asked questions about Strictify: library vs extension, strict vs loose mode, extra keys, error paths, property hooks, performance and caching."
+description: "Frequently asked questions about Strictify: library vs extension, strict vs loose mode, extra keys, error paths, constraints and type hints, property hooks, performance and caching."
 ---
 
 # FAQ
@@ -8,6 +8,10 @@ description: "Frequently asked questions about Strictify: library vs extension, 
 ## Which package should I use: the library or the extension?
 
 They expose the same `Attributes\Strictify` API and behave identically, so the choice is about your environment. [`attributes-php/strictify`](https://github.com/Attributes-PHP/strictify) is the pure-PHP library (`composer require attributes-php/strictify`) — the widest-compatibility option, it runs anywhere Composer runs, including hosts where PHP extensions cannot be installed. [`attributes-php/strictify-ext`](https://github.com/Attributes-PHP/strictify-ext) is the C extension (`pie install attributes-php/strictify-ext`) — for those who control the host and can install a PHP extension; it is on average ~12x faster, up to ~96x on nested payloads (see [Benchmarks](/benchmarks/)). Your model code does not change between them.
+
+## Why is my constraint reported as a malformed model?
+
+Because the property's type hint can never hold a value the constraint checks, so the rule would fail every input: `#[Uuid]` needs a `string`, `#[Max(10)]` needs `int` or `float`, `#[Size]`/`#[Contains]`/`#[ContainsAny]` need `string` or `array`, `#[DateTime]` needs `string`, `array` or `object`, and `#[In(1, 2)]` needs the types of the values it declares — `1` never matches a `float`, because the comparison is strict. A union is enough (`string|int`), and `mixed`, untyped properties and userland constraints are never rejected. See [Constraint and type-hint compatibility](/constraints/#constraint-and-type-hint-compatibility).
 
 ## Why is my numeric string rejected?
 

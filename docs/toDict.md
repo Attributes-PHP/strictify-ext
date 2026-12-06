@@ -97,6 +97,23 @@ $event->toDict();
 // ['startsAt' => '1994-01-01'] (Madrid is UTC+1 in January, formatted as Y-m-d)
 ```
 
+A property holding a list of dates uses the same format and timezone for every element, which is why an `array` hint is a valid target for the constraint:
+
+```php
+<?php
+class Agenda extends BaseModel
+{
+    #[DateTime(format: 'Y-m-d')]
+    public array $dates = [];
+}
+
+$agenda = new Agenda();
+$agenda->dates = [new DateTime('1994-01-01 09:00:00'), new DateTime('2024-02-29 10:00:00')];
+
+$agenda->toDict();
+// ['dates' => ['1994-01-01', '2024-02-29']]
+```
+
 
 ## Modes: `json` vs `php`
 

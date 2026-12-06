@@ -89,7 +89,7 @@ The rule compares types, not values: a hint only has to be able to produce one o
 
 ## Built-in constraints at a glance
 
-All built-ins live in `Attributes\Strictify\Fields\Constraints` and may be declared on properties and parameters.
+All built-ins live in `Attributes\Strictify\Fields\Constraints` and may be declared on properties and parameters. Each one applies only to the type hints whose values it can check — see [constraint and type-hint compatibility](#constraint-and-type-hint-compatibility).
 
 | Attribute | Category | Constructor | Fails when |
 | --------- | -------- | ----------- | ---------- |
