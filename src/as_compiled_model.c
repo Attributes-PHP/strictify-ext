@@ -800,6 +800,20 @@ static bool compile_field(as_compiled_field *cf, as_compiled_model *plan)
                     }
                     return false;
                 }
+
+                /* An Intersection combines its members with "and", so one
+                 * member constrains nothing its own type does not */
+                if (attribute->argc < 2 && lcname_equals_str(attribute->lcname, "attributes\\strictify\\fields\\intersection", sizeof("attributes\\strictify\\fields\\intersection") - 1)) {
+                    zend_throw_exception_ex(
+                        class_AS_Exceptions_InvalidBaseModelException, 0, "Intersection on %s::$%s needs at least two classes or interfaces, %u given.", ZSTR_VAL(cf->declaring_ce->name),
+                        ZSTR_VAL(cf->prop->name), attribute->argc
+                    );
+                    if (resolved != cf->prop->name) {
+                        zend_string_release(resolved);
+                    }
+                    return false;
+                }
+
                 cf->has_array_attr = true;
             } else if (lcname_equals_str(attribute->lcname, "attributes\\strictify\\fields\\union", sizeof("attributes\\strictify\\fields\\union") - 1)) {
                 const uint32_t non_null = cf->contains_code & ~(uint32_t)MAY_BE_NULL;

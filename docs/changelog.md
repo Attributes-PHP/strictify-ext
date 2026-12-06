@@ -168,6 +168,13 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- **BC note:** an `#[Intersection(...)]` attribute now declares at least two classes or interfaces, else the model throws an `InvalidBaseModelException`: one member constrains nothing its own type does not. Constructing the attribute in userland is unchanged.
+
+  ```php
+  #[Intersection(Countable::class)] public array $items;                    // InvalidBaseModelException
+  #[Intersection(Countable::class, Traversable::class)] public array $items; // valid
+  ```
+
 - **BC note:** a `#[Union(...)]` attribute now declares at least two types, else the model throws an `InvalidBaseModelException`. A bitmask arm counts one type per bit, so `T_BOOL | T_INT` is valid while a lone `T_INT` is not. Constructing the attribute in userland is unchanged.
 
   ```php

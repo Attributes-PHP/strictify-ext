@@ -152,7 +152,7 @@ describe('invalid array spec declarations', function () {
 
     it('rejects a non-class Intersection arm', function () {
         $model = new class extends BaseModel {
-            #[Intersection(Type::int)]
+            #[Intersection(Type::int, stdClass::class)]
             public array $items;
         };
 
