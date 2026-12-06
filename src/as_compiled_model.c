@@ -805,8 +805,7 @@ static bool compile_field(as_compiled_field *cf, as_compiled_model *plan)
                  * member constrains nothing its own type does not */
                 if (attribute->argc < 2 && lcname_equals_str(attribute->lcname, "attributes\\strictify\\fields\\intersection", sizeof("attributes\\strictify\\fields\\intersection") - 1)) {
                     zend_throw_exception_ex(
-                        class_AS_Exceptions_InvalidBaseModelException, 0, "Intersection on %s::$%s needs at least two classes or interfaces, %u given.", ZSTR_VAL(cf->declaring_ce->name),
-                        ZSTR_VAL(cf->prop->name), attribute->argc
+                        class_AS_Exceptions_InvalidBaseModelException, 0, "Intersection on %s::$%s needs at least two types, %u given.", ZSTR_VAL(cf->declaring_ce->name), ZSTR_VAL(cf->prop->name), attribute->argc
                     );
                     if (resolved != cf->prop->name) {
                         zend_string_release(resolved);

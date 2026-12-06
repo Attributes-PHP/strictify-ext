@@ -84,7 +84,7 @@ describe('Intersection arm count rule', function () {
 
         expect(fn () => validate(['items' => []], $model))->toThrow(
             InvalidBaseModelException::class,
-            'needs at least two classes or interfaces, 1 given.',
+            'needs at least two types, 1 given.',
         );
     });
 });
