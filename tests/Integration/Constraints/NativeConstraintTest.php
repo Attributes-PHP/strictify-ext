@@ -30,14 +30,21 @@ describe('NativeConstraint', function () {
             static fn (string $class): bool => str_starts_with($class, 'Attributes\\Strictify\\Fields\\Constraints\\'),
         );
 
+        // get_declared_classes() never autoloads, so on the PHP implementation
+        // add the classes on disk that this run has not loaded yet.
+        if (! extension_loaded('attributes-strictify')) {
+            $constraints = array_unique([
+                ...array_values($constraints),
+                ...array_map(
+                    static fn (string $file): string => 'Attributes\\Strictify\\Fields\\Constraints\\'
+                    .basename($file, '.php'),
+                    (array) glob(__DIR__.'/../../../src/Fields/Constraints/*.php'),
+                ),
+            ]);
+        }
+
         expect($constraints)->not->toBeEmpty();
-
-        $missing = array_values(array_filter(
-            $constraints,
-            static fn (string $class): bool => ! is_subclass_of($class, NativeConstraint::class),
-        ));
-
-        expect($missing)->toBeEmpty();
+        expect($constraints)->each->toImplement(NativeConstraint::class);
     });
 
     it('extends Field', function () {
