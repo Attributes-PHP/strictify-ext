@@ -386,7 +386,47 @@ describe('Union declared directly on a non-array property', function () {
         }
     });
 
-    it('keeps the arm order of the attribute instead of the coercion order', function () {
+    it('coerces into the first arm of the attribute that takes the value', function () {
+        $model = new
+            #[ModelConfigs(strict: false)]
+            class extends BaseModel {
+                #[Union(Type::bool, Type::int)]
+                public mixed $value;
+            };
+
+        expect(validate(['value' => 1.5], $model)->value)->toBe(1)
+            ->and(validate(['value' => 'true'], $model)->value)
+            ->toBeTrue();
+    });
+
+    it('prefers an exact arm match over coercion whatever the arm order', function () {
+        $model = new
+            #[ModelConfigs(strict: false)]
+            class extends BaseModel {
+                #[Union(Type::int, Type::string)]
+                public mixed $value;
+            };
+
+        expect(validate(['value' => '5'], $model)->value)->toBe('5');
+    });
+
+    it('keeps the arm order of the attribute in the message', function () {
+        $model = new
+            #[ModelConfigs(strict: false)]
+            class extends BaseModel {
+                #[Union(Type::bool, Type::int)]
+                public mixed $value;
+            };
+
+        try {
+            validate(['value' => 'abc'], $model);
+            expect(false)->toBeTrue();
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['value' => ['Must be boolean or integer']]);
+        }
+    });
+
+    it('coerces nothing in strict mode', function () {
         $model = new class extends BaseModel {
             #[Union(Type::bool, Type::int)]
             public mixed $value;

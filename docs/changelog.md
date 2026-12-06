@@ -168,6 +168,19 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- **BC note:** a `#[Union(...)]` attribute declared directly on a property now coerces in loose mode, arm by arm in the order it declares, once no arm matches the value as it is. It used to accept exact matches only, so a loose model could reject a value an arm was able to take.
+
+  ```php
+  #[ModelConfigs(strict: false)]
+  class Flag extends BaseModel
+  {
+      #[Union(Type::bool, Type::int)]
+      public mixed $value;
+  }
+
+  validate(['value' => 1.5], new Flag())->value; // 1, used to fail
+  ```
+
 - **BC note:** a union of basic types coerces in the loose-mode order `int` → `float` → `string` → `bool`, so a numeric string is no longer taken by the boolean arm: `bool|int` reads `'1'` as `int(1)` instead of `bool(true)`. The same order picks the arms of a `#[Union]` bitmask argument and of a `Sequence`/`Dict` element spec. A `new Union(...)` argument list still follows the order it declares.
 
   ```php

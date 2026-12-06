@@ -86,7 +86,7 @@ $blog = validate([
 
 ## Union on non-array properties
 
-Declared directly on a property whose value is not an array — `int|float`, `string`, `mixed`, untyped — `#[Union(...)]` checks the whole value against its arms, exactly (never coerced; in loose mode it sees the coerced value):
+Declared directly on a property whose value is not an array — `int|float`, `string`, `mixed`, untyped — `#[Union(...)]` checks the whole value against its arms. An exact match wins whatever the arm order; in loose mode the arms then coerce in the order they are declared, so `1.5` meets `T_INT` after `T_BOOL` declines it:
 
 ```php
 <?php

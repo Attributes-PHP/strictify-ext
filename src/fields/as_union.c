@@ -1,10 +1,12 @@
 #include "as_union.h"
 #include "as_field.h"
+#include "../as_compiled_model.h"
 #include "../as_exception.h"
 #include "../as_type.h"
 #include "../helpers/as_error_messages.h"
 #include "../helpers/as_type_names.h"
 #include "../helpers/as_wrappers.h"
+#include "../validators/as_typehint_validator.h"
 #include "as_dict.h"
 #include "as_intersection.h"
 #include "as_sequence.h"
@@ -256,10 +258,92 @@ static zend_string *union_scalar_arms_to_expected_string(zval *arms)
 }
 
 /*
- * #[Union(...)] declared directly on a property: the whole value must
- * match at least one arm exactly. Array values are a usage error —
- * element specs belong inside Sequence(of: new Union(...)) or
- * Dict(of: ...) — and throw a ValueError.
+ * The basic-type mask an arm stands for, or 0 for a class, intersection or
+ * nested-shape arm: those match by type only and never coerce.
+ */
+static uint32_t union_arm_mask(zval *arm)
+{
+    switch (Z_TYPE_P(arm)) {
+        case IS_LONG:
+            return union_normalize_mask(Z_LVAL_P(arm));
+
+        case IS_OBJECT:
+            if (Z_OBJCE_P(arm) == AS_Type_ce) {
+                zval *case_value = zend_enum_fetch_case_value(Z_OBJ_P(arm));
+                return Z_TYPE_P(case_value) == IS_LONG ? union_normalize_mask(Z_LVAL_P(case_value)) : 0;
+            }
+            return 0;
+
+        default:
+            return 0;
+    }
+}
+
+/*
+ * The model's mode, read from the plan as_validate_model_body() loaded for
+ * this run. An unresolvable plan keeps strict mode, so no value changes.
+ */
+static bool union_is_strict(as_property_info *property)
+{
+    if (property->model == NULL) {
+        return true;
+    }
+
+    as_compiled_model *plan = as_get_root_compiled_model(property->model);
+
+    return plan == NULL || plan->configs.strict;
+}
+
+/*
+ * Whether the property's own type hint takes the value: a coerced value that
+ * the hint rejects would fail the write instead of reporting a field error.
+ */
+static bool union_property_accepts(as_property_info *property, zval *value)
+{
+    zend_type type = property->property->type;
+
+    return !ZEND_TYPE_IS_SET(type) || ZEND_TYPE_CONTAINS_CODE(type, Z_TYPE_P(value));
+}
+
+/*
+ * Loose-mode coercion for one arm, in the same int -> float -> string -> bool
+ * order the type hints use. The value is rewritten in place, so the caller
+ * decides whether the property keeps the coerced form.
+ */
+static bool union_arm_coerce(zval *arm, zval *value)
+{
+    const uint32_t mask = union_arm_mask(arm);
+    if (mask == 0) {
+        return false;
+    }
+
+    // A string-only arm takes the word for a boolean — see as_string_arm_rewrite()
+    if ((mask & MAY_BE_STRING) != 0 && (mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(value)) {
+        return true;
+    }
+
+    static const uint32_t scalar_order[] = {MAY_BE_LONG, MAY_BE_DOUBLE, MAY_BE_STRING};
+
+    for (size_t i = 0; i < sizeof(scalar_order) / sizeof(scalar_order[0]); i++) {
+        if ((mask & scalar_order[i]) != 0 && zend_verify_scalar_type_hint(scalar_order[i], value, false, 0)) {
+            return true;
+        }
+    }
+
+    if ((mask & MAY_BE_BOOL) != 0) {
+        as_field coerced = {.parent = NULL, .name = NULL, .value = value};
+        return as_coerce_bool(&coerced);
+    }
+
+    return false;
+}
+
+/*
+ * #[Union(...)] declared directly on a property: the whole value must match
+ * at least one arm exactly, or — in loose mode — coerce into an arm in the
+ * declared order. Array values are a usage error — element specs belong
+ * inside Sequence(of: new Union(...)) or Dict(of: ...) — and throw a
+ * ValueError.
  */
 bool as_validate_Union_scalar(zval *constraint, as_field *field, as_property_info *property, zval *errors)
 {
@@ -283,6 +367,38 @@ bool as_validate_Union_scalar(zval *constraint, as_field *field, as_property_inf
         }
     }
     ZEND_HASH_FOREACH_END();
+
+    // Exact matches win over coercion whatever the arm order, so the coercion
+    // pass only runs once every arm has been tried as it is
+    if (!union_is_strict(property)) {
+        if (UNEXPECTED(EG(exception) != NULL)) {
+            return false;
+        }
+
+        ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(arms), arm)
+        {
+            zval coerced;
+            ZVAL_COPY(&coerced, value);
+
+            if (union_arm_coerce(arm, &coerced)) {
+                if (union_property_accepts(property, &coerced)) {
+                    zval_ptr_dtor(value);
+                    ZVAL_COPY_VALUE(value, &coerced);
+                    return true;
+                }
+
+                zval_ptr_dtor(&coerced);
+                continue;
+            }
+
+            zval_ptr_dtor(&coerced);
+
+            if (UNEXPECTED(EG(exception) != NULL)) {
+                return false;
+            }
+        }
+        ZEND_HASH_FOREACH_END();
+    }
 
     zend_string *expected = union_scalar_arms_to_expected_string(arms);
     as_add_field_error_with_expected(AS_ERROR_UNION, field, property, errors, expected);
