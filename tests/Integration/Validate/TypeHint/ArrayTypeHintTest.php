@@ -343,7 +343,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'mixed.1' => ['Must be integer, string or boolean'],
+                'mixed.1' => ['Must be boolean, integer or string'],
             ]);
         }
     });
@@ -621,8 +621,8 @@ describe('type-hint array validation via attributes (loose mode)', function () {
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'values.1' => ['Must be integer, string or boolean'],
-                'values.2' => ['Must be integer, string or boolean'],
+                'values.1' => ['Must be boolean, integer or string'],
+                'values.2' => ['Must be boolean, integer or string'],
             ]);
         }
     });
@@ -814,7 +814,7 @@ describe('type-hint array attribute error messages', function () {
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'values.0' => ['Ups wrong type integer, string or boolean'],
+                'values.0' => ['Ups wrong type boolean, integer or string'],
             ]);
         }
     });
