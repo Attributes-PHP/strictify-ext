@@ -23,7 +23,7 @@
  * Type constants may also be combined with the bitwise OR operator
  * (#[Union(bool | int | string)]): the validator expands the bits into a
  * type mask. The bitmask form loses the declaration order of the plain
- * argument list, so coercions apply in a fixed bool, int, float, string
+ * argument list, so coercions apply in a fixed int, float, string, bool
  * order instead.
  *
  * Sequence and Dict value positions (of:) flatten Union and Intersection

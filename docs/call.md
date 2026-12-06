@@ -27,13 +27,13 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `$function` | `string\|callable` | The function name or callable to invoke. |
-| `$params` | `array` | The raw data array, hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
+| `$params` | `array` | The raw data, taken by parameter name or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
 | `$dependencies` | `array\|ArrayAccess` | Values for the non-model parameters, matched by parameter name first and then positionally. Defaults to `[]`. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
 
 ## Model hydration
 
-Every `BaseModel`-typed parameter of the callable is hydrated from `$params` through the full validate() flow: strict/loose mode, [aliases](/guides/aliases/), array type-hint attributes, hooks and `ValidationException` with dot-notation field paths all behave identically.
+Every `BaseModel`-typed parameter of the callable is hydrated from `$params` through the full validate() flow: strict/loose mode, [aliases](/guides/aliases/), array type-hint attributes, hooks and `ValidationException` with dot-notation field paths all behave identically. A parameter finds its entry by name, or takes the next positional entry; an entry holding an instance of the model class is passed through as it is.
 
 ```php
 <?php
@@ -51,21 +51,21 @@ function registerUser(User $user): string
     return "registered {$user->name}";
 }
 
-call('registerUser', ['age' => 30, 'name' => 'Andre']);
+call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']]);
 // "registered Andre"
 ```
 
-A `ValidationException` thrown while hydrating a parameter propagates out of `call()` unchanged.
+A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under the parameter name. A `ValidationException` thrown while hydrating a parameter propagates out of `call()` unchanged.
 
 ## Dependencies
 
-Non-model parameters take their values from `$dependencies`:
+Non-model parameters take a `$params` entry named after them, the next positional `$params` entry, a `$dependencies` entry named after them, then the next positional dependency — in that order:
 
-- Matched by parameter name first, then in positional order.
-- Internal functions (whose signatures cannot declare models) receive them positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
-- A missing value for an optional parameter lets the engine apply the declared default.
+- Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
+- A dependency holding a closure is a factory: `call()` invokes it and injects the result.
+- A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter throws a `CallException` (an `ArgumentCountError` subclass): `No value provided for parameter $second of registerUser().`.
-- Variadic targets receive the leftover positional dependencies.
+- Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
 
 ## Lazy ArrayAccess containers
 

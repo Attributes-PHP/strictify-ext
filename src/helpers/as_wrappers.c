@@ -196,6 +196,23 @@ void as_zval_stringl(zval *z, const char *str, size_t len)
     ZVAL_NEW_STR(z, as_string_init(str, len, 0));
 }
 
+bool as_string_arm_rewrite(zval *value)
+{
+    switch (Z_TYPE_P(value)) {
+        case IS_TRUE:
+            ZVAL_STR(value, ZSTR_KNOWN(ZEND_STR_TRUE));
+            return true;
+        case IS_FALSE:
+            ZVAL_STR(value, ZSTR_KNOWN(ZEND_STR_FALSE));
+            return true;
+        case IS_NULL:
+            ZVAL_EMPTY_STRING(value);
+            return true;
+        default:
+            return false;
+    }
+}
+
 void as_declare_typed_property(zend_class_entry *ce, const char *name, int flags, zend_type type)
 {
     zval default_value;

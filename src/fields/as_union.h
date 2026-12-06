@@ -19,10 +19,19 @@ static const zend_function_entry class_AS_Fields_Union_methods[] = {ZEND_ME(AS_F
  * Scalar whole-value validation: when a Union attribute is declared
  * directly on a non-array property (int|float, string, mixed, untyped),
  * the constraint dispatch calls this and the value must match at least
- * one arm exactly. Array values are rejected here with a ValueError:
- * array element specs belong inside Sequence(of: ...) or Dict(of: ...).
+ * one arm exactly, or coerce into one in the declared order when the model
+ * is loose. Array values are rejected here with a ValueError: array element
+ * specs belong inside Sequence(of: ...) or Dict(of: ...).
  */
 bool as_validate_Union_scalar(zval *constraint, as_field *field, as_property_info *property, zval *errors);
+
+/*
+ * The argument rule of a Union instance: one type names no alternative, so at
+ * least two are required. A bitmask arm counts one type per bit, so
+ * T_BOOL | T_INT declares two. Returns the reason, or NULL when the arms are
+ * fine.
+ */
+zend_string *as_Union_arg_error(zval *constraint);
 
 /*
  * Compile-time consistency rule: a Union attribute declared directly on a

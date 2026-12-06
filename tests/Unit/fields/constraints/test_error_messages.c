@@ -339,7 +339,7 @@ void test_union_string_two_basic_types_are_or_joined(void)
     zend_type type = ZEND_TYPE_INIT_MASK(MAY_BE_BOOL | MAY_BE_LONG);
 
     zend_string *result = build_union_type_string(type);
-    TEST_ASSERT_EQUAL_STRING("boolean or integer", result->val);
+    TEST_ASSERT_EQUAL_STRING("integer or boolean", result->val);
     TEST_ASSERT_EQUAL(18, result->len);
     as_string_release(result);
 }
@@ -349,7 +349,7 @@ void test_union_string_three_basic_types_use_commas(void)
     zend_type type = ZEND_TYPE_INIT_MASK(MAY_BE_BOOL | MAY_BE_LONG | MAY_BE_STRING);
 
     zend_string *result = build_union_type_string(type);
-    TEST_ASSERT_EQUAL_STRING("boolean, integer or string", result->val);
+    TEST_ASSERT_EQUAL_STRING("integer, string or boolean", result->val);
     as_string_release(result);
 }
 
@@ -428,7 +428,7 @@ void test_union_string_classes_and_multiple_basic_types_use_commas(void)
     type.type_mask |= MAY_BE_BOOL | MAY_BE_LONG | MAY_BE_DOUBLE;
 
     zend_string *result = build_union_type_string(type);
-    TEST_ASSERT_EQUAL_STRING("boolean, integer, float, Attributes\\Strictify\\BasicModel or Attributes\\Strictify\\SecondBasicModel", result->val);
+    TEST_ASSERT_EQUAL_STRING("integer, float, boolean, Attributes\\Strictify\\BasicModel or Attributes\\Strictify\\SecondBasicModel", result->val);
     as_string_release(result);
     as_string_release(first);
     as_string_release(second);

@@ -26,6 +26,21 @@ FILE_ORDER = [
 ]
 
 
+INTERNAL_MEMBER_RE = re.compile(
+    r"/\*\*(?:(?!\*/).)*?@internal(?:(?!\*/).)*?\*/\s*[^{};]*(?:\{[^{}]*\}|;)",
+    re.S,
+)
+
+
+def drop_internal_members(src: str) -> str:
+    """Remove every member whose docblock carries @internal.
+
+    Internal engine hooks (Regex::patternError(), the constraints' argError(),
+    DateTime::$timezone_obj) stay out of the public reference.
+    """
+    return INTERNAL_MEMBER_RE.sub("", src)
+
+
 def strip_comments(src: str) -> str:
     """Remove PHP comments while respecting single/double quoted strings."""
     out = []
@@ -166,6 +181,13 @@ def parse_class_inner(inner: str):
     return methods, props, cases
 
 
+def shorten_parent(name: str) -> str:
+    """Drop the vendor root of a parent name: every section on the page is
+    under Attributes\\Strictify, so the prefix carries no information. Names
+    from another vendor (\\Exception) stay untouched."""
+    return name.removeprefix("\\Attributes\\Strictify\\")
+
+
 def main() -> int:
     files = FILE_ORDER + sorted(
         str(p.relative_to(STUBS))
@@ -176,7 +198,7 @@ def main() -> int:
     namespaces = {}  # ns -> {"functions": [...], "classes": [...]}
     order = []
     for rel in files:
-        src = strip_comments((STUBS / rel).read_text())
+        src = strip_comments(drop_internal_members((STUBS / rel).read_text()))
         ns, body = parse_namespace(src)
         if ns is None:
             continue
@@ -222,9 +244,9 @@ def main() -> int:
             mods = (decl["mods"] + " " if decl["mods"] else "") + kind
             suffix = ""
             if decl["extends"]:
-                suffix += f" extends `{decl['extends']}`"
+                suffix += f" extends `{shorten_parent(decl['extends'])}`"
             if decl["implements"]:
-                suffix += f" implements {decl['implements']}"
+                suffix += f" implements {shorten_parent(decl['implements'])}"
             if decl["backing"]:
                 suffix += f" (backed by `{decl['backing']}`)"
             lines.append(f"### `{fqcn}` — {mods}{suffix}")

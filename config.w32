@@ -41,7 +41,8 @@ if (PHP_ATTRIBUTES_STRICTIFY != "no") {
 		src/as_base_model.c src/as_exception.c src/as_model_configs.c src/as_error_translator.c \
 		src/as_type.c src/helpers/as_wrappers.c src/helpers/as_options.c src/helpers/as_string.c \
 		src/helpers/as_error_messages.c src/fields/as_constraint.c \
-		src/fields/as_config_aware_constraint.c src/fields/as_field.c src/fields/as_alias.c \
+		src/fields/as_config_aware_constraint.c src/fields/as_field.c \
+		src/fields/as_base_constraint.c src/fields/as_native_constraint.c src/fields/as_alias.c \
 		src/fields/as_error_message.c src/fields/as_sequence.c src/fields/as_union.c \
 		src/fields/as_intersection.c src/fields/as_dict.c src/fields/as_sensitive.c \
 		src/fields/constraints/as_alpha_dash.c src/fields/constraints/as_ascii.c \

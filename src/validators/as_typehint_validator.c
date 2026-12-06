@@ -15,6 +15,7 @@
 #include "as_typehint_validator.h"
 #include <math.h>
 #include "../helpers/as_string.h"
+#include "../helpers/as_wrappers.h"
 
 zend_class_entry *datetime_ce;
 zend_class_entry *datetime_interface_ce;
@@ -65,6 +66,12 @@ static bool is_datetime_class(zend_class_entry *ce);
 static bool is_basemodel_class_type_hint(as_property_info *prop_info, const zend_type *property_type);
 static bool validate_intersection_group(as_field *field, as_compiled_field *cf, as_property_info *prop_info, zval *errors);
 
+/*
+ * Resolves one name of a type hint. The lookup autoloads, like the engine
+ * does when it checks a typed property: a hint naming an enum or a class
+ * that no code has touched yet must still resolve, otherwise the arm is
+ * skipped and a scalar that would coerce to a case is rejected.
+ */
 static zend_class_entry *resolve_single_class_type(zend_string *name, zend_class_entry *self_ce)
 {
     if (zend_string_equals_literal_ci(name, "self")) {
@@ -72,7 +79,7 @@ static zend_class_entry *resolve_single_class_type(zend_string *name, zend_class
     } else if (zend_string_equals_literal_ci(name, "parent")) {
         return self_ce->parent;
     } else {
-        return zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_NO_AUTOLOAD);
+        return zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
     }
 }
 
@@ -83,7 +90,7 @@ zend_class_entry *as_get_ce_from_type(zend_property_info *info, const zend_type 
     if (ZSTR_HAS_CE_CACHE(name)) {
         zend_class_entry *ce = ZSTR_GET_CE_CACHE(name);
         if (!ce) {
-            ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_NO_AUTOLOAD);
+            ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
         }
         return ce;
     }
@@ -536,13 +543,22 @@ bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_p
             continue;
         }
 
-        if (!properties->strict && arm->mask & MAY_BE_BOOL) {
-            if (as_coerce_bool(field))
-                return true;
-            continue;
+        if (!properties->strict && (arm->mask & MAY_BE_STRING) != 0 && (arm->mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(field->value)) {
+            // A string-only arm: a boolean becomes the word and null the empty
+            // string, where the engine would write "1"/"" or reject the null
+            return true;
         }
 
-        if (zend_verify_scalar_type_hint(arm->mask, field->value, properties->strict, 0))
+        // Scalars coerce in the loose-mode int, float, string, bool order. The
+        // engine takes the first three; the boolean bit is kept out of its
+        // mask so its truthiness never stands in for as_coerce_bool()'s
+        // spellings
+        const uint32_t scalar_mask = arm->mask & ~(uint32_t)MAY_BE_BOOL;
+
+        if (scalar_mask != 0 && zend_verify_scalar_type_hint(scalar_mask, field->value, properties->strict, 0))
+            return true;
+
+        if (!properties->strict && (arm->mask & MAY_BE_BOOL) != 0 && as_coerce_bool(field))
             return true;
     }
 

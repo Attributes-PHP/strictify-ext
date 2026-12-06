@@ -1,0 +1,238 @@
+name: Sync pure implementation
+
+# Ports a published release into the pure-PHP implementation, using the Vibe CLI
+# as the agent. Needs two repository secrets:
+#   SYNC_PAT         fine-grained PAT with contents and pull_requests write on
+#                    attributes-php/strictify
+#   MISTRAL_API_KEY  used by the agent run
+# The agent's standing rules live in .vibe/agents/sync-pure.toml; this workflow
+# only decides when to run it and what to do with the result.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to port
+        required: true
+      dry_run:
+        description: Run the agent and the gate without pushing a branch or opening a pull request
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-pure-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  PURE_REPO: attributes-php/strictify
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  sync:
+    name: Port ${{ github.event.release.tag_name || inputs.tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out the extension at the released tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 0
+
+      - name: Compute the release delta
+        id: delta
+        run: |
+          set -euo pipefail
+          prev=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          base="${prev:-$(git hash-object -t tree /dev/null)}"
+          {
+            echo "# strictify-ext ${prev:-none}..${TAG}"
+            if [ -n "$prev" ]; then git log --oneline "${prev}..${TAG}"; fi
+            git diff "$base" "${TAG}" -- stubs docs/changelog.md
+          } > "$RUNNER_TEMP/delta.patch"
+          git diff --stat "$base" "${TAG}" -- stubs docs/changelog.md > "$RUNNER_TEMP/delta-stat.txt"
+
+          if git diff --quiet "$base" "${TAG}" -- stubs docs/changelog.md; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No stub or changelog change since ${prev:-the first tag}: nothing to port."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "prev=${prev:-}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Clone the pure-PHP implementation outside the extension tree
+        if: steps.delta.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/"${PURE_REPO}".git "$RUNNER_TEMP/pure"
+
+      - name: Install PHP and the PHP implementation's dependencies
+        if: steps.delta.outputs.changed == 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Install Composer dependencies for the PHP implementation
+        if: steps.delta.outputs.changed == 'true'
+        run: composer install --no-interaction --no-progress --working-dir "$RUNNER_TEMP/pure"
+
+      - name: Install the Vibe CLI
+        if: steps.delta.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          uv tool install --python 3.14 mistral-vibe
+          vibe --version
+
+          # Same profile, resolved from the user scope so it loads whether or not
+          # this headless run reads project-local agent files
+          mkdir -p "$HOME/.vibe/agents"
+          cp "$GITHUB_WORKSPACE/.vibe/agents/sync-pure.toml" "$HOME/.vibe/agents/sync-pure.toml"
+
+      - name: Write the run prompt
+        if: steps.delta.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/prompt.md" <<EOF
+          Port strictify-ext ${TAG} into the PHP implementation.
+
+          - Extension checkout (reference, do not edit): $GITHUB_WORKSPACE
+          - PHP implementation (the only place you write): $RUNNER_TEMP/pure
+          - Release delta (stubs and changelog, ${PREV_TAG:-none}..${TAG}): $RUNNER_TEMP/delta.patch
+          - Previous tag: ${PREV_TAG:-none}
+
+          Read the delta, then the C sources it touches, then the PHP code you are
+          changing. Leave the tests alone unless you are adding coverage for an
+          internal only the PHP implementation has, and skip that coverage for the
+          extension. Finish with \`composer test\` green in $RUNNER_TEMP/pure, ready
+          for a pull request, and report the files you changed plus every test you
+          touched and why.
+          EOF
+        env:
+          PREV_TAG: ${{ steps.delta.outputs.prev }}
+
+      - name: Port the release with the agent
+        if: steps.delta.outputs.changed == 'true'
+        env:
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          vibe --prompt-file "$RUNNER_TEMP/prompt.md" \
+            --agent sync-pure \
+            --workdir "$GITHUB_WORKSPACE" \
+            --add-dir "$RUNNER_TEMP/pure" \
+            --trust \
+            --auto-approve \
+            --max-turns 80 \
+            --max-price 15 \
+            --max-tokens 4000000 \
+            --time-limit 4200 \
+            --output text \
+            --output-dir "$RUNNER_TEMP/export" 2>&1 | tee "$RUNNER_TEMP/vibe-run.log"
+
+      - name: Gate — the PHP implementation's own suite
+        if: steps.delta.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pure"
+          composer lint || true   # mago --fix writes the formatting the gate then checks
+          composer test
+
+      - name: Guard — the diff stays inside the PHP implementation
+        if: steps.delta.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+
+          # The extension must be untouched: the agent had its sources in reach
+          if [ -n "$(git -C "$GITHUB_WORKSPACE" status --porcelain --untracked-files=no)" ]; then
+            echo "The agent edited the extension checkout:" >&2
+            git -C "$GITHUB_WORKSPACE" status --porcelain --untracked-files=no >&2
+            exit 1
+          fi
+
+          cd "$RUNNER_TEMP/pure"
+          allowed='^(src/|tests/|RELEASE_NOTES\.md$|composer\.json$)'
+          stray=$(git status --porcelain | cut -c4- | sed 's/.* -> //' | grep -Ev "$allowed" || true)
+          if [ -n "$stray" ]; then
+            echo "The agent wrote outside the agreed paths:" >&2
+            echo "$stray" >&2
+            exit 1
+          fi
+
+          # The brief forbids deleting tests; enforce it rather than trust it
+          lost=$(git diff --diff-filter=D --name-only -- tests/ || true)
+          if [ -n "$lost" ]; then
+            echo "Tests were deleted:" >&2
+            echo "$lost" >&2
+            exit 1
+          fi
+
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The agent left the implementation unchanged."
+            exit 1
+          fi
+
+      - name: Push the branch and open the pull request
+        if: steps.delta.outputs.changed == 'true' && (github.event_name == 'release' || inputs.dry_run == false)
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PAT }}
+          SYNC_PAT: ${{ secrets.SYNC_PAT }}
+        run: |
+          set -euo pipefail
+          branch="sync/ext-${TAG}"
+          cd "$RUNNER_TEMP/pure"
+          git config user.name "vibe-sync"
+          git config user.email "vibe-sync@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -A
+          git commit -m "feat: sync with strictify-ext ${TAG}"
+          git push --force "https://x-access-token:${SYNC_PAT}@github.com/${PURE_REPO}.git" "$branch"
+
+          if [ -n "$(gh pr list --repo "$PURE_REPO" --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            echo "Updated the open pull request for $branch."
+            exit 0
+          fi
+
+          {
+            echo "Ports the strictify-ext \`${TAG}\` release into the PHP implementation."
+            echo
+            echo "Generated by the Vibe CLI agent from \`.vibe/agents/sync-pure.toml\`."
+            echo "The suite (\`composer test\`) and the diff guard passed in CI before this branch was pushed."
+            echo
+            echo "## Release delta"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/delta-stat.txt"
+            echo '```'
+            echo
+            echo "## Agent report"
+            echo
+            echo '```'
+            tail -n 60 "$RUNNER_TEMP/vibe-run.log"
+            echo '```'
+          } > "$RUNNER_TEMP/pr-body.md"
+
+          gh pr create --repo "$PURE_REPO" --base main --head "$branch" \
+            --title "feat: sync with strictify-ext ${TAG}" \
+            --body-file "$RUNNER_TEMP/pr-body.md"
+
+      - name: Keep the delta and the agent log
+        if: always() && steps.delta.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-${{ github.event.release.tag_name || inputs.tag }}
+          path: |
+            ${{ runner.temp }}/delta.patch
+            ${{ runner.temp }}/delta-stat.txt
+            ${{ runner.temp }}/vibe-run.log
+            ${{ runner.temp }}/export/export.json
+          if-no-files-found: ignore

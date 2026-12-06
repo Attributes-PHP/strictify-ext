@@ -13,6 +13,16 @@ namespace Attributes\Strictify {
       private bool $strict = true;
       private bool $stopAtFirstError = false;
 
+      public function __construct(
+         ?string $aliasGenerator = null,
+         bool $strToLower = false,
+         bool $strToUpper = false,
+         bool $stripWhitespace = false,
+         ?string $extra = null,
+         bool $strict = true,
+         bool $stopAtFirstError = false
+      ) {}
+
       public function getAliasGenerator(): ?string {}
       public function isStrToLower(): bool {}
       public function isStrToUpper(): bool {}

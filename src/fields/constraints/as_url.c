@@ -1,4 +1,5 @@
 #include "as_url.h"
+#include "as_arg_rule_helpers.h"
 #include "../as_field.h"
 #include "../../helpers/as_error_messages.h"
 #include "../../helpers/as_wrappers.h"
@@ -24,7 +25,7 @@ zend_always_inline static bool as_url_read_list_arg(zval *arg, uint32_t arg_num,
         ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(arg), entry)
         {
             if (Z_TYPE_P(entry) != IS_STRING) {
-                zend_argument_type_error(arg_num, "must contain only strings, %s given", zend_zval_type_name(entry));
+                zend_argument_type_error(arg_num, "must contain only strings, %s given", as_value_type_name(entry));
                 return false;
             }
         }
@@ -38,7 +39,7 @@ zend_always_inline static bool as_url_read_list_arg(zval *arg, uint32_t arg_num,
         return true;
     }
 
-    zend_argument_type_error(arg_num, "must be of type string|array|null, %s given", zend_zval_type_name(arg));
+    zend_argument_type_error(arg_num, "must be of type array|string|null, %s given", as_value_type_name(arg));
     return false;
 }
 
@@ -196,6 +197,19 @@ bool as_validate_Url_constraint(zval *constraint, as_field *field, as_property_i
     }
 
     return true;
+}
+
+/* The argument rule of #[Url]: an empty protocol or domain restriction
+ * allows no URL at all. */
+zend_string *as_Url_arg_error(zval *instance)
+{
+    zend_class_entry *ce = Z_OBJCE_P(instance);
+    zval *protocol = zend_read_property(ce, Z_OBJ_P(instance), "protocol", sizeof("protocol") - 1, false, NULL);
+    zval *domain = zend_read_property(ce, Z_OBJ_P(instance), "domain", sizeof("domain") - 1, false, NULL);
+
+    zend_string *reason = as_allowed_list_error(protocol, "protocol");
+
+    return reason != NULL ? reason : as_allowed_list_error(domain, "domain");
 }
 
 AS_REGISTER_CONSTRAINT_CLASS(

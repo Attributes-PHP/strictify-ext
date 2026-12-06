@@ -5,7 +5,7 @@ description: "Customize validation error messages per property with ErrorMessage
 
 # Error messages
 
-Default messages follow the `Must be <type>` pattern, joined for unions (`Must be boolean, integer or string`). Every message has a stable translation key — the full catalog is [below](#default-error-messages).
+Default messages follow the `Must be <type>` pattern, joined for unions in the [coercion order](/guides/validating-payloads/#strict-and-loose-mode) (`Must be integer, string or boolean`). Every message has a stable translation key — the full catalog is [below](#default-error-messages).
 
 ## Default error messages
 
@@ -42,7 +42,7 @@ Every template — the defaults, translated messages and `ErrorMessage` override
 | --- | --- |
 | `{field}` | The resolved field name — the dot-notation path for nested fields, the [alias](/guides/aliases/) when one is declared |
 | `{value}` | The rejected value: strings are quoted (`'abc'`), `null`/`true`/`false` render literally, numbers as-is, arrays as `array`, stringable objects via `__toString()` — redacted to `***` for [`#[Sensitive]`](/guides/sensitive-data/) properties |
-| `{expected}` | For `type`/`union` errors the expected type list (`Must be integer, float or string`); for constraint errors the constraint parameters (`18`, a regex pattern, ...) |
+| `{expected}` | For `type`/`union` errors the expected type list (`Must be integer, float or string`); for constraint errors the constraint parameters (`18`, a regex pattern, the `IPv4`/`IPv6` family of an `#[Ip]`, ...) |
 
 `{expected}` renders as an empty string for the `extra` error (unknown key under `extra: 'forbid'`), which has no owning property. Userland constraint `message()` output goes through the same substitution, so `{field}` and `{value}` work there too — see [Constraints](/constraints/).
 

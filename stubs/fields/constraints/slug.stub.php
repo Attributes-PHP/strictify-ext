@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Slug implements Field {}
+    final readonly class Slug implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

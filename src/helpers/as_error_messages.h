@@ -97,6 +97,10 @@ zend_string *build_union_type_string(zend_type property_type);
 // Value conversion
 zend_string *as_value_to_string(zval *value);
 
+// The type of a value as argument messages name it: booleans render as
+// true/false, unlike zend_zval_type_name()'s "bool".
+const char *as_value_type_name(zval *value);
+
 // Renders a list of scalar values as "a, b, c" (each through
 // as_value_to_string), for constraint messages listing allowed or
 // searched values. The result is a freshly allocated zend_string the

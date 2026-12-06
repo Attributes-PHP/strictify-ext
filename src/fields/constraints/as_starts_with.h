@@ -24,4 +24,8 @@ bool as_validate_StartsWith_constraint(zval *constraint, as_field *field, as_pro
 /* Registration function */
 void as_register_StartsWith_class(void);
 
+/* The argument rule: the reason the declared prefix list is unusable, or
+ * NULL when it is fine. */
+zend_string *as_StartsWith_arg_error(zval *instance);
+
 #endif /* AS_Fields_Constraints_StartsWith_H */

@@ -23,4 +23,8 @@ bool as_validate_Url_constraint(zval *constraint, as_field *field, as_property_i
 /* Registration function */
 void as_register_Url_class(void);
 
+/* The argument rule: the reason the declared protocol or domain restriction
+ * is unusable, or NULL when it is fine. */
+zend_string *as_Url_arg_error(zval *instance);
+
 #endif /* AS_Fields_Constraints_Url_H */

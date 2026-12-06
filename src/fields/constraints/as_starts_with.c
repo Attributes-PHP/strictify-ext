@@ -1,4 +1,5 @@
 #include "as_starts_with.h"
+#include "as_arg_rule_helpers.h"
 #include "../as_field.h"
 #include "../../helpers/as_error_messages.h"
 #include "../../helpers/as_wrappers.h"
@@ -84,6 +85,15 @@ bool as_validate_StartsWith_constraint(zval *constraint, as_field *field, as_pro
 
     add_invalid_starts_with_error_message(prefixes, field, property, errors);
     return false;
+}
+
+/* The argument rule of #[StartsWith]: at least one prefix must be declared, and
+ * an empty string matches every value. */
+zend_string *as_StartsWith_arg_error(zval *instance)
+{
+    zend_string *reason = as_declared_values_error(instance, "prefix");
+
+    return reason != NULL ? reason : as_empty_affix_error(instance);
 }
 
 AS_REGISTER_CONSTRAINT_CLASS(

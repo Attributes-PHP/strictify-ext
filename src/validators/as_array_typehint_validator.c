@@ -16,6 +16,7 @@
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_enum.h"
 #include "Zend/zend_exceptions.h"
+#include "Zend/zend_smart_str.h"
 #include "zend_type_info.h"
 #include <stdint.h>
 #include <string.h>
@@ -147,7 +148,7 @@ static bool build_reference_arm(zend_string *name, bool is_key, as_spec_context 
 static bool build_arm(zval *arm_value, bool is_key, as_spec_context *ctx, as_arm *arm);
 static bool build_arms_from_zval(zval *arms_value, bool is_key, as_spec_context *ctx, as_arm **arms_out, uint32_t *arms_count_out);
 static bool build_key_arms(zval *key_value, as_spec_context *ctx, as_spec *spec);
-static bool validate_intersection_arms(const as_spec *spec);
+static bool validate_intersection_arms(const as_spec *spec, as_property_info *prop_info);
 static bool build_value_arms(zval *of_value, as_spec_context *ctx, as_spec *spec);
 static as_spec *build_spec_from_object(zval *object, as_spec_context *ctx);
 static bool find_dict_arguments(const zend_attribute *attribute, as_property_info *prop_info, uint32_t *key_index, uint32_t *of_index);
@@ -311,6 +312,22 @@ static zend_class_entry *resolve_arm_class_name(zend_string *name, zend_class_en
 }
 
 /*
+ * Throws a ValueError from a prebuilt message. The engine's throwing
+ * helpers format with %s, which stops at a NUL byte: the name of an
+ * anonymous class carries one, so a message naming it must be concatenated
+ * and handed over as a zend_string instead.
+ */
+static void throw_value_error_message(zend_string *message)
+{
+    zval exception;
+
+    object_init_ex(&exception, zend_ce_value_error);
+    zend_update_property_stringl(zend_ce_value_error, Z_OBJ(exception), "message", sizeof("message") - 1, ZSTR_VAL(message), ZSTR_LEN(message));
+    zend_throw_exception_object(&exception);
+    zend_string_release(message);
+}
+
+/*
  * Throws the hard error for a class arm that cannot be resolved. The
  * message carries the property, the declaring class and every fully
  * qualified name the resolution attempted.
@@ -320,18 +337,25 @@ static void throw_arm_class_not_found(zend_string *name, as_property_info *prop_
     zend_class_entry *declaring_ce = prop_info->property->ce;
     zend_string *qualified = qualify_name_with_namespace(name, declaring_ce);
 
+    smart_str message = {0};
+
+    smart_str_appends(&message, "Type \"");
+    smart_str_append(&message, name);
+    smart_str_appends(&message, "\" for property \"");
+    smart_str_append(&message, prop_info->property->name);
+    smart_str_appends(&message, "\" of class \"");
+    smart_str_append(&message, declaring_ce->name);
+    smart_str_appends(&message, "\" could not be found: looked for \"");
+
     if (qualified != NULL) {
-        zend_throw_exception_ex(
-            zend_ce_value_error, 0, "Type \"%s\" for property \"%s\" of class \"%s\" could not be found: looked for \"%s\" and \"%s\".", ZSTR_VAL(name), ZSTR_VAL(prop_info->property->name), ZSTR_VAL(declaring_ce->name),
-            ZSTR_VAL(qualified), ZSTR_VAL(name)
-        );
+        smart_str_append(&message, qualified);
+        smart_str_appends(&message, "\" and \"");
         zend_string_release(qualified);
-        return;
     }
 
-    zend_throw_exception_ex(
-        zend_ce_value_error, 0, "Type \"%s\" for property \"%s\" of class \"%s\" could not be found: looked for \"%s\".", ZSTR_VAL(name), ZSTR_VAL(prop_info->property->name), ZSTR_VAL(declaring_ce->name), ZSTR_VAL(name)
-    );
+    smart_str_append(&message, name);
+    smart_str_appends(&message, "\".");
+    throw_value_error_message(smart_str_extract(&message));
 }
 
 /* =========================================================================
@@ -386,7 +410,7 @@ static void free_arms(as_arm *arms, uint32_t arms_count)
 static bool build_basic_arm(zend_long type_value, bool is_key, as_arm *arm)
 {
     if (type_value <= 0 || ((uint32_t)type_value & ~AS_TYPE_ALL_BITS) != 0) {
-        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type value " ZEND_LONG_FMT " in an Strictify array type attribute.", type_value);
+        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type value " ZEND_LONG_FMT " in an Attributes\\Strictify array type attribute.", type_value);
         return false;
     }
 
@@ -439,7 +463,7 @@ static bool evaluate_attribute_argument(zval *value, const zend_attribute *attri
 static bool build_nested_arm(zval *object, as_spec_context *ctx, as_arm *arm)
 {
     if (!is_array_attribute_ce(Z_OBJCE_P(object))) {
-        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type \"%s\" in an Strictify array type attribute.", ZSTR_VAL(Z_OBJCE_P(object)->name));
+        zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type \"%s\" in an Attributes\\Strictify array type attribute.", ZSTR_VAL(Z_OBJCE_P(object)->name));
         return false;
     }
 
@@ -553,7 +577,7 @@ static bool build_arm(zval *arm_value, bool is_key, as_spec_context *ctx, as_arm
         }
 
         default:
-            zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type in an Strictify array type attribute.");
+            zend_throw_exception_ex(zend_ce_value_error, 0, "Unsupported type in an Attributes\\Strictify array type attribute.");
             return false;
     }
 }
@@ -613,9 +637,12 @@ static bool build_key_arms(zval *key_value, as_spec_context *ctx, as_spec *spec)
 }
 
 /*
- * Validates that an intersection spec only declares class arms.
+ * Validates an intersection spec: only class arms, and at least two of them.
+ * An intersection combines its members with "and", so a single member
+ * constrains nothing its own type does not. The spec is built once per
+ * property and cached, so this costs nothing per element.
  */
-static bool validate_intersection_arms(const as_spec *spec)
+static bool validate_intersection_arms(const as_spec *spec, as_property_info *prop_info)
 {
     for (uint32_t i = 0; i < spec->arms_count; i++) {
         if (spec->arms[i].ce == NULL) {
@@ -624,7 +651,18 @@ static bool validate_intersection_arms(const as_spec *spec)
         }
     }
 
-    return true;
+    if (spec->arms_count >= 2) {
+        return true;
+    }
+
+    zend_string *declared = arms_to_expected_string(spec->arms, spec->arms_count, true);
+    zend_throw_exception_ex(
+        class_AS_Exceptions_InvalidBaseModelException, 0, "Attribute \"Attributes\\Strictify\\Fields\\Intersection\" on %s::$%s: at least two types are required, got (%s).", ZSTR_VAL(prop_info->property->ce->name),
+        ZSTR_VAL(prop_info->property->name), ZSTR_VAL(declared)
+    );
+    zend_string_release(declared);
+
+    return false;
 }
 
 /*
@@ -648,7 +686,7 @@ static bool build_value_arms(zval *of_value, as_spec_context *ctx, as_spec *spec
         return false;
     }
 
-    return !spec->is_intersection || validate_intersection_arms(spec);
+    return !spec->is_intersection || validate_intersection_arms(spec, ctx->prop_info);
 }
 
 /*
@@ -744,7 +782,7 @@ static as_spec *build_spec_from_object(zval *object, as_spec_context *ctx)
 
     if (ce == AS_Fields_Sequence_ce) {
         if (!build_value_arms(read_object_property(object, "of", sizeof("of") - 1), ctx, spec)) {
-            efree(spec);
+            free_spec(spec);
             return NULL;
         }
 
@@ -767,7 +805,7 @@ static as_spec *build_spec_from_object(zval *object, as_spec_context *ctx)
         return NULL;
     }
 
-    if (spec->is_intersection && !validate_intersection_arms(spec)) {
+    if (spec->is_intersection && !validate_intersection_arms(spec, ctx->prop_info)) {
         free_spec(spec);
         return NULL;
     }
@@ -984,7 +1022,7 @@ static as_spec *build_spec_from_attribute(const zend_attribute *attribute, as_sp
     spec->arms = arms;
     spec->arms_count = built;
 
-    if (spec->is_intersection && !validate_intersection_arms(spec)) {
+    if (spec->is_intersection && !validate_intersection_arms(spec, prop_info)) {
         free_spec(spec);
         return NULL;
     }
@@ -1227,15 +1265,15 @@ static as_element_result validate_value_against_arms(as_field *element_field, as
             continue;
         }
 
-        if (!properties->strict && (arm->basic_mask & MAY_BE_BOOL) != 0) {
-            if (as_coerce_bool(element_field)) {
-                return AS_ELEMENT_VALID;
-            }
+        // A string-only arm takes the word for a boolean and the empty string
+        // for null — see as_string_arm_rewrite()
+        if (!properties->strict && (arm->basic_mask & MAY_BE_STRING) != 0 && (arm->basic_mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(element_field->value)) {
+            return AS_ELEMENT_VALID;
         }
 
-        // Scalar coercions run per bit, in the fixed bool, integer, float,
-        // string order: bitmask arguments lose the declaration order a
-        // plain argument list keeps, so a consistent order replaces it
+        // Scalar coercions run per bit, in the loose-mode int, float, string
+        // order: bitmask arguments lose the declaration order a plain
+        // argument list keeps, so a consistent order replaces it
         static const uint32_t scalar_coercion_masks[] = {MAY_BE_LONG, MAY_BE_DOUBLE, MAY_BE_STRING};
 
         for (size_t i = 0; i < sizeof(scalar_coercion_masks) / sizeof(scalar_coercion_masks[0]); i++) {
@@ -1246,6 +1284,14 @@ static as_element_result validate_value_against_arms(as_field *element_field, as
 
             if (zend_verify_scalar_type_hint(scalar_mask, element_field->value, properties->strict, 0)) {
                 coerce_scalar_element(scalar_mask, element_field->value);
+                return AS_ELEMENT_VALID;
+            }
+        }
+
+        // The boolean arm is last: only the spellings as_coerce_bool() knows
+        // coerce, never the engine's truthiness
+        if (!properties->strict && (arm->basic_mask & MAY_BE_BOOL) != 0) {
+            if (as_coerce_bool(element_field)) {
                 return AS_ELEMENT_VALID;
             }
         }

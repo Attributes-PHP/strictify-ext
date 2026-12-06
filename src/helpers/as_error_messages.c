@@ -43,7 +43,7 @@ const char *as_default_error_type_messages[] = {
     [AS_ERROR_URL_PROTOCOL] = "Must be a URL using an allowed protocol: {expected}",
     [AS_ERROR_URL_DOMAIN] = "Must be a URL on an allowed domain: {expected}",
     [AS_ERROR_DOMAIN] = "Must be a valid domain name",
-    [AS_ERROR_IP] = "Must be a valid IP address",
+    [AS_ERROR_IP] = "Must be a valid {expected} address",
     [AS_ERROR_IBAN] = "Must be a valid IBAN",
     [AS_ERROR_ISBN] = "Must be a valid ISBN",
     [AS_ERROR_CREDIT_CARD] = "Must be a valid credit card number",
@@ -141,10 +141,46 @@ static zend_always_inline void add_field_error(zval *errors, zend_string *field_
     }
 }
 
+/*
+ * Renders an intersection hint the way PHP writes it: every member fully
+ * qualified and joined with "&", in declaration order. An intersection has
+ * no "or" of its own: each member must match, so or-joining them would
+ * describe a different type.
+ */
+/* ZEND_TYPE_LIST_FOREACH reads the list through a non-const pointer, so the
+ * parameter cannot be const-qualified. */
+static zend_string *build_intersection_string(zend_type_list *members)
+{
+    zend_string *result = NULL;
+    zend_type *member;
+
+    ZEND_TYPE_LIST_FOREACH(members, member)
+    {
+        if (ZEND_TYPE_IS_INTERSECTION(*member) || !ZEND_TYPE_HAS_NAME(*member)) {
+            continue;
+        }
+
+        zend_string *name = generate_type_name(*member);
+
+        if (result == NULL) {
+            result = name;
+            continue;
+        }
+
+        zend_string *joined = as_string_concat3(ZSTR_VAL(result), ZSTR_LEN(result), "&", 1, ZSTR_VAL(name), ZSTR_LEN(name));
+        as_string_release(result);
+        as_string_release(name);
+        result = joined;
+    }
+    ZEND_TYPE_LIST_FOREACH_END();
+
+    return result != NULL ? result : as_string_init("mixed", sizeof("mixed") - 1, 0);
+}
+
 static zend_string *generate_type_name(const zend_type type)
 {
     if (ZEND_TYPE_IS_INTERSECTION(type)) {
-        return as_string_init("mixed", 5, 0);
+        return build_intersection_string(ZEND_TYPE_LIST(type));
     }
 
     if (ZEND_TYPE_HAS_NAME(type)) {
@@ -283,17 +319,28 @@ zend_string *build_union_type_string(zend_type property_type)
     uint32_t pure_mask = ZEND_TYPE_PURE_MASK(property_type);
     uint32_t basic_total = as_type_mask_count(pure_mask);
 
+    // A pure intersection hint (A&B) has no union part to enumerate
+    if (ZEND_TYPE_IS_INTERSECTION(property_type)) {
+        return build_intersection_string(ZEND_TYPE_LIST(property_type));
+    }
+
     // Single classification pass over the named types: detects enums and
     // classes and counts the parts each named type contributes to a union
-    // list (classes one part, enums one per case).
+    // list (classes one part, enums one per case, an intersection one part).
     bool has_class = false;
     bool has_enum = false;
     uint32_t named_total = 0;
     const zend_type *type;
     ZEND_TYPE_FOREACH(property_type, type)
     {
-        if (!ZEND_TYPE_HAS_NAME(*type) || ZEND_TYPE_IS_INTERSECTION(*type))
+        if (!ZEND_TYPE_HAS_NAME(*type) && !ZEND_TYPE_IS_INTERSECTION(*type))
             continue;
+
+        if (ZEND_TYPE_IS_INTERSECTION(*type)) {
+            has_class = true;
+            named_total += 1;
+            continue;
+        }
 
         zend_class_entry *ce = resolve_enum_ce(*type);
         if (ce != NULL) {
@@ -320,7 +367,7 @@ zend_string *build_union_type_string(zend_type property_type)
 
         ZEND_TYPE_FOREACH(property_type, type)
         {
-            if (!ZEND_TYPE_HAS_NAME(*type) || ZEND_TYPE_IS_INTERSECTION(*type))
+            if (!ZEND_TYPE_HAS_NAME(*type) && !ZEND_TYPE_IS_INTERSECTION(*type))
                 continue;
 
             zend_string *type_part = generate_type_name(*type);
@@ -359,8 +406,17 @@ zend_string *build_union_type_string(zend_type property_type)
 
     ZEND_TYPE_FOREACH(property_type, type)
     {
-        if (!ZEND_TYPE_HAS_NAME(*type) || ZEND_TYPE_IS_INTERSECTION(*type))
+        if (!ZEND_TYPE_HAS_NAME(*type) && !ZEND_TYPE_IS_INTERSECTION(*type))
             continue;
+
+        if (ZEND_TYPE_IS_INTERSECTION(*type)) {
+            // The members must all match, so the group is one part
+            zend_string *group = build_intersection_string(ZEND_TYPE_LIST(*type));
+            append_union_type_part(&result, index, total, ZSTR_VAL(group), ZSTR_LEN(group));
+            zend_string_release(group);
+            index += 1;
+            continue;
+        }
 
         zend_class_entry *ce = resolve_enum_ce(*type);
         if (ce != NULL) {
@@ -747,6 +803,38 @@ zend_string *as_value_to_string(zval *value)
         }
         default:
             return as_string_init("(unknown)", sizeof("(unknown)") - 1, 0);
+    }
+}
+
+/*
+ * Renders the type of a value the way the pure-PHP implementation names it
+ * in argument messages: booleans as true/false, scalars by their keyword,
+ * objects by class name. zend_zval_type_name() renders booleans as "bool",
+ * which no shared message expects.
+ */
+const char *as_value_type_name(zval *value)
+{
+    ZVAL_DEREF(value);
+
+    switch (Z_TYPE_P(value)) {
+        case IS_NULL:
+            return "null";
+        case IS_TRUE:
+            return "true";
+        case IS_FALSE:
+            return "false";
+        case IS_LONG:
+            return "int";
+        case IS_DOUBLE:
+            return "float";
+        case IS_STRING:
+            return "string";
+        case IS_ARRAY:
+            return "array";
+        case IS_OBJECT:
+            return ZSTR_VAL(Z_OBJCE_P(value)->name);
+        default:
+            return zend_zval_type_name(value);
     }
 }
 

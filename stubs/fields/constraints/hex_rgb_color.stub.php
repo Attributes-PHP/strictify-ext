@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class HexRgbColor implements Field {}
+    final readonly class HexRgbColor implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

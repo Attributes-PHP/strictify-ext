@@ -16,6 +16,7 @@ use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Type;
 use DateTime;
 use DateTimeInterface;
+use stdClass;
 
 use function Attributes\Strictify\validate;
 
@@ -61,6 +62,34 @@ class ArrayTypeHintIterableCountable implements ArrayTypeHintCountable, ArrayTyp
     {
         return 'ArrayTypeHintIterableCountable->iterate(...)';
     }
+}
+
+class ArrayTypeHintSelfArmNode extends BaseModel
+{
+    #[Sequence('self')]
+    public array $children;
+}
+
+class ArrayTypeHintParentBase extends BaseModel
+{
+    public string $name = 'base';
+}
+
+class ArrayTypeHintParentChild extends ArrayTypeHintParentBase
+{
+    #[Sequence('parent')]
+    public array $items;
+}
+
+#[ModelConfigs(extra: 'forbid')]
+class ArrayTypeHintInnerModel extends BaseModel
+{
+    public int $n;
+}
+
+class ArrayTypeHintOuterModel extends BaseModel
+{
+    public ArrayTypeHintInnerModel $inner;
 }
 
 describe('type-hint array validation via attributes (loose mode)', function () {
@@ -137,8 +166,8 @@ describe('type-hint array validation via attributes (loose mode)', function () {
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'values.0' => ['Must be boolean, integer or string'],
-                'values.1' => ['Must be boolean, integer or string'],
+                'values.0' => ['Must be integer, string or boolean'],
+                'values.1' => ['Must be integer, string or boolean'],
             ]);
         }
     });
@@ -161,22 +190,15 @@ describe('type-hint array validation via attributes (loose mode)', function () {
         expect(validate($rawData, $list)->values)->toBe(validate($rawData, $bitmask)->values);
     });
 
-    it('loses the declared coercion order when using a bitmask', function () {
-        $list = new
-            #[ModelConfigs(strict: false)]
-            class extends BaseModel {
-                #[Sequence(of: new Union(T_INT, T_BOOL))] // int arm first: '1' coerces to int
-                public array $values;
-            };
+    it('coerces a bitmask arm in the fixed int, bool order', function () {
         $bitmask = new
             #[ModelConfigs(strict: false)]
             class extends BaseModel {
-                #[Sequence(of: new Union(T_INT | T_BOOL))] // fixed order: bool first
+                #[Sequence(of: new Union(T_BOOL | T_INT))] // fixed order: int first
                 public array $values;
             };
 
-        expect(validate(['values' => ['1']], $list)->values)->toBe([1]);
-        expect(validate(['values' => ['1']], $bitmask)->values)->toBe([true]);
+        expect(validate(['values' => ['1', 'true']], $bitmask)->values)->toBe([1, true]);
     });
 
     it('accepts a bitmask as the Sequence element type', function () {
@@ -201,8 +223,8 @@ describe('type-hint array validation via attributes (loose mode)', function () {
             validate(['values' => [[1 => []]]], $bitmask);
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
-            // The bitmask renders its types in bit order, since the
-            // declaration order is lost
+            // The bitmask keeps no declaration order, so the types render in
+            // the loose-mode coercion order
             expect($e->getErrors())->toBe([
                 'values.0' => ['Must be integer, float or string'],
             ]);
@@ -250,8 +272,8 @@ describe('type-hint array validation via attributes (loose mode)', function () {
                 public array $tags;
             };
 
-        $result = validate(['tags' => ['a', 30, 1.5]], $model);
-        expect($result->tags)->toBe(['a', '30', '1.5']);
+        $result = validate(['tags' => ['a', 30, 1.5, true, false, null]], $model);
+        expect($result->tags)->toBe(['a', '30', '1.5', 'true', 'false', '']);
     });
 
     it('coerces numeric strings to integer for an integer element type', function () {
@@ -871,4 +893,92 @@ describe('type-hint array attribute error messages', function () {
 
         validate(['keyed' => []], $model);
     })->throws(InvalidBaseModelException::class);
+});
+
+describe('array spec attribute argument binding', function () {
+    it('reads Dict and Sequence arguments positionally and by name', function () {
+        $model = new class extends BaseModel {
+            #[Dict(Type::string, Type::int)]
+            public array $a;
+
+            #[Sequence(Type::int, false, false, 'asc')]
+            public array $b;
+        };
+
+        expect(validate(['a' => ['x' => 1], 'b' => [2, 1]], $model)->a)->toBe(['x' => 1]);
+        expect(validate(['a' => [], 'b' => [2, 1]], $model)->b)->toBe([1, 2]);
+    });
+});
+
+describe('array spec arms resolved by class name', function () {
+    it('accepts instances of a class arm and rejects other values', function () {
+        $model = new class extends BaseModel {
+            #[Sequence(of: stdClass::class)]
+            public array $items;
+        };
+
+        $result = validate(['items' => [new stdClass]], $model);
+        expect($result->items)->toHaveCount(1);
+        expect($result->items[0])->toBeInstanceOf(stdClass::class);
+
+        try {
+            validate(['items' => ['nope']], $model);
+            expect(false)->toBeTrue();
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['items.0' => ['Must be stdClass']]);
+        }
+    });
+
+    it('resolves the self arm to the declaring class', function () {
+        expect(validate(['children' => [new ArrayTypeHintSelfArmNode]], new ArrayTypeHintSelfArmNode)->children)
+            ->toHaveCount(1);
+    });
+
+    it('resolves the parent arm to the parent class', function () {
+        $result = validate(['items' => [new ArrayTypeHintParentBase]], new ArrayTypeHintParentChild);
+
+        expect($result->items)->toHaveCount(1);
+        expect($result->items[0])->toBeInstanceOf(ArrayTypeHintParentBase::class);
+    });
+});
+
+describe('array spec caching', function () {
+    it('caches specs per property, not per class', function () {
+        $model = new class extends BaseModel {
+            #[Sequence(of: Type::int)]
+            public array $a;
+
+            #[Sequence(of: Type::string)]
+            public array $b;
+        };
+
+        expect(validate(['a' => [1, 2], 'b' => ['x']], $model)->a)->toBe([1, 2]);
+
+        try {
+            validate(['a' => [1], 'b' => [2]], $model);
+            expect(false)->toBeTrue();
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['b.0' => ['Must be string']]);
+        }
+    });
+});
+
+describe('nested model error paths', function () {
+    it('joins the parent path and the field name with a dot', function () {
+        try {
+            validate(['inner' => ['n' => 'x']], new ArrayTypeHintOuterModel);
+            expect(false)->toBeTrue();
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['inner.n' => ['Must be integer']]);
+        }
+    });
+
+    it('reports extra keys under the nested path', function () {
+        try {
+            validate(['inner' => ['n' => 1, 'zzz' => 2]], new ArrayTypeHintOuterModel);
+            expect(false)->toBeTrue();
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['inner.zzz' => ['Extra inputs are not permitted']]);
+        }
+    });
 });

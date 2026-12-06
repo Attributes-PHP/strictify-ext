@@ -25,4 +25,8 @@ bool as_validate_EndsWith_constraint(zval *constraint, as_field *field, as_prope
 void as_register_EndsWith_class(void);
 zend_always_inline static void add_invalid_ends_with_error_message(zval *suffixes, as_field *field, as_property_info *property, zval *errors);
 
+/* The argument rule: the reason the declared suffix list is unusable, or
+ * NULL when it is fine. */
+zend_string *as_EndsWith_arg_error(zval *instance);
+
 #endif /* AS_Fields_Constraints_EndsWith_H */

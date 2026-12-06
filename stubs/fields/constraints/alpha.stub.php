@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Alpha implements Field {
+    final readonly class Alpha implements \Attributes\Strictify\Fields\NativeConstraint {
         public string $extra;
 
         public function __construct(string $extra = '') {}

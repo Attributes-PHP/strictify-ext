@@ -115,7 +115,9 @@ describe('ModelConfigs extra option', function () {
         $result = validate(['name' => 'John', 'junk' => 1], $model);
         expect($result->name)->toBe('John')
             ->and($result->junk)
-            ->toBe(1);
+            ->toBe(1)
+            ->and($result->toDict())
+            ->toBe(['name' => 'John', 'junk' => 1]);
     });
 
     it('does not store integer keys or declared property names with extra=allow', function () {
@@ -131,7 +133,10 @@ describe('ModelConfigs extra option', function () {
             ->and($result->junk)
             ->toBe(1)
             ->and(property_exists($result, '5'))
-            ->toBeFalse();
+            ->toBeFalse()
+            // a dynamic property keeps its own name: it has no alias to resolve
+            ->and($result->toDict(useAlias: true))
+            ->toBe(['first_name' => 'John', 'junk' => 1]);
     });
 
     it('exposes the resolved extra to hooks via getExtra()', function () {
@@ -618,7 +623,7 @@ describe('ModelConfigs option types', function () {
             };
 
         expect(fn () => validate(['value' => 'x'], $model))
-            ->toThrow(InvalidBaseModelException::class, 'Argument #5 ($extra) must be of type ?string, bool given');
+            ->toThrow(InvalidBaseModelException::class, 'Argument #5 ($extra) must be of type ?string, true given');
     });
 
     it('keeps failing on a bad option instead of caching a partial parse', function () {
@@ -745,5 +750,32 @@ describe('ModelConfigs extra: allow', function () {
             ->toContain('::$junk is deprecated')
             ->and($result->junk)
             ->toBe(1);
+    });
+});
+
+describe('ModelConfigs option casing', function () {
+    it('accepts an uppercase alias generator', function () {
+        $model = new
+            #[ModelConfigs(aliasGenerator: 'SNAKE')]
+            class extends BaseModel {
+                public string $firstName;
+            };
+
+        expect(validate(['first_name' => 'ada'], $model)->firstName)->toBe('ada');
+    });
+
+    it('accepts an uppercase extra mode', function () {
+        $model = new
+            #[ModelConfigs(extra: 'FORBID')]
+            class extends BaseModel {
+                public int $x;
+            };
+
+        try {
+            validate(['x' => 1, 'zzz' => 2], $model);
+            expect(false)->toBeTrue();
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['zzz' => ['Extra inputs are not permitted']]);
+        }
     });
 });

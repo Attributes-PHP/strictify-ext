@@ -111,6 +111,31 @@ bool as_validate_Size_constraint(zval *constraint, as_field *field, as_property_
     return true;
 }
 
+/* The argument rule of #[Size]: a negative or inverted range can never be
+ * satisfied. */
+zend_string *as_Size_arg_error(zval *instance)
+{
+    zend_class_entry *ce = Z_OBJCE_P(instance);
+    zval *min = zend_read_property(ce, Z_OBJ_P(instance), "min", sizeof("min") - 1, false, NULL);
+    zval *max = zend_read_property(ce, Z_OBJ_P(instance), "max", sizeof("max") - 1, false, NULL);
+    const bool has_min = Z_TYPE_P(min) != IS_NULL;
+    const bool has_max = Z_TYPE_P(max) != IS_NULL;
+
+    if (has_min && Z_LVAL_P(min) < 0) {
+        return zend_strpprintf(0, "$min must not be negative, " ZEND_LONG_FMT " given.", Z_LVAL_P(min));
+    }
+
+    if (has_max && Z_LVAL_P(max) < 0) {
+        return zend_strpprintf(0, "$max must not be negative, " ZEND_LONG_FMT " given.", Z_LVAL_P(max));
+    }
+
+    if (has_min && has_max && Z_LVAL_P(min) > Z_LVAL_P(max)) {
+        return zend_strpprintf(0, "$min (" ZEND_LONG_FMT ") must be less than or equal to $max (" ZEND_LONG_FMT ").", Z_LVAL_P(min), Z_LVAL_P(max));
+    }
+
+    return NULL;
+}
+
 AS_REGISTER_CONSTRAINT_CLASS(
     Size, ZEND_ACC_FINAL | ZEND_ACC_READONLY_CLASS, as_declare_typed_property(AS_Fields_Constraints_Size_ce, "min", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, (zend_type)ZEND_TYPE_INIT_MASK(MAY_BE_LONG | MAY_BE_NULL));
     as_declare_typed_property(AS_Fields_Constraints_Size_ce, "max", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, (zend_type)ZEND_TYPE_INIT_MASK(MAY_BE_LONG | MAY_BE_NULL));

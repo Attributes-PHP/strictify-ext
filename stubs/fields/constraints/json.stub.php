@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields\Constraints {
     #[\Attribute]
-    final readonly class Json implements Field {}
+    final readonly class Json implements \Attributes\Strictify\Fields\NativeConstraint {}
 }

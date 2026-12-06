@@ -11,6 +11,48 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Added
 
+- `call()` resolves every parameter from `$params` first: the entry named after the parameter, then the positional entries in declaration order. A parameter with no `$params` entry takes a dependency named after it, then the next positional dependency. **BC note:** a `BaseModel` parameter used to hydrate from the whole `$params` array; it now reads the entry named after it or the next positional entry. A flat payload must be keyed by the parameter name, or wrapped in a list.
+
+  ```php
+  call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']]); // named
+  call('registerUser', [['age' => 30, 'name' => 'Andre']]);          // positional
+  ```
+
+- A `BaseModel` parameter with no source at all reports the same type error as a source that is not an array: the parameter name maps to `Must be <model class>`.
+
+  ```php
+  call('registerUser', [], ['id' => 20]);
+  // ValidationException: ['user' => ['Must be Attributes\Strictify\Tests\Integration\User']]
+  ```
+
+- A dependency holding a closure is a factory: `call()` invokes it and injects the result. Any other dependency value is injected as it is.
+
+  ```php
+  call('registerUser', [['name' => 'Andre']], ['id' => static fn (): int => 20]);
+  ```
+
+- A declared default fills a skipped parameter, and the arguments after it are passed by name. A variadic target receives the leftover positional entries of `$params` first, then those of `$dependencies`.
+- `BaseConstraint` roots the two constraint kinds. `Constraint` extends it for a class the engine runs through `validate()`/`message()`, and `NativeConstraint` extends it for a built-in the extension implements in C. Both extend `Field`. `$constraint instanceof BaseConstraint` accepts every constraint; `NativeConstraint` alone narrows to the built-ins, so a userland class never matches it.
+
+  ```php
+  new Min(5) instanceof NativeConstraint; // true
+  new Min(5) instanceof BaseConstraint;   // true
+  ```
+
+- `new ModelConfigs(...)` accepts the same seven options as the attribute, normalizes the two string options and rejects an unknown one with a `ValueError`. The getters return the normalized spelling, so `'SNAKE'` reports as `'snake'`.
+
+- A native intersection hint now renders as `A&B` in an error message, with every member fully qualified in declaration order. A DNF hint renders as `null or A&B`; it used to say `mixed`.
+
+- `toDict()` json mode returns a structure `json_encode()` accepts. A `JsonSerializable` value is asked for its own form and recursed, a `Stringable` becomes its string, and any other object is recursed through its public properties. `php` mode leaves all three untouched.
+
+- `toDict()` json mode rejects `NAN`, `INF`, resources and closures with a `ValueError`, and both modes stop a cyclic object graph with `MaxDepthException` instead of exhausting the stack.
+
+- `toDict()` includes the dynamic properties stored by `#[ModelConfigs(extra: 'allow')]`, under their own name and never through an alias or a `#[Sensitive]` mask. The dates of a list use the property's `#[DateTime]` format and timezone, and an immutable `DateTime` takes the declared timezone without the model's object being mutated.
+
+- A class arm of a type hint resolves with autoloading, so a scalar coerces to an enum case even when no earlier code loaded that enum.
+
+- A malformed declaration keeps the engine `TypeError`/`ValueError` it wraps as the previous exception of `InvalidBaseModelException`.
+
 - `toDict()` gains a `$mode` argument: `'json'` (default) serializes `DateTimeInterface` values as strings and enums as their own value (backing value for backed enums, case name for pure enums); `'php'` returns both as-is. Any other value throws a `ValueError`. **BC note:** enum properties previously serialized as case objects; with the default `'json'` mode they now serialize as scalars — pass `mode: 'php'` to keep the old shape. The mode propagates into nested models and arrays.
 
   ```php
@@ -126,6 +168,74 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- **BC note:** an `#[Intersection(...)]` attribute now declares at least two classes or interfaces, else the model throws an `InvalidBaseModelException`: one member constrains nothing its own type does not. The rule covers the nested form too (`Sequence(of: new Intersection(...))`, `Dict(of: new Intersection(...))`) and reports the same `at least two types are required` reason as `#[Union(...)]`. The element spec is built once per property and cached, so the check costs nothing per element. Constructing the attribute in userland is unchanged.
+
+  ```php
+  #[Intersection(Countable::class)] public array $items;                     // InvalidBaseModelException
+  #[Sequence(of: new Intersection(Countable::class))] public array $items;   // InvalidBaseModelException
+  #[Intersection(Countable::class, Traversable::class)] public array $items; // valid
+  ```
+
+- **BC note:** a `#[Union(...)]` attribute now declares at least two types, else the model throws an `InvalidBaseModelException`. A bitmask arm counts one type per bit, so `T_BOOL | T_INT` is valid while a lone `T_INT` is not. Constructing the attribute in userland is unchanged.
+
+  ```php
+  #[Union(Type::int)] public mixed $value;      // InvalidBaseModelException
+  #[Union(T_BOOL | T_INT)] public mixed $value; // valid
+  ```
+
+- **BC note:** a `#[Union(...)]` attribute declared directly on a property now coerces in loose mode, arm by arm in the order it declares, once no arm matches the value as it is. It used to accept exact matches only, so a loose model could reject a value an arm was able to take.
+
+  ```php
+  #[ModelConfigs(strict: false)]
+  class Flag extends BaseModel
+  {
+      #[Union(Type::bool, Type::int)]
+      public mixed $value;
+  }
+
+  validate(['value' => 1.5], new Flag())->value; // 1, used to fail
+  ```
+
+- **BC note:** a union of basic types coerces in the loose-mode order `int` → `float` → `string` → `bool`, so a numeric string is no longer taken by the boolean arm: `bool|int` reads `'1'` as `int(1)` instead of `bool(true)`. The same order picks the arms of a `#[Union]` bitmask argument and of a `Sequence`/`Dict` element spec. A `new Union(...)` argument list still follows the order it declares.
+
+  ```php
+  #[ModelConfigs(strict: false)]
+  class Code extends BaseModel
+  {
+      public bool|int $code;
+  }
+
+  validate(['code' => '1'], new Code())->code;    // 1, was true
+  validate(['code' => 'true'], new Code())->code; // true, unchanged
+  ```
+
+- **BC note:** a failed union hint lists its types in the loose-mode coercion order, `integer, float, string, boolean`, instead of `boolean` first. A `#[Union]` attribute keeps the arm order it declares. The `{expected}` placeholder carries either order, so a translator still applies.
+
+  ```php
+  public string|int|bool $value; // 'Must be integer, string or boolean'
+  ```
+
+- **BC note:** a coerced boolean or null becomes the string it stands for: `true` → `'true'`, `false` → `'false'`, `null` → `''`. Loose mode used to follow the engine, write `'1'` and `''`, and reject the null. A nullable hint keeps its null. The rule covers string elements of `Sequence`, `Dict` and `Union` specs too. An arm that also accepts an integer or a float still prefers the number for a boolean, so `int|string` reads `true` as `int(1)`.
+
+  ```php
+  #[ModelConfigs(strict: false)]
+  class Flag extends BaseModel
+  {
+      public string $label;
+  }
+
+  validate(['label' => true], new Flag())->label;  // 'true', was '1'
+  validate(['label' => null], new Flag())->label;  // '', used to fail
+  ```
+
+- `#[Ip('v4')]` and `#[Ip('v6')]` name the family in the error: `Must be a valid IPv4 address` and `Must be a valid IPv6 address`. A bare `#[Ip]` keeps `Must be a valid IP address`. The `ip` catalog key is unchanged: its template is now `Must be a valid {expected} address` and `{expected}` carries the family, so a translator or an `#[ErrorMessage(ip: ...)]` override still applies. **BC note:** code matching the old message on a versioned `Ip` must match the new one.
+
+  ```php
+  #[Ip('v4')] public string $address; // 'Must be a valid IPv4 address'
+  ```
+
+- Argument messages now render a boolean argument as `true`/`false` instead of `bool`, and a rejected `string|array|null` argument in PHP's canonical type order (`array|string|null`).
+- **BC note:** the array type attribute errors name `Attributes\Strictify` where they used to say `Strictify`. The messages are now identical to the pure-PHP implementation's.
 - **BC note:** the minimum PHP version is now 8.3. PHP 8.2 reached end of life on December 31, 2026, so `composer.json` requires `"php": "^8.3"` and the build checks in `config.m4` and `config.w32` reject older versions. Development dependencies were upgraded to the latest releases supporting PHP 8.3: `pestphp/pest` 4.7.8 (PHPUnit 12.5.33), `illuminate/validation` and `illuminate/translation` 13.44.1, `carthage-software/mago` 1.61.0, `phpbench/phpbench` 1.7.1 and the symfony 7.4.x patches.
 
   ```json

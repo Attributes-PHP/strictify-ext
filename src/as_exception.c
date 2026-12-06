@@ -139,13 +139,21 @@ void as_convert_attribute_exception(void)
     zval *message = zend_read_property(ce, exception, "message", sizeof("message") - 1, 1, &rv);
     zend_string *text = message != NULL && Z_TYPE_P(message) == IS_STRING ? zend_string_copy(Z_STR_P(message)) : NULL;
 
-    zend_clear_exception();
+    /* Detach instead of clearing: the original keeps its reference to become
+     * the previous exception of the wrapper, as the declaration error does in
+     * the pure-PHP implementation. The message is copied with its length
+     * because a declaration error can name an anonymous class, whose name
+     * carries a NUL byte that a formatted message would cut off. */
+    EG(exception) = NULL;
 
+    zend_object *wrapper;
     if (text == NULL) {
-        zend_throw_exception(class_AS_Exceptions_InvalidBaseModelException, "The model declaration is invalid.", 0);
-        return;
+        wrapper = zend_throw_exception(class_AS_Exceptions_InvalidBaseModelException, "The model declaration is invalid.", 0);
+    } else {
+        wrapper = zend_throw_exception(class_AS_Exceptions_InvalidBaseModelException, "", 0);
+        zend_update_property_stringl(class_AS_Exceptions_InvalidBaseModelException, wrapper, "message", sizeof("message") - 1, ZSTR_VAL(text), ZSTR_LEN(text));
+        zend_string_release(text);
     }
 
-    zend_throw_exception_ex(class_AS_Exceptions_InvalidBaseModelException, 0, "%s", ZSTR_VAL(text));
-    zend_string_release(text);
+    zend_exception_set_previous(wrapper, exception);
 }

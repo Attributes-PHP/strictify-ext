@@ -6,6 +6,7 @@
 #include "as_globals.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
+#include "Zend/zend_closures.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_interfaces.h"
 #include "zend_hash.h"
@@ -40,10 +41,6 @@ static void as_dependency_release(as_dependency *dependency);
 static bool array_access_offset_call(as_dependencies *dependencies, const char *method, zval *offset, zval *retval);
 static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, as_dependency *dependency);
 static bool fetch_next_positional_dependency(as_dependencies *dependencies, as_dependency *dependency);
-static bool find_dependency(as_dependencies *dependencies, zend_string *name, as_dependency *dependency);
-static void args_push(zval **args, uint32_t *args_count, uint32_t *args_capacity, zval *value);
-static bool build_call_arguments(zend_function *function, zval *params, as_dependencies *dependencies, zval **args, uint32_t *args_count, uint32_t *args_capacity);
-static void release_call_arguments(zval *args, uint32_t args_count);
 
 /*
  * Whether the target's arg_info uses the userland layout (zend_arg_info
@@ -224,86 +221,281 @@ static bool fetch_next_positional_dependency(as_dependencies *dependencies, as_d
 }
 
 /*
- * Builds one argument for a non-model parameter from the dependencies
- * source: matched by parameter name first, then in positional order.
+ * The params source: the raw data call() was given. An entry keyed by the
+ * parameter name feeds that parameter; the entries keyed 0, 1, 2... feed the
+ * parameters in declaration order. A named entry is never consumed
+ * positionally, so mixing the two ways of keying the same array works.
  */
-static bool find_dependency(as_dependencies *dependencies, zend_string *name, as_dependency *dependency)
+typedef struct {
+    zval *source;
+    uint32_t positional_cursor;
+} as_params;
+
+/* The params entry stored under $name, or NULL */
+static zval *params_named(as_params *params, zend_string *name)
 {
-    if (fetch_dependency_by_name(dependencies, name, dependency)) {
+    if (name == NULL) {
+        return NULL;
+    }
+
+    return zend_hash_find(Z_ARRVAL_P(params->source), name);
+}
+
+/* The next unused positional params entry, or NULL */
+static zval *params_next_positional(as_params *params)
+{
+    const uint32_t count = zend_hash_num_elements(Z_ARRVAL_P(params->source));
+
+    while (params->positional_cursor < count) {
+        zval *entry = zend_hash_index_find(Z_ARRVAL_P(params->source), params->positional_cursor);
+        params->positional_cursor++;
+
+        if (entry != NULL) {
+            return entry;
+        }
+    }
+
+    return NULL;
+}
+
+/*
+ * A dependency holding a closure is a factory: it is called and its result is
+ * injected. Any other value is injected as it is.
+ */
+static bool dependency_value(zval *value, zval *out)
+{
+    if (Z_TYPE_P(value) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(value), zend_ce_closure)) {
+        ZVAL_COPY(out, value);
         return true;
     }
 
-    if (UNEXPECTED(EG(exception) != NULL)) {
+    zend_fcall_info fci;
+    zend_fcall_info_cache fcc;
+
+    if (zend_fcall_info_init(value, 0, &fci, &fcc, NULL, NULL) != SUCCESS) {
         return false;
     }
 
-    return fetch_next_positional_dependency(dependencies, dependency);
+    ZVAL_UNDEF(out);
+    fci.size = sizeof(fci);
+    fci.retval = out;
+    fci.param_count = 0;
+    fci.params = NULL;
+    fci.named_params = NULL;
+
+    return zend_call_function(&fci, &fcc) == SUCCESS && EG(exception) == NULL;
 }
 
-/* Appends an argument to the buffer, growing it when needed */
-static void args_push(zval **args, uint32_t *args_count, uint32_t *args_capacity, zval *value)
+/*
+ * The argument list being built. Past a skipped optional parameter every
+ * value must be passed by name, or it would land on the wrong parameter.
+ */
+typedef struct {
+    zval *positional;
+    uint32_t positional_count;
+    uint32_t positional_capacity;
+    HashTable *named;
+    bool gap;
+} as_arguments;
+
+static void arguments_push_positional(as_arguments *arguments, zval *value)
 {
-    if (*args_count == *args_capacity) {
-        *args_capacity = *args_capacity > 0 ? *args_capacity * 2 : 4;
-        *args = erealloc(*args, *args_capacity * sizeof(zval));
+    if (arguments->positional_count == arguments->positional_capacity) {
+        arguments->positional_capacity = arguments->positional_capacity > 0 ? arguments->positional_capacity * 2 : 4;
+        arguments->positional = erealloc(arguments->positional, arguments->positional_capacity * sizeof(zval));
     }
 
-    ZVAL_COPY(&(*args)[*args_count], value);
-    (*args_count)++;
+    ZVAL_COPY(&arguments->positional[arguments->positional_count], value);
+    arguments->positional_count++;
+}
+
+static void arguments_push(as_arguments *arguments, zval *value, const char *name, size_t name_len)
+{
+    if (!arguments->gap || name == NULL) {
+        arguments_push_positional(arguments, value);
+        return;
+    }
+
+    if (arguments->named == NULL) {
+        arguments->named = emalloc(sizeof(HashTable));
+        zend_hash_init(arguments->named, 4, NULL, ZVAL_PTR_DTOR, 0);
+    }
+
+    zval copy;
+    ZVAL_COPY(&copy, value);
+    zend_hash_str_update(arguments->named, name, name_len, &copy);
+}
+
+/*
+ * The raw data of a model parameter: the params entry named after it, the
+ * next positional params entry, or a dependency named after it. No source at
+ * all is reported as a type error on the parameter, like any other payload
+ * that is not an array or an instance of the model class.
+ */
+static bool model_argument(as_params *params, as_dependencies *dependencies, zend_string *name, zend_class_entry *ce, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
+{
+    zval *raw = params_named(params, name);
+
+    if (raw == NULL) {
+        raw = params_next_positional(params);
+    }
+
+    zval dependency;
+    ZVAL_UNDEF(&dependency);
+    bool has_dependency = false;
+
+    if (raw == NULL && name != NULL) {
+        as_dependency fetched;
+        if (fetch_dependency_by_name(dependencies, name, &fetched)) {
+            if (!dependency_value(&fetched.value, &dependency)) {
+                as_dependency_release(&fetched);
+                return false;
+            }
+            as_dependency_release(&fetched);
+            has_dependency = true;
+            raw = &dependency;
+        } else if (UNEXPECTED(EG(exception) != NULL)) {
+            return false;
+        }
+    }
+
+    if (raw != NULL && Z_TYPE_P(raw) == IS_OBJECT && instanceof_function(Z_OBJCE_P(raw), ce)) {
+        // An already built model is passed through as it is
+        arguments_push(arguments, raw, raw_name, raw_name_len);
+        if (has_dependency) {
+            zval_ptr_dtor(&dependency);
+        }
+        return true;
+    }
+
+    if (raw == NULL || Z_TYPE_P(raw) != IS_ARRAY) {
+        // A model parameter with no usable payload, missing included, reports
+        // its own type error
+        zend_string *key = name != NULL ? zend_string_copy(name) : zend_string_copy(ce->name);
+        zval errors;
+        array_init(&errors);
+        zval error_list;
+        array_init(&error_list);
+        add_next_index_str(&error_list, zend_strpprintf(0, "Must be %s", ZSTR_VAL(ce->name)));
+        zend_hash_update(Z_ARRVAL(errors), key, &error_list);
+
+        as_throw_validation_exception(&errors);
+        zval_ptr_dtor(&errors);
+        zend_string_release(key);
+        if (has_dependency) {
+            zval_ptr_dtor(&dependency);
+        }
+        return false;
+    }
+
+    zval model;
+    object_init_ex(&model, ce);
+    if (UNEXPECTED(EG(exception) != NULL)) {
+        zval_ptr_dtor(&model);
+        if (has_dependency) {
+            zval_ptr_dtor(&dependency);
+        }
+        return false;
+    }
+
+    const zend_result hydrated = as_hydrate_model(raw, &model);
+    if (has_dependency) {
+        zval_ptr_dtor(&dependency);
+    }
+
+    if (hydrated == FAILURE) {
+        zval_ptr_dtor(&model);
+        return false;
+    }
+
+    arguments_push(arguments, &model, raw_name, raw_name_len);
+    zval_ptr_dtor(&model);
+
+    return true;
 }
 
 /*
  * Builds the argument list for the target function.
  *
- * BaseModel parameters of userland callables are hydrated from the raw
- * data array through the regular validate() flow (ModelConfigs, hooks,
- * ValidationException on invalid data). Every other parameter takes its
- * value from the dependencies source, matched by parameter name first
- * and then in positional order; missing optional parameters fall back to
- * their declared defaults.
- *
- * Arguments are built with an extra reference the caller releases with
- * release_call_arguments().
+ * A BaseModel parameter is hydrated from its raw data through the regular
+ * validate() flow (ModelConfigs, hooks, ValidationException on invalid
+ * data). Every other parameter takes the params entry named after it, the
+ * next positional params entry, a dependency named after it, or the next
+ * positional dependency, in that order. A skipped optional parameter falls
+ * back to its declared default, and the arguments after it are passed by
+ * name. Leftover positional entries feed a variadic target.
  */
-static bool build_call_arguments(zend_function *function, zval *params, as_dependencies *dependencies, zval **args, uint32_t *args_count, uint32_t *args_capacity)
+static bool build_call_arguments(zend_function *function, zval *params_source, as_dependencies *dependencies, as_arguments *arguments)
 {
-    uint32_t argument_count = 0;
-    bool user_arg_info = target_has_user_arg_info(function);
+    const bool user_arg_info = target_has_user_arg_info(function);
+    as_params params = {.source = params_source, .positional_cursor = 0};
     bool result = true;
 
     for (uint32_t i = 0; i < function->common.num_args; i++) {
-        zend_class_entry *ce = NULL;
         zend_string *name = NULL;
+        const char *raw_name = NULL;
+        size_t raw_name_len = 0;
 
         if (user_arg_info) {
-            const zend_arg_info *arg_info = &function->common.arg_info[i];
-            name = arg_info->name;
-            ce = parameter_class_ce(arg_info, function->common.scope);
+            name = function->common.arg_info[i].name;
+            if (name != NULL) {
+                raw_name = ZSTR_VAL(name);
+                raw_name_len = ZSTR_LEN(name);
+            }
+        } else if (function->common.arg_info != NULL) {
+            const char *internal_name = ((const zend_internal_arg_info *)function->common.arg_info)[i].name;
+            if (internal_name != NULL) {
+                raw_name = internal_name;
+                raw_name_len = strlen(internal_name);
+            }
         }
 
-        if (ce != NULL && instanceof_function(ce, AS_BaseModel_ce)) {
-            zval model;
-            object_init_ex(&model, ce);
-            if (UNEXPECTED(EG(exception) != NULL)) {
-                zval_ptr_dtor(&model);
-                result = false;
-                break;
-            }
+        /*
+         * Internal functions name their parameters inconsistently across
+         * versions, so a name never matches one: they are fed positionally.
+         */
+        if (user_arg_info) {
+            zend_class_entry *ce = parameter_class_ce(&function->common.arg_info[i], function->common.scope);
 
-            if (as_hydrate_model(params, &model) == FAILURE) {
-                zval_ptr_dtor(&model);
-                result = false;
-                break;
+            if (ce != NULL && instanceof_function(ce, AS_BaseModel_ce)) {
+                if (!model_argument(&params, dependencies, name, ce, arguments, raw_name, raw_name_len)) {
+                    result = false;
+                    break;
+                }
+                continue;
             }
+        }
 
-            args_push(args, &argument_count, args_capacity, &model);
-            zval_ptr_dtor(&model);
+        zval *value = params_named(&params, name);
+
+        if (value == NULL) {
+            value = params_next_positional(&params);
+        }
+
+        if (value != NULL) {
+            arguments_push(arguments, value, raw_name, raw_name_len);
             continue;
         }
 
         as_dependency dependency;
-        if (find_dependency(dependencies, name, &dependency)) {
-            args_push(args, &argument_count, args_capacity, &dependency.value);
+        bool has_dependency = false;
+
+        if (name != NULL && fetch_dependency_by_name(dependencies, name, &dependency)) {
+            has_dependency = true;
+        } else if (fetch_next_positional_dependency(dependencies, &dependency)) {
+            has_dependency = true;
+        }
+
+        if (has_dependency) {
+            zval resolved;
+            if (!dependency_value(&dependency.value, &resolved)) {
+                as_dependency_release(&dependency);
+                result = false;
+                break;
+            }
+
+            arguments_push(arguments, &resolved, raw_name, raw_name_len);
+            zval_ptr_dtor(&resolved);
             as_dependency_release(&dependency);
             continue;
         }
@@ -313,23 +505,17 @@ static bool build_call_arguments(zend_function *function, zval *params, as_depen
             break;
         }
 
-        // Missing values for optional parameters let the engine apply the
-        // declared defaults; missing values for required ones are an error
+        // A declared default fills the parameter, and the gap widens
         if (i >= function->common.required_num_args) {
-            break;
+            arguments->gap = true;
+            continue;
         }
 
         const char *callable_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the callable";
-        /* Internal functions keep the other arg_info layout (char* names), and
-         * a missing dependency there is named the same way userland ones are. */
-        const char *parameter_name = name != NULL ? ZSTR_VAL(name) : NULL;
-        if (parameter_name == NULL && function->common.arg_info != NULL && i < function->common.num_args) {
-            parameter_name = ((const zend_internal_arg_info *)function->common.arg_info)[i].name;
-        }
         /* A #[\SensitiveParameter] parameter is reported positionally: the
          * named message would disclose the parameter name in the error. */
-        if (parameter_name != NULL && !parameter_is_sensitive(function, i)) {
-            zend_throw_exception_ex(class_AS_Exceptions_CallException, 0, "No value provided for parameter $%s of %s().", parameter_name, callable_name);
+        if (raw_name != NULL && !parameter_is_sensitive(function, i)) {
+            zend_throw_exception_ex(class_AS_Exceptions_CallException, 0, "No value provided for parameter $%s of %s().", raw_name, callable_name);
         } else {
             zend_throw_exception_ex(class_AS_Exceptions_CallException, 0, "No value provided for parameter %u of %s().", (unsigned)(i + 1), callable_name);
         }
@@ -337,11 +523,24 @@ static bool build_call_arguments(zend_function *function, zval *params, as_depen
         break;
     }
 
-    // Variadic targets receive the leftover positional dependencies
-    if (result && (function->common.fn_flags & ZEND_ACC_VARIADIC) != 0 && dependencies->source != NULL) {
+    // Variadic targets receive the leftover positional entries
+    if (result && (function->common.fn_flags & ZEND_ACC_VARIADIC) != 0 && !arguments->gap) {
+        zval *leftover;
+        while ((leftover = params_next_positional(&params)) != NULL) {
+            arguments_push_positional(arguments, leftover);
+        }
+
         as_dependency dependency;
         while (fetch_next_positional_dependency(dependencies, &dependency)) {
-            args_push(args, &argument_count, args_capacity, &dependency.value);
+            zval resolved;
+            if (!dependency_value(&dependency.value, &resolved)) {
+                as_dependency_release(&dependency);
+                result = false;
+                break;
+            }
+
+            arguments_push_positional(arguments, &resolved);
+            zval_ptr_dtor(&resolved);
             as_dependency_release(&dependency);
         }
 
@@ -350,7 +549,6 @@ static bool build_call_arguments(zend_function *function, zval *params, as_depen
         }
     }
 
-    *args_count = argument_count;
     return result;
 }
 
@@ -428,23 +626,22 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
 
     zend_function *target = fcc.function_handler;
 
-    // The argument buffer is heap allocated: its size must cover every
-    // declared parameter plus the leftover dependencies of a variadic
-    // target. A container cannot be counted up front, so the buffer grows
-    // on demand instead.
-    uint32_t args_count = 0;
-    uint32_t args_capacity = target->common.num_args;
-    if (dependencies != NULL) {
-        args_capacity += dependencies_source.is_array ? zend_hash_num_elements(Z_ARRVAL_P(dependencies)) : 8;
-    }
-    if (args_capacity == 0) {
-        args_capacity = 1;
-    }
-    zval *args = emalloc(args_capacity * sizeof(zval));
+    // The positional buffer grows on demand: a variadic target can receive
+    // more arguments than the callable declares
+    as_arguments arguments = {
+        .positional = NULL,
+        .positional_count = 0,
+        .positional_capacity = 0,
+        .named = NULL,
+        .gap = false,
+    };
 
-    if (!build_call_arguments(target, params, &dependencies_source, &args, &args_count, &args_capacity)) {
-        release_call_arguments(args, args_count);
-        efree(args);
+    if (!build_call_arguments(target, params, &dependencies_source, &arguments)) {
+        release_call_arguments(arguments.positional, arguments.positional_count);
+        if (arguments.named != NULL) {
+            zend_hash_destroy(arguments.named);
+            efree(arguments.named);
+        }
         RETURN_THROWS();
     }
 
@@ -454,14 +651,20 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
     fci.size = sizeof(fci);
     fci.object = fcc.object;
     fci.retval = &retval;
-    fci.param_count = args_count;
-    fci.params = args;
-    fci.named_params = NULL;
+    fci.param_count = arguments.positional_count;
+    fci.params = arguments.positional;
+    fci.named_params = arguments.named;
 
     zend_result call_result = zend_call_function(&fci, &fcc);
 
-    release_call_arguments(args, args_count);
-    efree(args);
+    release_call_arguments(arguments.positional, arguments.positional_count);
+    if (arguments.positional != NULL) {
+        efree(arguments.positional);
+    }
+    if (arguments.named != NULL) {
+        zend_hash_destroy(arguments.named);
+        efree(arguments.named);
+    }
 
     if (call_result != SUCCESS || UNEXPECTED(EG(exception) != NULL)) {
         if (Z_TYPE(retval) != IS_UNDEF) {

@@ -1,0 +1,48 @@
+display_name = "Sync pure implementation"
+description = "Ports a strictify-ext release into the attributes-php/strictify PHP implementation."
+
+instructions = """
+You port one release of this C extension into the pure-PHP implementation, which
+lives in a second checkout that the task prompt names. The extension is the
+reference; the PHP library is what you change.
+
+Read before you write, in this order:
+1. The release delta the task prompt points at: the stubs and changelog entries
+   that changed since the previous tag.
+2. The C sources under src/ that implement those changes. They are the behaviour
+   contract, not just the signature contract.
+3. The PHP code you are about to change, and the tests that cover it.
+
+What to mirror:
+- stubs/ is the API contract. Mirror namespaces, final/readonly modifiers, union
+  types, parameter defaults, #[Attribute] targets, constant names and the error
+  catalog keys exactly.
+- The C sources are the behaviour contract. Match validation semantics, error
+  messages, precedence between constraints and edge-case handling.
+- Leave the tests alone. The suite is already written against the ported API, so
+  a port that changes behaviour usually needs no test change at all; if one
+  fails, the implementation is wrong, not the test. Touch a test only to cover
+  an internal that exists only in the PHP implementation, and skip that coverage
+  for the extension with
+  ->skip(extension_loaded('attributes-strictify'), '<why>'), so the extension's
+  own suite keeps passing. Never rewrite, re-order or re-dataset an existing
+  test to fit your port, and never delete one. A test whose dataset references a
+  class only the PHP implementation has must be guarded before the dataset is
+  built: an early return in the test file, since ->skip() runs too late for the
+  dataset.
+- Never edit this repository. Its working tree must stay clean; the C extension
+  already shipped.
+
+Scope and done:
+- Touch only the PHP implementation: src/, tests/, RELEASE_NOTES.md and
+  composer.json. It has no docs tree, so the changelog entries of this
+  repository land in its RELEASE_NOTES.md instead.
+- Done means the tests pass: `composer test` run from the PHP implementation's
+  root, output read. Nothing else counts as done, and a suite that passes only
+  because you skipped tests you did not need to skip is not done either.
+  `composer lint` first if the gate reports formatting. The run ends with a pull
+  request, so do not stop at a partial port that leaves the suite red.
+- Report the files you changed and every test you touched, naming the PHP-only
+  internal each one covers. Never claim a suite is green unless you ran it and
+  read its output.
+"""
