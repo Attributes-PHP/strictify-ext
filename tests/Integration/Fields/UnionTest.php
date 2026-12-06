@@ -301,7 +301,7 @@ describe('Union declared directly on a non-array property', function () {
             expect(false)->toBeTrue();
         } catch (InvalidBaseModelException $e) {
             expect($e->getMessage())->toBe(
-                'Union attribute on property Attributes\\Strictify\\Tests\\Integration\\Fields\\UnionHintMismatch::$example must contain the same type-hints as the native union hint (integer or float); got (integer).',
+                'Union attribute on property Attributes\\Strictify\\Tests\\Integration\\Fields\\UnionHintMismatch::$example must contain the same type-hints as the native union hint (integer or float); got (integer or null).',
             );
         }
     });
