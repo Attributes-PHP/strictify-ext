@@ -793,9 +793,8 @@ static bool as_check_constraint_type_hints(as_compiled_field *cf)
 
         zend_string *accepted = as_type_mask_to_string(compiled->accepted_mask, true);
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0,
-            "Attribute \"%s\" on %s::$%s can only be declared on %s properties: the property's type hint can never produce such a value.", ZSTR_VAL(Z_OBJCE_P(&compiled->instance)->name),
-            ZSTR_VAL(cf->declaring_ce->name), ZSTR_VAL(cf->prop->name), ZSTR_VAL(accepted)
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attribute \"%s\" on %s::$%s can only be declared on %s properties: the property's type hint can never produce such a value.",
+            ZSTR_VAL(Z_OBJCE_P(&compiled->instance)->name), ZSTR_VAL(cf->declaring_ce->name), ZSTR_VAL(cf->prop->name), ZSTR_VAL(accepted)
         );
         zend_string_release(accepted);
 
