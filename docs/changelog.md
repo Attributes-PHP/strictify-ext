@@ -168,6 +168,14 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- **BC note:** a constraint now applies only to the type hints whose values it can check, else the model throws an `InvalidBaseModelException`: a pair that cannot overlap fails every input. String constraints take `string`, numeric constraints take `int`/`float`, `PrimeNumber` takes `int`, `Size`/`Contains`/`ContainsAny` take `string`/`array`, `DateTime` takes `string`/`array`/`object`, and `#[In(...)]` takes the types of its declared values. A hint only has to be able to produce an accepted type, so a union stays legal; `mixed`, untyped properties and userland constraints stay unchecked.
+
+  ```php
+  #[Uuid] public int $id;             // InvalidBaseModelException: can only be declared on string properties
+  #[Max(10)] public string|int $code; // valid
+  #[In(1, 2)] public float $ratio;    // InvalidBaseModelException: 1.0 !== 1
+  ```
+
 - **BC note:** an `#[Intersection(...)]` attribute now declares at least two classes or interfaces, else the model throws an `InvalidBaseModelException`: one member constrains nothing its own type does not. The rule covers the nested form too (`Sequence(of: new Intersection(...))`, `Dict(of: new Intersection(...))`) and reports the same `at least two types are required` reason as `#[Union(...)]`. The element spec is built once per property and cached, so the check costs nothing per element. Constructing the attribute in userland is unchanged.
 
   ```php

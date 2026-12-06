@@ -59,6 +59,34 @@ Degenerate-but-satisfiable arguments are accepted: `Between(5, 5)`, `Between(-IN
 
 Because the rule runs during the field's first compile, the check is per model class: the `InvalidBaseModelException` fires even when the payload has no value for the property, and it never caches a partial result.
 
+## Constraint and type-hint compatibility
+
+A constraint runs on the value the property's type hint produced, so a pair that cannot overlap is a malformed model definition too: the rule would fail every input. `validate()` throws an `InvalidBaseModelException` naming the attribute, the model class and the property, on the first call and on every later one.
+
+```php
+<?php
+class User extends BaseModel
+{
+    #[Uuid]
+    public int $id;
+}
+
+validate(['id' => 1], new User());
+// InvalidBaseModelException: Attribute "Attributes\Strictify\Fields\Constraints\Uuid" on User::$id
+//   can only be declared on string properties: the property's type hint can never produce such a value.
+```
+
+| Constraint | Allowed type hints |
+| ---------- | ------------------ |
+| `Alpha`, `AlphaDash`, `Alnum`, `Ascii`, `Base64`, `CreditCard`, `Digit`, `Domain`, `Email`, `EndsWith`, `HexRgbColor`, `Iban`, `Ip`, `Isbn`, `Json`, `MacAddress`, `Regex`, `Slug`, `StartsWith`, `Ulid`, `Url`, `Uuid`, `Version`, `Xdigit` | `string`; a union holding `string` |
+| `Between`, `Even`, `Max`, `Min`, `MultipleOf`, `Negative`, `Odd`, `Positive` | `int`, `float`; a union holding `int` or `float` |
+| `PrimeNumber` | `int`; a union holding `int` (a `float` hint is rejected, the check casts to `int` first) |
+| `Size`, `Contains`, `ContainsAny` | `string`, `array`; a union holding either |
+| `DateTime` | `string`, `array`, `object`; a union holding either (`DateTime` instances pass as-is, and the `array` form is the format `toDict()` applies to the dates of a list) |
+| `In` | the types of its declared values: `In(1, 2)` needs `int`, `In('a')` needs `string`, `In(true)` needs `bool` |
+
+The rule compares types, not values: a hint only has to be able to produce one of the accepted types, so `#[Max(10)] public string|int $count` stays legal while `#[Max(10)] public string $count` does not. A nullable hint is checked on its non-`null` part, so `?string` behaves like `string` (`null` skips every constraint). `mixed`, untyped properties and userland constraints are never rejected: the first two accept every value, and a userland `validate()` decides what it accepts. `#[Union]` keeps its own rules, since its arms are the declaration: it may not sit on an array-only hint and must repeat a native union hint.
+
 ## Built-in constraints at a glance
 
 All built-ins live in `Attributes\Strictify\Fields\Constraints` and may be declared on properties and parameters.
