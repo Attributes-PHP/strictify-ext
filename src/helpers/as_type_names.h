@@ -8,8 +8,11 @@
 
 /*
  * Single source of truth for rendering native type hints in messages.
- * The table order is the order the names appear in ("boolean, integer or
- * float"), so every caller that names a native type gets the same wording.
+ * The table order is the order the names appear in ("integer, float or
+ * boolean"), so every caller that names a native type gets the same wording.
+ * Scalars come in the loose-mode coercion order the engine tries them
+ * (int -> float -> string -> bool), since a bitmask keeps no declaration
+ * order; the types that are never coerced follow.
  */
 typedef struct {
     uint32_t mask;
@@ -18,7 +21,7 @@ typedef struct {
 } as_type_name;
 
 static const as_type_name as_type_names[] = {
-    {MAY_BE_BOOL, "boolean", sizeof("boolean") - 1}, {MAY_BE_LONG, "integer", sizeof("integer") - 1}, {MAY_BE_DOUBLE, "float", sizeof("float") - 1}, {MAY_BE_STRING, "string", sizeof("string") - 1},
+    {MAY_BE_LONG, "integer", sizeof("integer") - 1}, {MAY_BE_DOUBLE, "float", sizeof("float") - 1},   {MAY_BE_STRING, "string", sizeof("string") - 1}, {MAY_BE_BOOL, "boolean", sizeof("boolean") - 1},
     {MAY_BE_ARRAY, "array", sizeof("array") - 1},    {MAY_BE_OBJECT, "object", sizeof("object") - 1}, {MAY_BE_NULL, "null", sizeof("null") - 1},
 };
 
@@ -51,8 +54,8 @@ static zend_always_inline const as_type_name *as_type_name_for(uint32_t mask)
 }
 
 /*
- * Expands a mask into its type names: "boolean, integer or float" with
- * or_last (union semantics), "boolean, integer, float" without, and "mixed"
+ * Expands a mask into its type names: "integer, float or boolean" with
+ * or_last (union semantics), "integer, float, boolean" without, and "mixed"
  * when nothing in the mask has a name.
  */
 static zend_always_inline zend_string *as_type_mask_to_string(uint32_t mask, bool or_last)

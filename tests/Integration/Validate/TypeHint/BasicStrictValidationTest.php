@@ -405,7 +405,7 @@ describe('type-hint validation (strict mode)', function () {
                 #[ModelConfigs(strict: true)]
                 class extends BaseModel {
                     public string|int|bool $value;
-                }, [], 'Must be boolean, integer or string'],
+                }, [], 'Must be integer, string or boolean'],
             'class type' => [new
                 #[ModelConfigs(strict: true)]
                 class extends BaseModel {

@@ -168,6 +168,12 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- **BC note:** a failed union hint lists its types in the loose-mode coercion order, `integer, float, string, boolean`, instead of `boolean` first. A `#[Union]` attribute keeps the arm order it declares. The `{expected}` placeholder carries either order, so a translator still applies.
+
+  ```php
+  public string|int|bool $value; // 'Must be integer, string or boolean'
+  ```
+
 - **BC note:** a coerced boolean or null becomes the string it stands for: `true` → `'true'`, `false` → `'false'`, `null` → `''`. Loose mode used to follow the engine, write `'1'` and `''`, and reject the null. A nullable hint keeps its null. The rule covers string elements of `Sequence`, `Dict` and `Union` specs too. An arm that also accepts an integer or a float still prefers the number for a boolean, so `int|string` reads `true` as `int(1)`.
 
   ```php

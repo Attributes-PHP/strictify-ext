@@ -5,7 +5,7 @@ description: "Customize validation error messages per property with ErrorMessage
 
 # Error messages
 
-Default messages follow the `Must be <type>` pattern, joined for unions (`Must be boolean, integer or string`). Every message has a stable translation key — the full catalog is [below](#default-error-messages).
+Default messages follow the `Must be <type>` pattern, joined for unions in the [coercion order](/guides/validating-payloads/#strict-and-loose-mode) (`Must be integer, string or boolean`). Every message has a stable translation key — the full catalog is [below](#default-error-messages).
 
 ## Default error messages
 

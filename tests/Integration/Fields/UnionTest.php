@@ -386,6 +386,20 @@ describe('Union declared directly on a non-array property', function () {
         }
     });
 
+    it('keeps the arm order of the attribute instead of the coercion order', function () {
+        $model = new class extends BaseModel {
+            #[Union(Type::bool, Type::int)]
+            public mixed $value;
+        };
+
+        try {
+            validate(['value' => 1.5], $model);
+            expect(false)->toBeTrue();
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['value' => ['Must be boolean or integer']]);
+        }
+    });
+
     it('throws a ValueError for an array value instead of treating the arms as an element spec', function () {
         $model = new class extends BaseModel {
             #[Union(Type::int)]
