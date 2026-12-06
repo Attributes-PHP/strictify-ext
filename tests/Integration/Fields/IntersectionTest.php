@@ -7,6 +7,7 @@ namespace Attributes\Strictify\Tests\Integration\Fields;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
+use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\Intersection;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
@@ -84,7 +85,31 @@ describe('Intersection arm count rule', function () {
 
         expect(fn () => validate(['items' => []], $model))->toThrow(
             InvalidBaseModelException::class,
-            'needs at least two types, 1 given.',
+            'at least two types are required, got (Attributes\Strictify\Tests\Models\Interfaces\CountableInterface).',
+        );
+    });
+
+    it('rejects a Sequence element naming a single type', function () {
+        $model = new class extends BaseModel {
+            #[Sequence(of: new Intersection(CountableInterface::class))]
+            public array $items;
+        };
+
+        expect(fn () => validate(['items' => []], $model))->toThrow(
+            InvalidBaseModelException::class,
+            'at least two types are required, got (Attributes\Strictify\Tests\Models\Interfaces\CountableInterface).',
+        );
+    });
+
+    it('rejects a Dict value naming a single type', function () {
+        $model = new class extends BaseModel {
+            #[Dict(key: Type::string, of: new Intersection(CountableInterface::class))]
+            public array $map;
+        };
+
+        expect(fn () => validate(['map' => []], $model))->toThrow(
+            InvalidBaseModelException::class,
+            'at least two types are required, got (Attributes\Strictify\Tests\Models\Interfaces\CountableInterface).',
         );
     });
 });

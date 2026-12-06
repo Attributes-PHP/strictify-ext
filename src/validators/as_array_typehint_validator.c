@@ -148,7 +148,7 @@ static bool build_reference_arm(zend_string *name, bool is_key, as_spec_context 
 static bool build_arm(zval *arm_value, bool is_key, as_spec_context *ctx, as_arm *arm);
 static bool build_arms_from_zval(zval *arms_value, bool is_key, as_spec_context *ctx, as_arm **arms_out, uint32_t *arms_count_out);
 static bool build_key_arms(zval *key_value, as_spec_context *ctx, as_spec *spec);
-static bool validate_intersection_arms(const as_spec *spec);
+static bool validate_intersection_arms(const as_spec *spec, as_property_info *prop_info);
 static bool build_value_arms(zval *of_value, as_spec_context *ctx, as_spec *spec);
 static as_spec *build_spec_from_object(zval *object, as_spec_context *ctx);
 static bool find_dict_arguments(const zend_attribute *attribute, as_property_info *prop_info, uint32_t *key_index, uint32_t *of_index);
@@ -637,9 +637,12 @@ static bool build_key_arms(zval *key_value, as_spec_context *ctx, as_spec *spec)
 }
 
 /*
- * Validates that an intersection spec only declares class arms.
+ * Validates an intersection spec: only class arms, and at least two of them.
+ * An intersection combines its members with "and", so a single member
+ * constrains nothing its own type does not. The spec is built once per
+ * property and cached, so this costs nothing per element.
  */
-static bool validate_intersection_arms(const as_spec *spec)
+static bool validate_intersection_arms(const as_spec *spec, as_property_info *prop_info)
 {
     for (uint32_t i = 0; i < spec->arms_count; i++) {
         if (spec->arms[i].ce == NULL) {
@@ -648,7 +651,18 @@ static bool validate_intersection_arms(const as_spec *spec)
         }
     }
 
-    return true;
+    if (spec->arms_count >= 2) {
+        return true;
+    }
+
+    zend_string *declared = arms_to_expected_string(spec->arms, spec->arms_count, true);
+    zend_throw_exception_ex(
+        class_AS_Exceptions_InvalidBaseModelException, 0, "Attribute \"Attributes\\Strictify\\Fields\\Intersection\" on %s::$%s: at least two types are required, got (%s).", ZSTR_VAL(prop_info->property->ce->name),
+        ZSTR_VAL(prop_info->property->name), ZSTR_VAL(declared)
+    );
+    zend_string_release(declared);
+
+    return false;
 }
 
 /*
@@ -672,7 +686,7 @@ static bool build_value_arms(zval *of_value, as_spec_context *ctx, as_spec *spec
         return false;
     }
 
-    return !spec->is_intersection || validate_intersection_arms(spec);
+    return !spec->is_intersection || validate_intersection_arms(spec, ctx->prop_info);
 }
 
 /*
@@ -768,7 +782,7 @@ static as_spec *build_spec_from_object(zval *object, as_spec_context *ctx)
 
     if (ce == AS_Fields_Sequence_ce) {
         if (!build_value_arms(read_object_property(object, "of", sizeof("of") - 1), ctx, spec)) {
-            efree(spec);
+            free_spec(spec);
             return NULL;
         }
 
@@ -791,7 +805,7 @@ static as_spec *build_spec_from_object(zval *object, as_spec_context *ctx)
         return NULL;
     }
 
-    if (spec->is_intersection && !validate_intersection_arms(spec)) {
+    if (spec->is_intersection && !validate_intersection_arms(spec, ctx->prop_info)) {
         free_spec(spec);
         return NULL;
     }
@@ -1008,7 +1022,7 @@ static as_spec *build_spec_from_attribute(const zend_attribute *attribute, as_sp
     spec->arms = arms;
     spec->arms_count = built;
 
-    if (spec->is_intersection && !validate_intersection_arms(spec)) {
+    if (spec->is_intersection && !validate_intersection_arms(spec, prop_info)) {
         free_spec(spec);
         return NULL;
     }

@@ -168,10 +168,11 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
-- **BC note:** an `#[Intersection(...)]` attribute now declares at least two classes or interfaces, else the model throws an `InvalidBaseModelException`: one member constrains nothing its own type does not. Constructing the attribute in userland is unchanged.
+- **BC note:** an `#[Intersection(...)]` attribute now declares at least two classes or interfaces, else the model throws an `InvalidBaseModelException`: one member constrains nothing its own type does not. The rule covers the nested form too (`Sequence(of: new Intersection(...))`, `Dict(of: new Intersection(...))`) and reports the same `at least two types are required` reason as `#[Union(...)]`. The element spec is built once per property and cached, so the check costs nothing per element. Constructing the attribute in userland is unchanged.
 
   ```php
-  #[Intersection(Countable::class)] public array $items;                    // InvalidBaseModelException
+  #[Intersection(Countable::class)] public array $items;                     // InvalidBaseModelException
+  #[Sequence(of: new Intersection(Countable::class))] public array $items;   // InvalidBaseModelException
   #[Intersection(Countable::class, Traversable::class)] public array $items; // valid
   ```
 
