@@ -198,8 +198,8 @@ describe('type-hint validation (loose mode)', function () {
         })->with([
             [42, '42'],
             [1.5, '1.5'],
-            [true, '1'],
-            [false, ''],
+            'true' => [true, 'true'],
+            'false' => [false, 'false'],
             ['2.5', '2.5'],
         ]);
 

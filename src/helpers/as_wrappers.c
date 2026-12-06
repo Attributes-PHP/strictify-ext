@@ -196,6 +196,11 @@ void as_zval_stringl(zval *z, const char *str, size_t len)
     ZVAL_NEW_STR(z, as_string_init(str, len, 0));
 }
 
+void as_bool_to_word_string(zval *value)
+{
+    ZVAL_STR(value, ZSTR_KNOWN(Z_TYPE_P(value) == IS_TRUE ? ZEND_STR_TRUE : ZEND_STR_FALSE));
+}
+
 void as_declare_typed_property(zend_class_entry *ce, const char *name, int flags, zend_type type)
 {
     zval default_value;

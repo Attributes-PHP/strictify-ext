@@ -15,6 +15,7 @@
 #include "as_typehint_validator.h"
 #include <math.h>
 #include "../helpers/as_string.h"
+#include "../helpers/as_wrappers.h"
 
 zend_class_entry *datetime_ce;
 zend_class_entry *datetime_interface_ce;
@@ -546,6 +547,13 @@ bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_p
             if (as_coerce_bool(field))
                 return true;
             continue;
+        }
+
+        if (!properties->strict && (arm->mask & MAY_BE_STRING) != 0 && (arm->mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && (Z_TYPE_P(field->value) == IS_TRUE || Z_TYPE_P(field->value) == IS_FALSE)) {
+            // A string-only arm: the value becomes the word, not the engine's
+            // "1"/"" — see as_bool_to_word_string()
+            as_bool_to_word_string(field->value);
+            return true;
         }
 
         if (zend_verify_scalar_type_hint(arm->mask, field->value, properties->strict, 0))

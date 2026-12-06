@@ -161,6 +161,18 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- **BC note:** a boolean coerced to a `string` property becomes the word it names: `true` → `'true'`, `false` → `'false'`. Loose mode used to follow the engine and write `'1'` and `''`. The rule covers string elements of `Sequence`, `Dict` and `Union` specs too. An arm that also accepts an integer or a float still wins, so `int|string` reads `true` as `int(1)`.
+
+  ```php
+  #[ModelConfigs(strict: false)]
+  class Flag extends BaseModel
+  {
+      public string $label;
+  }
+
+  validate(['label' => true], new Flag())->label;  // 'true', was '1'
+  ```
+
 - `#[Ip('v4')]` and `#[Ip('v6')]` name the family in the error: `Must be a valid IPv4 address` and `Must be a valid IPv6 address`. A bare `#[Ip]` keeps `Must be a valid IP address`. The `ip` catalog key is unchanged: its template is now `Must be a valid {expected} address` and `{expected}` carries the family, so a translator or an `#[ErrorMessage(ip: ...)]` override still applies. **BC note:** code matching the old message on a versioned `Ip` must match the new one.
 
   ```php

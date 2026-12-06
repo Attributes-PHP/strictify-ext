@@ -1257,6 +1257,14 @@ static as_element_result validate_value_against_arms(as_field *element_field, as
             }
         }
 
+        // A string-only arm takes the word, not the engine's "1"/"" — see
+        // as_bool_to_word_string()
+        if (!properties->strict && (arm->basic_mask & MAY_BE_STRING) != 0 && (arm->basic_mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 &&
+            (Z_TYPE_P(element_field->value) == IS_TRUE || Z_TYPE_P(element_field->value) == IS_FALSE)) {
+            as_bool_to_word_string(element_field->value);
+            return AS_ELEMENT_VALID;
+        }
+
         // Scalar coercions run per bit, in the fixed bool, integer, float,
         // string order: bitmask arguments lose the declaration order a
         // plain argument list keeps, so a consistent order replaces it

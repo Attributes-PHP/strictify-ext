@@ -58,6 +58,7 @@ In loose mode:
 
 - Exact type matches always win over coercion, regardless of declaration order.
 - When coercion is needed on a union of basic types, the declaration order is lost — the engine stores the union as a bitmask and tries the arms in the fixed order `int` → `float` → `string` → `bool`. Both `int|bool` and `bool|int` coerce `'1'` to `int(1)`; only values no earlier arm can take fall through to `bool`, so `'abc'` becomes `bool(true)`. One exception: for an `int|float` union, a numeric string keeps its natural type — `'1'` becomes `int(1)`, `'1.5'` becomes `float(1.5)`.
+- A boolean coerced to a string becomes the word it names, `true` → `'true'` and `false` → `'false'`, rather than the engine's `'1'` and `''`. The same holds for string elements of `Sequence`, `Dict` and `Union` specs. An arm that also accepts an integer or a float still wins, so `int|string` reads `true` as `int(1)`.
 
 `DateTimeInterface` properties coerce from date strings in both modes.
 
