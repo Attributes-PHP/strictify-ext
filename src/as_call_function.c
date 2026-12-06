@@ -329,8 +329,8 @@ static void arguments_push(as_arguments *arguments, zval *value, const char *nam
 /*
  * The raw data of a model parameter: the params entry named after it, the
  * next positional params entry, or a dependency named after it. No source at
- * all is an empty payload, so the missing fields are reported the way
- * validate() reports them, under the parameter name as their path.
+ * all is reported as a type error on the parameter, like any other payload
+ * that is not an array or an instance of the model class.
  */
 static bool model_argument(as_params *params, as_dependencies *dependencies, zend_string *name, zend_class_entry *ce, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
 {
@@ -368,8 +368,9 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
         return true;
     }
 
-    if (raw != NULL && Z_TYPE_P(raw) != IS_ARRAY) {
-        // A model parameter with no usable payload reports its own type error
+    if (raw == NULL || Z_TYPE_P(raw) != IS_ARRAY) {
+        // A model parameter with no usable payload, missing included, reports
+        // its own type error
         zend_string *key = name != NULL ? zend_string_copy(name) : zend_string_copy(ce->name);
         zval errors;
         array_init(&errors);
@@ -397,16 +398,7 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
         return false;
     }
 
-    zval empty_payload;
-    ZVAL_UNDEF(&empty_payload);
-    const bool no_source = raw == NULL;
-    if (no_source) {
-        array_init(&empty_payload);
-        raw = &empty_payload;
-    }
-
-    const zend_result hydrated = as_hydrate_model(raw, &model, no_source ? name : NULL);
-    zval_ptr_dtor(&empty_payload);
+    const zend_result hydrated = as_hydrate_model(raw, &model);
     if (has_dependency) {
         zval_ptr_dtor(&dependency);
     }

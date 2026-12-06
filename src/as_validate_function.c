@@ -10,7 +10,7 @@
 #include "Zend/zend_types.h"
 #include "php.h"
 
-zend_result as_hydrate_model(zval *raw_data, zval *model, zend_string *parent_path)
+zend_result as_hydrate_model(zval *raw_data, zval *model)
 {
     // The compiled plan carries the parsed ModelConfigs and the hook
     // override check; only a model overriding a hook pays for the
@@ -41,7 +41,7 @@ zend_result as_hydrate_model(zval *raw_data, zval *model, zend_string *parent_pa
     zval errors;
     array_init(&errors);
 
-    if (!as_compiled_validate_model(raw_data, model, &plan->configs, &errors, parent_path)) {
+    if (!as_compiled_validate_model(raw_data, model, &plan->configs, &errors, NULL)) {
         // A failure with a pending exception comes from a thrown error
         // (unbuildable attribute spec, class not found, hook exception):
         // let it propagate instead of masking it with an empty
@@ -93,7 +93,7 @@ ZEND_FUNCTION(validate)
     }
 
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
-    zend_result result = as_hydrate_model(raw_data, model, NULL);
+    zend_result result = as_hydrate_model(raw_data, model);
     as_restore_validation_depth_limit(previous_limit);
 
     if (result == FAILURE) {

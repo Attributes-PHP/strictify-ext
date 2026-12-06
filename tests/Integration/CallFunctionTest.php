@@ -421,7 +421,7 @@ describe('call function params and dependency resolution', function () {
         expect($result)->toBe('Andre#7');
     });
 
-    it('reports the model fields when a model parameter has no source', function () {
+    it('reports the model type when a model parameter has no source', function () {
         try {
             call(
                 'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
@@ -431,8 +431,7 @@ describe('call function params and dependency resolution', function () {
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'user.age' => ['Field is required'],
-                'user.name' => ['Field is required'],
+                'user' => ['Must be Attributes\Strictify\Tests\Integration\CallFunctionUser'],
             ]);
         }
     });
