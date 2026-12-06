@@ -549,10 +549,9 @@ bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_p
             continue;
         }
 
-        if (!properties->strict && (arm->mask & MAY_BE_STRING) != 0 && (arm->mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && (Z_TYPE_P(field->value) == IS_TRUE || Z_TYPE_P(field->value) == IS_FALSE)) {
-            // A string-only arm: the value becomes the word, not the engine's
-            // "1"/"" — see as_bool_to_word_string()
-            as_bool_to_word_string(field->value);
+        if (!properties->strict && (arm->mask & MAY_BE_STRING) != 0 && (arm->mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(field->value)) {
+            // A string-only arm: a boolean becomes the word and null the empty
+            // string, where the engine would write "1"/"" or reject the null
             return true;
         }
 

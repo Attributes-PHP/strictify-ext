@@ -200,6 +200,7 @@ describe('type-hint validation (loose mode)', function () {
             [1.5, '1.5'],
             'true' => [true, 'true'],
             'false' => [false, 'false'],
+            'null' => [null, ''],
             ['2.5', '2.5'],
         ]);
 

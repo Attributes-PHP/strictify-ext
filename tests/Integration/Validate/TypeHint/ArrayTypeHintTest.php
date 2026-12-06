@@ -279,8 +279,8 @@ describe('type-hint array validation via attributes (loose mode)', function () {
                 public array $tags;
             };
 
-        $result = validate(['tags' => ['a', 30, 1.5, true, false]], $model);
-        expect($result->tags)->toBe(['a', '30', '1.5', 'true', 'false']);
+        $result = validate(['tags' => ['a', 30, 1.5, true, false, null]], $model);
+        expect($result->tags)->toBe(['a', '30', '1.5', 'true', 'false', '']);
     });
 
     it('coerces numeric strings to integer for an integer element type', function () {

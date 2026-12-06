@@ -124,11 +124,14 @@ zend_string *as_double_to_str(double num);
 zend_result as_call_tostring(zend_object *object, zval *retval);
 void as_zval_stringl(zval *z, const char *str, size_t len);
 
-/* Writes a boolean as the word it names: true -> "true", false -> "false".
- * The engine's own weak coercion writes "1" and "", which a reader cannot tell
- * apart from the numbers. Both words are interned at startup, so no allocation
- * happens here and the zval needs no release when it is overwritten. */
-void as_bool_to_word_string(zval *value);
+/* Writes the string a boolean or null stands for, for a string-only arm:
+ * true -> "true", false -> "false", null -> "". The engine's own weak coercion
+ * writes "1" and "", and rejects the null outright. Returns false and leaves
+ * the value alone when it is neither, so the caller can fall back to the
+ * engine. Both words are interned at startup, and so is the empty string, so
+ * nothing is allocated and nothing needs a release when the zval is
+ * overwritten. */
+bool as_string_arm_rewrite(zval *value);
 
 void as_declare_typed_property(zend_class_entry *ce, const char *name, int flags, zend_type type);
 
