@@ -22,7 +22,7 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
   ```php
   call('registerUser', [], ['id' => 20]);
-  // ValidationException: ['user' => ['Must be Attributes\\Strictify\\Tests\\Integration\\User']]
+  // ValidationException: ['user' => ['Must be Attributes\Strictify\Tests\Integration\User']]
   ```
 
 - A dependency holding a closure is a factory: `call()` invokes it and injects the result. Any other dependency value is injected as it is.
