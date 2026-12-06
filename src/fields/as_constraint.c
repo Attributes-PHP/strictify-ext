@@ -2,6 +2,7 @@
 #include "as_base_constraint.h"
 #include "as_config_aware_constraint.h"
 #include "as_field.h"
+#include "as_union.h"
 #include "constraints/as_arg_rule_helpers.h"
 #include "constraints/as_between.h"
 #include "constraints/as_email.h"
@@ -178,6 +179,9 @@ zend_string *as_constraint_arg_error(zval *constraint)
     }
     if (ce == AS_Fields_Constraints_Regex_ce) {
         return as_Regex_arg_error(constraint);
+    }
+    if (ce == AS_Fields_Union_ce) {
+        return as_Union_arg_error(constraint);
     }
 
     return NULL;

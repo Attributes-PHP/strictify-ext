@@ -39,7 +39,7 @@ class UnionAddress extends BaseModel
 
 class UnionHintMismatch extends BaseModel
 {
-    #[Union(T_INT)]
+    #[Union(T_INT, T_NULL)]
     public int|float $example;
 }
 
@@ -74,6 +74,41 @@ describe('Union constructor argument validation', function () {
         ValueError::class,
         'Union::__construct(): Argument #2 must be a valid class, interface or enum, "DoesNotExist" given',
     );
+});
+
+describe('Union arm count rule', function () {
+    it('rejects a declaration naming a single type', function () {
+        $model = new class extends BaseModel {
+            #[Union(Type::int)]
+            public mixed $value;
+        };
+
+        expect(fn () => validate(['value' => 1], $model))->toThrow(
+            InvalidBaseModelException::class,
+            'at least two types are required, got (integer).',
+        );
+    });
+
+    it('counts a bitmask arm per type', function () {
+        $model = new class extends BaseModel {
+            #[Union(T_BOOL | T_INT)]
+            public mixed $value;
+        };
+
+        expect(validate(['value' => 1], $model)->value)->toBe(1);
+    });
+
+    it('rejects a declaration naming a single class arm', function () {
+        $model = new class extends BaseModel {
+            #[Union(DateTimeImmutable::class)]
+            public mixed $value;
+        };
+
+        expect(fn () => validate(['value' => new DateTimeImmutable], $model))->toThrow(
+            InvalidBaseModelException::class,
+            'at least two types are required, got (DateTimeImmutable).',
+        );
+    });
 });
 
 describe('Union arm rendering', function () {
@@ -226,14 +261,14 @@ describe('Union declared directly on a non-array property', function () {
 
     it('throws InvalidBaseModelException when the arms are a subset of the union hint', function () {
         $model = new class extends BaseModel {
-            #[Union(T_INT)]
+            #[Union(T_INT, T_NULL)]
             public int|float $example;
         };
 
         validate(['example' => 42], $model);
     })->throws(
         InvalidBaseModelException::class,
-        'must contain the same type-hints as the native union hint (integer or float); got (integer).',
+        'must contain the same type-hints as the native union hint (integer or float); got (integer or null).',
     );
 
     it('throws InvalidBaseModelException when the arms add a type the hint does not have', function () {
@@ -250,14 +285,14 @@ describe('Union declared directly on a non-array property', function () {
 
     it('requires T_NULL in the arms of a nullable hint', function () {
         $model = new class extends BaseModel {
-            #[Union(T_STRING)]
+            #[Union(T_STRING, T_INT)]
             public ?string $example;
         };
 
         validate(['example' => 'a'], $model);
     })->throws(
         InvalidBaseModelException::class,
-        'must contain the same type-hints as the native union hint (string or null); got (string).',
+        'must contain the same type-hints as the native union hint (string or null); got (string or integer).',
     );
 
     it('reports the hint and arm union types in the full error message', function () {
@@ -335,7 +370,7 @@ describe('Union declared directly on a non-array property', function () {
 
     it('works on a mixed property with a scalar value', function () {
         $model = new class extends BaseModel {
-            #[Union(Type::int)]
+            #[Union(Type::int, Type::float)]
             public mixed $example;
         };
 
@@ -345,7 +380,7 @@ describe('Union declared directly on a non-array property', function () {
             validate(['example' => 'a'], $model);
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
-            expect($e->getErrors())->toBe(['example' => ['Must be integer']]);
+            expect($e->getErrors())->toBe(['example' => ['Must be integer or float']]);
         }
     });
 
@@ -362,14 +397,14 @@ describe('Union declared directly on a non-array property', function () {
 
     it('throws InvalidBaseModelException when class arms do not match the union hint', function () {
         $model = new class extends BaseModel {
-            #[Union(stdClass::class)]
+            #[Union(stdClass::class, DateTimeInterface::class)]
             public stdClass|DateTimeImmutable $example;
         };
 
         validate(['example' => new stdClass], $model);
     })->throws(
         InvalidBaseModelException::class,
-        'must contain the same type-hints as the native union hint (stdClass or DateTimeImmutable); got (stdClass).',
+        'must contain the same type-hints as the native union hint (stdClass or DateTimeImmutable); got (stdClass or DateTimeInterface).',
     );
 
     it('joins the arm names in the error message', function () {
@@ -442,7 +477,7 @@ describe('Union declared directly on a non-array property', function () {
 
     it('throws a ValueError for an array value instead of treating the arms as an element spec', function () {
         $model = new class extends BaseModel {
-            #[Union(Type::int)]
+            #[Union(Type::int, Type::string)]
             public mixed $example;
         };
 

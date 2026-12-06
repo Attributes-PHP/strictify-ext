@@ -294,6 +294,30 @@ static bool union_is_strict(as_property_info *property)
     return plan == NULL || plan->configs.strict;
 }
 
+zend_string *as_Union_arg_error(zval *constraint)
+{
+    zval *arms = zend_read_property(AS_Fields_Union_ce, Z_OBJ_P(constraint), "of", sizeof("of") - 1, false, NULL);
+
+    uint32_t types = 0;
+    zval *arm;
+    ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(arms), arm)
+    {
+        const uint32_t mask = union_arm_mask(arm);
+        types += mask != 0 ? as_type_mask_count(mask) : 1;
+    }
+    ZEND_HASH_FOREACH_END();
+
+    if (types >= 2) {
+        return NULL;
+    }
+
+    zend_string *declared = union_scalar_arms_to_expected_string(arms);
+    zend_string *reason = zend_strpprintf(0, "at least two types are required, got (%s).", ZSTR_VAL(declared));
+    zend_string_release(declared);
+
+    return reason;
+}
+
 /*
  * Whether the property's own type hint takes the value: a coerced value that
  * the hint rejects would fail the write instead of reporting a field error.

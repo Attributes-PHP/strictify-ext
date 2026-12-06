@@ -107,19 +107,21 @@ class Measurement extends BaseModel
 $m = validate(['value' => 1.5], new Measurement());
 ```
 
+A `Union` names alternatives, so it declares at least two types: a bitmask arm counts one type per bit, which makes `T_BOOL | T_INT` valid and a lone `T_INT` a malformed model. The declaration throws an `InvalidBaseModelException` below two.
+
 On a **union-typed** property the arms must repeat the native hint's type-hints exactly — order-insensitive, class names matched case-insensitively. A subset or an extra type is a malformed model and throws an `InvalidBaseModelException` at validation. A **nullable** hint (`?string`) counts `null` as one of its type-hints, so the arms must include `T_NULL`:
 
 ```php
 <?php
 class Bad extends BaseModel
 {
-    #[Union(T_INT)] // missing float: InvalidBaseModelException
+    #[Union(T_INT, T_NULL)] // missing float: InvalidBaseModelException
     public int|float $value;
 }
 
 class AlsoBad extends BaseModel
 {
-    #[Union(T_STRING)] // missing T_NULL on a ?string hint: InvalidBaseModelException
+    #[Union(T_STRING, T_INT)] // missing T_NULL on a ?string hint: InvalidBaseModelException
     public ?string $name;
 }
 ```

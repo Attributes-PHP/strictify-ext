@@ -168,6 +168,13 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ### Changed
 
+- **BC note:** a `#[Union(...)]` attribute now declares at least two types, else the model throws an `InvalidBaseModelException`. A bitmask arm counts one type per bit, so `T_BOOL | T_INT` is valid while a lone `T_INT` is not. Constructing the attribute in userland is unchanged.
+
+  ```php
+  #[Union(Type::int)] public mixed $value;      // InvalidBaseModelException
+  #[Union(T_BOOL | T_INT)] public mixed $value; // valid
+  ```
+
 - **BC note:** a `#[Union(...)]` attribute declared directly on a property now coerces in loose mode, arm by arm in the order it declares, once no arm matches the value as it is. It used to accept exact matches only, so a loose model could reject a value an arm was able to take.
 
   ```php
