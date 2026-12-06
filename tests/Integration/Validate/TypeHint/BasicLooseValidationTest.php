@@ -6,6 +6,8 @@ namespace Attributes\Strictify\Tests\Integration\Validate\TypeHint;
 
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\ValidationException;
+use Attributes\Strictify\Internal\Coercion;
+use Attributes\Strictify\Internal\Masks;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\Enums\EnumBasicTwoValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumIntTwoValues;
@@ -286,6 +288,25 @@ describe('type-hint validation (loose mode)', function () {
             $negative = validate(['value' => -9.223_372_036_854_775E+18], $model)->value;
             expect($negative)->toBeInt()->toBeLessThan(0);
         });
+
+        it('rejects floats outside the engine int range', function (float $value) {
+            expect(Coercion::verifyScalar($value, Masks::INT, false))->toBeNull();
+        })->with([
+            [9.223372036854776E+18], // 2^63, out of range
+            [-9.5E+18],
+            [INF],
+            [NAN],
+        ])->skip(
+            extension_loaded('attributes-strictify'),
+            'Coercion is not part of the extension API, only of the pure-PHP library',
+        );
+
+        it('accepts the largest in-range float as int', function () {
+            expect(Coercion::verifyScalar(9.0E+18, Masks::INT, false))->toBe(9000000000000000000);
+        })->skip(
+            extension_loaded('attributes-strictify'),
+            'Coercion is not part of the extension API, only of the pure-PHP library',
+        );
     });
 
     describe('DateTime types', function () {

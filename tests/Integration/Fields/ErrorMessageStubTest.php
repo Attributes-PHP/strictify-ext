@@ -10,7 +10,9 @@ use Attributes\Strictify\Fields\Constraints\ContainsAny;
 use Attributes\Strictify\Fields\Constraints\Digit;
 use Attributes\Strictify\Fields\Constraints\Iban;
 use Attributes\Strictify\Fields\ErrorMessage;
+use Attributes\Strictify\Internal\ErrorMessages;
 use ReflectionClass;
+use ReflectionClassConstant;
 
 use function Attributes\Strictify\validate;
 
@@ -44,7 +46,35 @@ it('documents every ErrorMessage key with the runtime default', function () {
         ->toEqualCanonicalizing(array_keys($runtime))
         ->and($documented)
         ->toBe($runtime);
-});
+})->skip(! extension_loaded('attributes-strictify'), 'Stubs are part of the extension API, not the pure-PHP library');
+
+/*
+ * The other half of the contract: every key of the runtime default catalog is
+ * an #[ErrorMessage] argument with the same default template, so a constraint
+ * added to the catalog cannot be left without an override property. The
+ * `extra` key has no owning property, so it is not an argument.
+ */
+it('exposes every catalog key with the runtime default', function () {
+    $defaults = (new ReflectionClassConstant(ErrorMessages::class, 'DEFAULTS'))->getValue();
+    unset($defaults[ErrorMessages::EXTRA]);
+
+    $reflection = new ReflectionClass(ErrorMessage::class);
+    $runtime = [];
+    foreach ($reflection->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
+        $runtime[$property->getName()] = $property->getDefaultValue();
+    }
+
+    expect($runtime)
+        ->not
+        ->toBeEmpty()
+        ->and(array_keys($runtime))
+        ->toEqualCanonicalizing(array_keys($defaults))
+        ->and($runtime)
+        ->toBe($defaults);
+})->skip(
+    extension_loaded('attributes-strictify'),
+    'ErrorMessages is not part of the extension API, only of the pure-PHP library',
+);
 
 it('overrides the message of the constraints added with the parity batch', function (string $key, string $expected) {
     $model = match ($key) {
