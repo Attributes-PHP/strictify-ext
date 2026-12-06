@@ -18,11 +18,11 @@ All notable changes to Strictify are documented here, newest first. Install the 
   call('registerUser', [['age' => 30, 'name' => 'Andre']]);          // positional
   ```
 
-- A `BaseModel` parameter with no source at all reports its missing fields under the parameter name, so the path names the parameter the payload is missing for.
+- A `BaseModel` parameter with no source at all reports the same type error as a source that is not an array: the parameter name maps to `Must be <model class>`.
 
   ```php
   call('registerUser', [], ['id' => 20]);
-  // ValidationException: ['user.age' => ['Field is required'], 'user.name' => ['Field is required']]
+  // ValidationException: ['user' => ['Must be Attributes\\Strictify\\Tests\\Integration\\User']]
   ```
 
 - A dependency holding a closure is a factory: `call()` invokes it and injects the result. Any other dependency value is injected as it is.
@@ -167,6 +167,19 @@ All notable changes to Strictify are documented here, newest first. Install the 
   ```
 
 ### Changed
+
+- **BC note:** a union of basic types coerces in the loose-mode order `int` → `float` → `string` → `bool`, so a numeric string is no longer taken by the boolean arm: `bool|int` reads `'1'` as `int(1)` instead of `bool(true)`. The same order picks the arms of a `#[Union]` bitmask argument and of a `Sequence`/`Dict` element spec. A `new Union(...)` argument list still follows the order it declares.
+
+  ```php
+  #[ModelConfigs(strict: false)]
+  class Code extends BaseModel
+  {
+      public bool|int $code;
+  }
+
+  validate(['code' => '1'], new Code())->code;    // 1, was true
+  validate(['code' => 'true'], new Code())->code; // true, unchanged
+  ```
 
 - **BC note:** a failed union hint lists its types in the loose-mode coercion order, `integer, float, string, boolean`, instead of `boolean` first. A `#[Union]` attribute keeps the arm order it declares. The `{expected}` placeholder carries either order, so a translator still applies.
 

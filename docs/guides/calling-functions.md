@@ -30,7 +30,7 @@ function registerUser(User $user): string
 echo call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']]), "\n"; // registered Andre
 ```
 
-A `ValidationException` thrown while hydrating a parameter propagates out of `call()` unchanged, with the same dot-notation field paths.
+A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under the parameter name. A `ValidationException` thrown while hydrating a parameter propagates out of `call()` unchanged, with the same dot-notation field paths.
 
 ## Dependencies
 

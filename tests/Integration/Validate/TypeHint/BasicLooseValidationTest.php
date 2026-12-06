@@ -270,6 +270,17 @@ describe('type-hint validation (loose mode)', function () {
             'two point five' => [2.5],
         ]);
 
+        it('coerces a union of basic types in the fixed int, float, string, bool order', function () {
+            $model = new
+                #[ModelConfigs(strict: false)]
+                class extends BaseModel {
+                    public int|bool $code;
+                };
+
+            expect(validate(['code' => '1'], $model)->code)->toBe(1);
+            expect(validate(['code' => 'true'], $model)->code)->toBeTrue();
+        });
+
         it('coerces an integral float to int within the engine int range only', function () {
             $model = new
                 #[ModelConfigs(strict: false)]

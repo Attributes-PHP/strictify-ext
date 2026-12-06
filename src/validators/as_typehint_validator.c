@@ -543,19 +543,22 @@ bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_p
             continue;
         }
 
-        if (!properties->strict && arm->mask & MAY_BE_BOOL) {
-            if (as_coerce_bool(field))
-                return true;
-            continue;
-        }
-
         if (!properties->strict && (arm->mask & MAY_BE_STRING) != 0 && (arm->mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(field->value)) {
             // A string-only arm: a boolean becomes the word and null the empty
             // string, where the engine would write "1"/"" or reject the null
             return true;
         }
 
-        if (zend_verify_scalar_type_hint(arm->mask, field->value, properties->strict, 0))
+        // Scalars coerce in the loose-mode int, float, string, bool order. The
+        // engine takes the first three; the boolean bit is kept out of its
+        // mask so its truthiness never stands in for as_coerce_bool()'s
+        // spellings
+        const uint32_t scalar_mask = arm->mask & ~(uint32_t)MAY_BE_BOOL;
+
+        if (scalar_mask != 0 && zend_verify_scalar_type_hint(scalar_mask, field->value, properties->strict, 0))
+            return true;
+
+        if (!properties->strict && (arm->mask & MAY_BE_BOOL) != 0 && as_coerce_bool(field))
             return true;
     }
 

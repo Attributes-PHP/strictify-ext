@@ -190,22 +190,15 @@ describe('type-hint array validation via attributes (loose mode)', function () {
         expect(validate($rawData, $list)->values)->toBe(validate($rawData, $bitmask)->values);
     });
 
-    it('loses the declared coercion order when using a bitmask', function () {
-        $list = new
-            #[ModelConfigs(strict: false)]
-            class extends BaseModel {
-                #[Sequence(of: new Union(T_INT, T_BOOL))] // int arm first: '1' coerces to int
-                public array $values;
-            };
+    it('coerces a bitmask arm in the fixed int, bool order', function () {
         $bitmask = new
             #[ModelConfigs(strict: false)]
             class extends BaseModel {
-                #[Sequence(of: new Union(T_INT | T_BOOL))] // fixed order: bool first
+                #[Sequence(of: new Union(T_BOOL | T_INT))] // fixed order: int first
                 public array $values;
             };
 
-        expect(validate(['values' => ['1']], $list)->values)->toBe([1]);
-        expect(validate(['values' => ['1']], $bitmask)->values)->toBe([true]);
+        expect(validate(['values' => ['1', 'true']], $bitmask)->values)->toBe([1, true]);
     });
 
     it('accepts a bitmask as the Sequence element type', function () {

@@ -57,7 +57,7 @@ var_dump($user->name); // string(3) "123"
 In loose mode:
 
 - Exact type matches always win over coercion, regardless of declaration order.
-- When coercion is needed on a union of basic types, the declaration order is lost — the engine stores the union as a bitmask and tries the arms in the fixed order `int` → `float` → `string` → `bool`. Both `int|bool` and `bool|int` coerce `'1'` to `int(1)`; only values no earlier arm can take fall through to `bool`, so `'abc'` becomes `bool(true)`. One exception: for an `int|float` union, a numeric string keeps its natural type — `'1'` becomes `int(1)`, `'1.5'` becomes `float(1.5)`.
+- When coercion is needed on a union of basic types, the declaration order is lost — the engine stores the union as a bitmask and tries the arms in the fixed order `int` → `float` → `string` → `bool`. Both `int|bool` and `bool|int` coerce `'1'` to `int(1)`; only values no earlier arm can take fall through to `bool`, so `'true'` becomes `bool(true)`. The error message lists the arms in that same order. One exception: for an `int|float` union, a numeric string keeps its natural type — `'1'` becomes `int(1)`, `'1.5'` becomes `float(1.5)`.
 - A boolean or a null coerced to a string becomes the word it names, or the empty string: `true` → `'true'`, `false` → `'false'`, `null` → `''`. The engine would write `'1'` and `''`, and reject the null. A nullable hint keeps its null as it is. The same holds for string elements of `Sequence`, `Dict` and `Union` specs. An arm that also accepts an integer or a float still prefers the number for a boolean, so `int|string` reads `true` as `int(1)`; a null has no numeric form, so it takes the string arm.
 
 `DateTimeInterface` properties coerce from date strings in both modes.

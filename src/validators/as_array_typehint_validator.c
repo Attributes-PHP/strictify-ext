@@ -1251,21 +1251,15 @@ static as_element_result validate_value_against_arms(as_field *element_field, as
             continue;
         }
 
-        if (!properties->strict && (arm->basic_mask & MAY_BE_BOOL) != 0) {
-            if (as_coerce_bool(element_field)) {
-                return AS_ELEMENT_VALID;
-            }
-        }
-
         // A string-only arm takes the word for a boolean and the empty string
         // for null — see as_string_arm_rewrite()
         if (!properties->strict && (arm->basic_mask & MAY_BE_STRING) != 0 && (arm->basic_mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(element_field->value)) {
             return AS_ELEMENT_VALID;
         }
 
-        // Scalar coercions run per bit, in the fixed bool, integer, float,
-        // string order: bitmask arguments lose the declaration order a
-        // plain argument list keeps, so a consistent order replaces it
+        // Scalar coercions run per bit, in the loose-mode int, float, string
+        // order: bitmask arguments lose the declaration order a plain
+        // argument list keeps, so a consistent order replaces it
         static const uint32_t scalar_coercion_masks[] = {MAY_BE_LONG, MAY_BE_DOUBLE, MAY_BE_STRING};
 
         for (size_t i = 0; i < sizeof(scalar_coercion_masks) / sizeof(scalar_coercion_masks[0]); i++) {
@@ -1276,6 +1270,14 @@ static as_element_result validate_value_against_arms(as_field *element_field, as
 
             if (zend_verify_scalar_type_hint(scalar_mask, element_field->value, properties->strict, 0)) {
                 coerce_scalar_element(scalar_mask, element_field->value);
+                return AS_ELEMENT_VALID;
+            }
+        }
+
+        // The boolean arm is last: only the spellings as_coerce_bool() knows
+        // coerce, never the engine's truthiness
+        if (!properties->strict && (arm->basic_mask & MAY_BE_BOOL) != 0) {
+            if (as_coerce_bool(element_field)) {
                 return AS_ELEMENT_VALID;
             }
         }
