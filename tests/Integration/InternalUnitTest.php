@@ -11,6 +11,20 @@ use Attributes\Strictify\Internal\Value;
 use stdClass;
 use Stringable;
 
+/*
+ * CaseConvert, Value, Masks and Coercion are pure-PHP helpers: the extension
+ * implements the same logic in C. The guard runs before the describes, whose
+ * datasets dereference Masks::* constants at collection time, where a
+ * per-test ->skip() would come too late.
+ */
+if (extension_loaded('attributes-strictify')) {
+    it('has no extension-side Internal helpers', function () {})->skip(
+        'The Internal helpers are not part of the extension API, only of the pure-PHP library',
+    );
+
+    return;
+}
+
 describe('CaseConvert', function () {
     it('converts to pascal case', function (string $input, string $expected) {
         expect(CaseConvert::pascal($input))->toBe($expected);
