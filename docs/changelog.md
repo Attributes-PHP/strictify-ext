@@ -18,6 +18,13 @@ All notable changes to Strictify are documented here, newest first. Install the 
   call('registerUser', [['age' => 30, 'name' => 'Andre']]);          // positional
   ```
 
+- A `BaseModel` parameter with no source at all reports its missing fields under the parameter name, so the path names the parameter the payload is missing for.
+
+  ```php
+  call('registerUser', [], ['id' => 20]);
+  // ValidationException: ['user.age' => ['Field is required'], 'user.name' => ['Field is required']]
+  ```
+
 - A dependency holding a closure is a factory: `call()` invokes it and injects the result. Any other dependency value is injected as it is.
 
   ```php

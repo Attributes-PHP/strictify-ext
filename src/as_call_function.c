@@ -330,7 +330,7 @@ static void arguments_push(as_arguments *arguments, zval *value, const char *nam
  * The raw data of a model parameter: the params entry named after it, the
  * next positional params entry, or a dependency named after it. No source at
  * all is an empty payload, so the missing fields are reported the way
- * validate() reports them.
+ * validate() reports them, under the parameter name as their path.
  */
 static bool model_argument(as_params *params, as_dependencies *dependencies, zend_string *name, zend_class_entry *ce, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
 {
@@ -399,12 +399,13 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
 
     zval empty_payload;
     ZVAL_UNDEF(&empty_payload);
-    if (raw == NULL) {
+    const bool no_source = raw == NULL;
+    if (no_source) {
         array_init(&empty_payload);
         raw = &empty_payload;
     }
 
-    const zend_result hydrated = as_hydrate_model(raw, &model);
+    const zend_result hydrated = as_hydrate_model(raw, &model, no_source ? name : NULL);
     zval_ptr_dtor(&empty_payload);
     if (has_dependency) {
         zval_ptr_dtor(&dependency);

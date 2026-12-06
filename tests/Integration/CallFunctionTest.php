@@ -431,8 +431,8 @@ describe('call function params and dependency resolution', function () {
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'age' => ['Field is required'],
-                'name' => ['Field is required'],
+                'user.age' => ['Field is required'],
+                'user.name' => ['Field is required'],
             ]);
         }
     });

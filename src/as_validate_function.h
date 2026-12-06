@@ -26,11 +26,12 @@ void as_restore_validation_depth_limit(uint32_t previous);
  * Runs the full validation flow for one model instance: ModelConfigs,
  * before/after validation hooks and property hydration from raw data.
  *
- * @param raw_data  The raw data to hydrate the model from
- * @param model     The model instance to fill in
- * @return          SUCCESS with the model filled in, or FAILURE after
- *                  throwing (ValidationException or a hook exception)
+ * @param raw_data     The raw data to hydrate the model from
+ * @param model        The model instance to fill in
+ * @param parent_path  The dot-notation path the model sits at, or NULL
+ * @return             SUCCESS with the model filled in, or FAILURE after
+ *                     throwing (ValidationException or a hook exception)
  */
-zend_result as_hydrate_model(zval *raw_data, zval *model);
+zend_result as_hydrate_model(zval *raw_data, zval *model, zend_string *parent_path);
 
 #endif /* AS_VALIDATE_FUNCTION_H */
