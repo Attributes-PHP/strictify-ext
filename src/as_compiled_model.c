@@ -45,6 +45,7 @@
 #include "fields/as_union.h"
 #include "helpers/as_error_messages.h"
 #include "helpers/as_string.h"
+#include "helpers/as_type_names.h"
 #include "validators/as_array_typehint_validator.h"
 #include "validators/as_typehint_validator.h"
 
@@ -68,66 +69,146 @@ extern zend_class_entry *datetime_interface_ce;
  * ========================================================================= */
 
 /*
- * Constraint attribute dispatch: attribute lowercase name -> class entry
- * and validation function. The validation logic itself lives in each
- * constraint's own file; this table only wires attributes to it.
+ * The value types a constraint can check, as declared in the dispatch table
+ * below: the property's hint decides which type the value has by the time the
+ * constraint runs, so a constraint whose types cannot overlap with the hint is
+ * a malformed model (see as_check_constraint_type_hints()).
+ *
+ * AS_ACCEPTS_ANY leaves the constraint unchecked: a userland class, whose
+ * validate() decides for itself, and #[Union], which declares its own arms.
+ * AS_ACCEPTS_INTEGER narrows AS_ACCEPTS_NUMERIC because #[PrimeNumber] casts a
+ * float to an integer before the check. AS_ACCEPTS_MEMBERSHIP takes the types
+ * of the values #[In] declares. AS_ACCEPTS_DATETIME also covers array and
+ * object hints: it is the format toDict() applies to the dates of a list, and a
+ * DateTimeInterface instance passes validation as-is.
+ */
+typedef enum {
+    AS_ACCEPTS_ANY = 0,
+    AS_ACCEPTS_STRING,
+    AS_ACCEPTS_NUMERIC,
+    AS_ACCEPTS_INTEGER,
+    AS_ACCEPTS_TEXT_OR_ARRAY,
+    AS_ACCEPTS_MEMBERSHIP,
+    AS_ACCEPTS_DATETIME,
+} as_constraint_accepts;
+
+/*
+ * Constraint attribute dispatch: attribute lowercase name -> class entry,
+ * validation function and accepted value types. The validation logic itself
+ * lives in each constraint's own file; this table only wires attributes to it.
  */
 typedef struct {
     const char *lcname;
     size_t lcname_len;
     zend_class_entry **ce;
     as_constraint_validator_t validate;
+    as_constraint_accepts accepts;
 } as_constraint_dispatch_entry;
 
-#define AS_CONSTRAINT_ENTRY(lower, upper) \
-    {"attributes\\strictify\\fields\\constraints\\" lower, sizeof("attributes\\strictify\\fields\\constraints\\" lower) - 1, &AS_Fields_Constraints_##upper##_ce, as_validate_##upper##_constraint}
+#define AS_CONSTRAINT_ENTRY(lower, upper, accepts) \
+    {"attributes\\strictify\\fields\\constraints\\" lower, sizeof("attributes\\strictify\\fields\\constraints\\" lower) - 1, &AS_Fields_Constraints_##upper##_ce, as_validate_##upper##_constraint, accepts}
 
 static const as_constraint_dispatch_entry constraint_dispatch_table[] = {
-    AS_CONSTRAINT_ENTRY("alphadash", AlphaDash),
-    AS_CONSTRAINT_ENTRY("ascii", Ascii),
-    AS_CONSTRAINT_ENTRY("between", Between),
-    AS_CONSTRAINT_ENTRY("contains", Contains),
-    AS_CONSTRAINT_ENTRY("datetime", DateTime),
-    AS_CONSTRAINT_ENTRY("endswith", EndsWith),
-    AS_CONSTRAINT_ENTRY("in", In),
-    AS_CONSTRAINT_ENTRY("max", Max),
-    AS_CONSTRAINT_ENTRY("min", Min),
-    AS_CONSTRAINT_ENTRY("multipleof", MultipleOf),
-    AS_CONSTRAINT_ENTRY("regex", Regex),
-    AS_CONSTRAINT_ENTRY("size", Size),
-    AS_CONSTRAINT_ENTRY("startswith", StartsWith),
-    AS_CONSTRAINT_ENTRY("ulid", Ulid),
-    AS_CONSTRAINT_ENTRY("uuid", Uuid),
+    AS_CONSTRAINT_ENTRY("alphadash", AlphaDash, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("ascii", Ascii, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("between", Between, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("contains", Contains, AS_ACCEPTS_TEXT_OR_ARRAY),
+    AS_CONSTRAINT_ENTRY("datetime", DateTime, AS_ACCEPTS_DATETIME),
+    AS_CONSTRAINT_ENTRY("endswith", EndsWith, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("in", In, AS_ACCEPTS_MEMBERSHIP),
+    AS_CONSTRAINT_ENTRY("max", Max, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("min", Min, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("multipleof", MultipleOf, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("regex", Regex, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("size", Size, AS_ACCEPTS_TEXT_OR_ARRAY),
+    AS_CONSTRAINT_ENTRY("startswith", StartsWith, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("ulid", Ulid, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("uuid", Uuid, AS_ACCEPTS_STRING),
     /* The single Union class doubles as the scalar whole-value constraint:
      * declared directly on a non-array property it checks the value
      * against its arms; on arrays it must be nested in Sequence/Dict */
-    AS_CONSTRAINT_ENTRY("email", Email),
-    AS_CONSTRAINT_ENTRY("url", Url),
-    AS_CONSTRAINT_ENTRY("domain", Domain),
-    AS_CONSTRAINT_ENTRY("ip", Ip),
-    AS_CONSTRAINT_ENTRY("iban", Iban),
-    AS_CONSTRAINT_ENTRY("isbn", Isbn),
-    AS_CONSTRAINT_ENTRY("creditcard", CreditCard),
-    AS_CONSTRAINT_ENTRY("version", Version),
-    AS_CONSTRAINT_ENTRY("macaddress", MacAddress),
-    AS_CONSTRAINT_ENTRY("alnum", Alnum),
-    AS_CONSTRAINT_ENTRY("alpha", Alpha),
-    AS_CONSTRAINT_ENTRY("digit", Digit),
-    AS_CONSTRAINT_ENTRY("xdigit", Xdigit),
-    AS_CONSTRAINT_ENTRY("slug", Slug),
-    AS_CONSTRAINT_ENTRY("base64", Base64),
-    AS_CONSTRAINT_ENTRY("json", Json),
-    AS_CONSTRAINT_ENTRY("hexrgbcolor", HexRgbColor),
-    AS_CONSTRAINT_ENTRY("even", Even),
-    AS_CONSTRAINT_ENTRY("odd", Odd),
-    AS_CONSTRAINT_ENTRY("positive", Positive),
-    AS_CONSTRAINT_ENTRY("negative", Negative),
-    AS_CONSTRAINT_ENTRY("primenumber", PrimeNumber),
-    AS_CONSTRAINT_ENTRY("containsany", ContainsAny),
-    {"attributes\\strictify\\fields\\union", sizeof("attributes\\strictify\\fields\\union") - 1, &AS_Fields_Union_ce, as_validate_Union_scalar},
+    AS_CONSTRAINT_ENTRY("email", Email, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("url", Url, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("domain", Domain, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("ip", Ip, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("iban", Iban, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("isbn", Isbn, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("creditcard", CreditCard, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("version", Version, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("macaddress", MacAddress, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("alnum", Alnum, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("alpha", Alpha, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("digit", Digit, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("xdigit", Xdigit, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("slug", Slug, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("base64", Base64, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("json", Json, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("hexrgbcolor", HexRgbColor, AS_ACCEPTS_STRING),
+    AS_CONSTRAINT_ENTRY("even", Even, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("odd", Odd, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("positive", Positive, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("negative", Negative, AS_ACCEPTS_NUMERIC),
+    AS_CONSTRAINT_ENTRY("primenumber", PrimeNumber, AS_ACCEPTS_INTEGER),
+    AS_CONSTRAINT_ENTRY("containsany", ContainsAny, AS_ACCEPTS_TEXT_OR_ARRAY),
+    {"attributes\\strictify\\fields\\union", sizeof("attributes\\strictify\\fields\\union") - 1, &AS_Fields_Union_ce, as_validate_Union_scalar, AS_ACCEPTS_ANY},
 };
 
 #define CONSTRAINT_DISPATCH_TABLE_SIZE (sizeof(constraint_dispatch_table) / sizeof(constraint_dispatch_table[0]))
+
+/*
+ * The value-type mask a compiled constraint can check, resolved once per
+ * field compile. #[In] takes the types of its own declared values, since the
+ * comparison is strict: the integer 1 never equals the float 1.0, nor the
+ * string '1'. A 0 mask means "unchecked".
+ */
+static uint32_t as_accepted_value_mask(as_constraint_accepts accepts, zval *instance)
+{
+    if (accepts == AS_ACCEPTS_MEMBERSHIP) {
+        zval *values = zend_read_property(AS_Fields_Constraints_In_ce, Z_OBJ_P(instance), "values", sizeof("values") - 1, false, NULL);
+        uint32_t mask = 0;
+        zval *entry;
+
+        ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(values), entry)
+        {
+            switch (Z_TYPE_P(entry)) {
+                case IS_STRING:
+                    mask |= (uint32_t)MAY_BE_STRING;
+                    break;
+                case IS_LONG:
+                    mask |= (uint32_t)MAY_BE_LONG;
+                    break;
+                case IS_DOUBLE:
+                    mask |= (uint32_t)MAY_BE_DOUBLE;
+                    break;
+                // true and false: the constructor accepts nothing else
+                default:
+                    mask |= (uint32_t)MAY_BE_BOOL;
+                    break;
+            }
+        }
+        ZEND_HASH_FOREACH_END();
+
+        return mask;
+    }
+
+    switch (accepts) {
+        case AS_ACCEPTS_STRING:
+            return (uint32_t)MAY_BE_STRING;
+        case AS_ACCEPTS_NUMERIC:
+            return (uint32_t)(MAY_BE_LONG | MAY_BE_DOUBLE);
+        case AS_ACCEPTS_INTEGER:
+            return (uint32_t)MAY_BE_LONG;
+        case AS_ACCEPTS_TEXT_OR_ARRAY:
+            return (uint32_t)(MAY_BE_STRING | MAY_BE_ARRAY);
+        case AS_ACCEPTS_DATETIME:
+            // Array and object hints are legitimate here: the constraint is
+            // also the format toDict() applies to the dates of a list, and a
+            // DateTimeInterface instance passes validation as-is
+            return (uint32_t)(MAY_BE_STRING | MAY_BE_ARRAY | MAY_BE_OBJECT);
+        default:
+            return 0;
+    }
+}
 
 /* =========================================================================
  * Field name resolution (moved from as_validate_function.c, compile-time only)
@@ -424,11 +505,13 @@ static bool compile_field_constraints(as_compiled_field *cf, as_property_info *p
     {
         const as_constraint_dispatch_entry *entry = find_constraint_dispatch(attribute->lcname);
         as_constraint_validator_t validate;
+        as_constraint_accepts accepts = AS_ACCEPTS_ANY;
         zend_class_entry *ce;
 
         if (entry != NULL) {
             ce = *entry->ce;
             validate = entry->validate;
+            accepts = entry->accepts;
         } else {
             /*
              * Userland constraint: any attribute class implementing the
@@ -478,6 +561,7 @@ static bool compile_field_constraints(as_compiled_field *cf, as_property_info *p
         }
 
         constraints[count].validate = validate;
+        constraints[count].accepted_mask = as_accepted_value_mask(accepts, &constraints[count].instance);
         count++;
     }
     ZEND_HASH_FOREACH_END();
@@ -665,6 +749,62 @@ static bool hint_requires_union_match(zend_type type)
 }
 
 /*
+ * The value types the native hint can deliver, one mask for the whole hint:
+ * every class, intersection and DNF arm reads as "object". null is dropped,
+ * because a constraint never runs on it (a nullable property accepts it
+ * without checking, exactly like a missing key).
+ */
+static uint32_t hint_value_mask(const as_compiled_field *cf)
+{
+    uint32_t mask = 0;
+
+    for (uint32_t i = 0; i < cf->arms_count; i++) {
+        const as_compiled_arm *arm = &cf->arms[i];
+        mask |= arm->kind == AS_ARM_BASIC ? arm->mask : (uint32_t)MAY_BE_OBJECT;
+    }
+
+    return mask & ~(uint32_t)MAY_BE_NULL;
+}
+
+/*
+ * A constraint sees the value its property's hint produced, so a constraint
+ * whose accepted types cannot overlap with the hint can never pass: the model
+ * carries a rule that fails every input. That pair is a malformed declaration,
+ * exactly like the arguments that make a constraint unsatisfiable, so it throws
+ * InvalidBaseModelException once per field compile.
+ *
+ * Untyped and mixed hints are never rejected: the first carries no type to
+ * check against, and mixed accepts every value. Userland constraints and
+ * #[Union] declare no accepted types and stay unchecked.
+ */
+static bool as_check_constraint_type_hints(as_compiled_field *cf)
+{
+    const uint32_t hint_mask = hint_value_mask(cf);
+    if (hint_mask == 0) {
+        return true;
+    }
+
+    for (uint32_t i = 0; i < cf->constraints_count; i++) {
+        as_compiled_constraint *compiled = &cf->constraints[i];
+
+        if (compiled->accepted_mask == 0 || (compiled->accepted_mask & hint_mask) != 0) {
+            continue;
+        }
+
+        zend_string *accepted = as_type_mask_to_string(compiled->accepted_mask, true);
+        zend_throw_exception_ex(
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attribute \"%s\" on %s::$%s can only be declared on %s properties: the property's type hint can never produce such a value.",
+            ZSTR_VAL(Z_OBJCE_P(&compiled->instance)->name), ZSTR_VAL(cf->declaring_ce->name), ZSTR_VAL(cf->prop->name), ZSTR_VAL(accepted)
+        );
+        zend_string_release(accepted);
+
+        return false;
+    }
+
+    return true;
+}
+
+/*
  * Compiles one field slot on first use: resolves the field name,
  * flattens the native type hint and precomputes the default-value
  * presence. A failure (pending exception from a bad Alias attribute)
@@ -847,6 +987,18 @@ static bool compile_field(as_compiled_field *cf, as_compiled_model *plan)
                 return false;
             }
         }
+    }
+
+    /*
+     * Type-hint compatibility of the constraints: a constraint declared on a
+     * property whose hint can never hold a value it checks is a malformed
+     * model, exactly like a constraint with unsatisfiable arguments.
+     */
+    if (!cf->untyped && !as_check_constraint_type_hints(cf)) {
+        if (resolved != cf->prop->name) {
+            zend_string_release(resolved);
+        }
+        return false;
     }
 
     /*

@@ -46,7 +46,7 @@ Returns the passed `$model` instance with every property populated from `$rawDat
 | Exception | Thrown when |
 | --------- | ----------- |
 | `Attributes\Strictify\Exceptions\ValidationException` | Any field fails validation. Call `getErrors()` for the error list — see [Exceptions](/exceptions/). |
-| `Attributes\Strictify\Exceptions\InvalidBaseModelException` | The model declaration is malformed, for example an attribute argument with the wrong type (`#[Min('fifteen')]`), an unresolvable class arm, or a `#[ModelConfigs]` option with an unknown value or the wrong type. |
+| `Attributes\Strictify\Exceptions\InvalidBaseModelException` | The model declaration is malformed, for example an attribute argument with the wrong type (`#[Min('fifteen')]`), an unresolvable class arm, a `#[ModelConfigs]` option with an unknown value or the wrong type, or a constraint declared on a type hint it can never check (`#[Uuid]` on `int`). |
 | `Attributes\Strictify\Exceptions\MaxDepthException` | The payload nests models deeper than `$maxDepth` (512 by default). |
 | `ValueError` | A call argument is unusable: `$maxDepth` below 1, or a translator returning something other than `?string`. |
 
@@ -63,6 +63,7 @@ Returns the passed `$model` instance with every property populated from `$rawDat
 | Nested models & arrays | `BaseModel` properties hydrate recursively; `Sequence`/`Union`/`Intersection`/`Dict` shape arrays | [Nested models and arrays](/guides/nested-models/) |
 | Enums | Enum-typed properties accept cases of the enum and coerce a scalar (backing value, or case name for pure enums) to the matching case in both strict and loose mode; the error lists the allowed cases | [Validating payloads](/guides/validating-payloads/#enums) |
 | Constraints | Value-level rules via constraint attributes, running after the type check | [Constraints](/constraints/) |
+| Constraint and type hints | A built-in constraint is declared only on a type hint it can check (`#[Uuid]` takes `string`, `#[Max]` takes `int`/`float`, `#[In(1, 2)]` takes `int`); a pair with no overlap throws `InvalidBaseModelException` | [Constraint and type-hint compatibility](/constraints/#constraint-and-type-hint-compatibility) |
 | Error messages | `Must be <type>` defaults; per-property `ErrorMessage`; translatable via `ErrorTranslator::set()` | [Error messages](/guides/error-messages/) |
 | Sensitive fields | `#[Sensitive]` keeps values out of `toDict()`, error messages and debug output | [Sensitive data](/guides/sensitive-data/) |
 | Model configuration | `#[ModelConfigs(...)]` options: `aliasGenerator`, `strict`, `stopAtFirstError`, `extra`, `strToLower`/`strToUpper`/`stripWhitespace`. Resolved per model class — inherited from parent classes only, never from an enclosing model | [ModelConfigs](/model-configs/) |

@@ -34,12 +34,17 @@ typedef struct as_spec as_spec;
  * A constraint attribute instantiated once per field compile: the
  * instance zval is owned by the plan, the validator runs the
  * constraint's logic against the field value at validation time.
+ *
+ * accepted_mask holds the value types the constraint checks, resolved
+ * from its class once per compile; 0 means the constraint is unchecked,
+ * which is the case for userland constraints and #[Union].
  */
 typedef bool (*as_constraint_validator_t)(zval *constraint, as_field *field, as_property_info *property, zval *errors);
 
 typedef struct {
     zval instance; // owned constraint object, constructed via its C constructor
     as_constraint_validator_t validate;
+    uint32_t accepted_mask;
 } as_compiled_constraint;
 
 typedef enum {
