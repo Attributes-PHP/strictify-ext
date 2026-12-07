@@ -132,7 +132,6 @@ jobs:
             --add-dir "$RUNNER_TEMP/pure" \
             --trust \
             --auto-approve \
-            --max-turns 80 \
             --output text \
             --output-dir "$RUNNER_TEMP/export" 2>&1 | tee "$RUNNER_TEMP/vibe-run.log"
 
