@@ -42,6 +42,12 @@ Scope and done:
   because you skipped tests you did not need to skip is not done either.
   `composer lint` first if the gate reports formatting. The run ends with a pull
   request, so do not stop at a partial port that leaves the suite red.
+- Commit and push as you go, so a cancelled run does not lose the port. Before
+  the first change, create a branch in the PHP implementation named after the
+  release you are porting (`sync-<release>`, e.g. `sync-1.2.0`). Commit each
+  step that leaves the suite no worse, and push after every commit. Push to the
+  PHP implementation's remote only, never this repository's. The pull request
+  at the end comes from that branch.
 - Report the files you changed and every test you touched, naming the PHP-only
   internal each one covers. Never claim a suite is green unless you ran it and
   read its output.

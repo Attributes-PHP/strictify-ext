@@ -133,9 +133,6 @@ jobs:
             --trust \
             --auto-approve \
             --max-turns 80 \
-            --max-price 15 \
-            --max-tokens 4000000 \
-            --time-limit 4200 \
             --output text \
             --output-dir "$RUNNER_TEMP/export" 2>&1 | tee "$RUNNER_TEMP/vibe-run.log"
 
