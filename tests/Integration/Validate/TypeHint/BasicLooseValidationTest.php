@@ -304,7 +304,7 @@ describe('type-hint validation (loose mode)', function () {
         it('rejects floats outside the engine int range', function (float $value) {
             expect(Coercion::verifyScalar($value, Masks::INT, false))->toBeNull();
         })->with([
-            [9.223372036854776E+18], // 2^63, out of range
+            [9.223_372_036_854_776E+18], // 2^63, out of range
             [-9.5E+18],
             [INF],
             [NAN],
