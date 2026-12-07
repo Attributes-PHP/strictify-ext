@@ -8,10 +8,12 @@ use ArrayAccess;
 use ArrayObject;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\CallException;
+use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Tests\Models\LazyHydrationModel;
 use Attributes\Strictify\Type;
 use Error;
 use stdClass;
@@ -42,6 +44,11 @@ class CallFunctionAliasUser extends BaseModel
 {
     #[Alias('user_name')]
     public string $name;
+}
+
+class CallFunctionNestedUser extends BaseModel
+{
+    public CallFunctionUser $user;
 }
 
 class CallFunctionTagsUser extends BaseModel
@@ -187,6 +194,45 @@ function call_function_takes_two_models(CallFunctionUser $user, CallFunctionAlia
     return $user->name.'/'.$aliasUser->name;
 }
 
+function call_function_takes_aliased_model(#[Alias('form')] CallFunctionUser $contactUsData): string
+{
+    return $contactUsData->name;
+}
+
+function call_function_takes_aliased_nested(#[Alias('payload')] CallFunctionNestedUser $data): string
+{
+    return $data->user->name;
+}
+
+function call_function_takes_aliased_dependency(#[Alias('logger')] stdClass $service): string
+{
+    return $service->name;
+}
+
+/*
+ * CallFunctionMissing is deliberately never declared: a type hint naming a
+ * class that does not exist can never be satisfied, so call() reports it.
+ */
+function call_function_takes_missing_class(CallFunctionMissing $notFound): string
+{
+    return 'unreachable';
+}
+
+function call_function_takes_missing_class_sensitive(#[\SensitiveParameter] CallFunctionMissing $notFound): string
+{
+    return 'unreachable';
+}
+
+function call_function_takes_lazy_model(LazyHydrationModel $user): string
+{
+    return $user->name;
+}
+
+function call_function_takes_nullable_missing(?CallFunctionMissing $value = null): string
+{
+    return $value === null ? 'null' : 'set';
+}
+
 function call_function_dependency_then_model(stdClass $service, CallFunctionUser $user): string
 {
     return $service->name.'>'.$user->name;
@@ -254,7 +300,7 @@ describe('call function model hydration', function () {
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'age' => ['Must be integer'],
+                'user.age' => ['Must be integer'],
             ]);
         }
     });
@@ -279,7 +325,7 @@ describe('call function model hydration', function () {
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'tags.1' => ['Must be string'],
+                'user.tags.1' => ['Must be string'],
             ]);
         }
     });
@@ -303,6 +349,136 @@ describe('call function model hydration', function () {
                 'user' => ['Must be Attributes\Strictify\Tests\Integration\CallFunctionUser'],
             ]);
         }
+    });
+});
+
+describe('call function parameter aliases', function () {
+    it('hydrates a model parameter from the params entry its Alias names', function () {
+        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_aliased_model', [
+            'form' => ['name' => 'Andre', 'age' => 30],
+        ]);
+        expect($result)->toBe('Andre');
+    });
+
+    it('reports model errors under the alias path', function () {
+        try {
+            call('Attributes\Strictify\Tests\Integration\call_function_takes_aliased_model', [
+                'form' => ['name' => 'Andre', 'age' => 'old'],
+            ]);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'form.age' => ['Must be integer'],
+            ]);
+        }
+    });
+
+    it('reports a model parameter with no source under its alias', function () {
+        try {
+            call('Attributes\Strictify\Tests\Integration\call_function_takes_aliased_model', []);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'form' => ['Must be Attributes\Strictify\Tests\Integration\CallFunctionUser'],
+            ]);
+        }
+    });
+
+    it('takes a dependency from the params entry its Alias names', function () {
+        $result = call(
+            'Attributes\Strictify\Tests\Integration\call_function_takes_aliased_dependency',
+            ['logger' => service('aliased')],
+        );
+        expect($result)->toBe('aliased');
+    });
+
+    it('composes the dot path of a nested model under the alias', function () {
+        try {
+            call(
+                'Attributes\Strictify\Tests\Integration\call_function_takes_aliased_nested',
+                ['payload' => ['user' => ['name' => 'Andre', 'age' => 'old']]],
+            );
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'payload.user.age' => ['Must be integer'],
+            ]);
+        }
+    });
+
+    it('rejects an empty alias name', function () {
+        $fn = fn (#[Alias('')] string $value): string => $value;
+
+        call($fn, ['value' => 'x']);
+    })->throws(
+        InvalidBaseModelException::class,
+        'The #[Alias] name of parameter $value of',
+    );
+
+    it('rejects an alias name that is not a string', function () {
+        $fn = fn (#[Alias(7)] string $value): string => $value;
+
+        call($fn, ['value' => 'x']);
+    })->throws(
+        InvalidBaseModelException::class,
+        'The #[Alias] name of parameter $value of',
+    );
+});
+
+describe('call function type hints', function () {
+    it('reports a type-hint class that does not exist', function () {
+        try {
+            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_class', [
+                'notFound' => ['x' => 1],
+            ]);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'notFound' => [
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_class() does not exist.',
+                ],
+            ]);
+        }
+    });
+
+    it('reports a type-hint class that does not exist with no params at all', function () {
+        try {
+            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_class', []);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'notFound' => [
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_class() does not exist.',
+                ],
+            ]);
+        }
+    });
+
+    it('keeps a sensitive parameter out of the missing class error', function () {
+        try {
+            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_class_sensitive', []);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'notFound' => [
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter 1 of Attributes\Strictify\Tests\Integration\call_function_takes_missing_class_sensitive() does not exist.',
+                ],
+            ]);
+        }
+    });
+
+    it('hydrates a model class the run has not loaded yet', function () {
+        expect(class_exists(LazyHydrationModel::class, false))->toBeFalse();
+
+        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_lazy_model', [
+            'user' => ['name' => 'Andre'],
+        ]);
+        expect($result)->toBe('Andre');
+    });
+
+    it('keeps null legal for a nullable hint to a class that does not exist', function () {
+        expect(call('Attributes\Strictify\Tests\Integration\call_function_takes_nullable_missing', ['value' => null]))
+            ->toBe('null');
     });
 });
 

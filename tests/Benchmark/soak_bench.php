@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 require __DIR__.'/../../vendor/autoload.php';
 
+use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Tests\Benchmark\Models\BenchBrokenDict;
 use Attributes\Strictify\Tests\Benchmark\Models\BenchConstrainedUser;
 use Attributes\Strictify\Tests\Benchmark\Models\BenchDateTimeEvent;
@@ -31,6 +32,7 @@ use Attributes\Strictify\Tests\Benchmark\Models\BenchUnionPayload;
 use Attributes\Strictify\Tests\Benchmark\Models\BenchUnionTree;
 use Attributes\Strictify\Tests\Benchmark\Models\BenchWideModel;
 
+use function Attributes\Strictify\call;
 use function Attributes\Strictify\validate;
 
 // Memory drift tolerated per case: real leaks show up as megabytes at
@@ -117,6 +119,16 @@ $errorData = [
 ];
 
 $signupData = ['user_name' => 'andre', 'email' => 'andre@example.com', 'age' => '30'];
+
+// The #[Alias] of the parameter, not of a property: call() reads the alias
+// attribute per parameter, so the case covers that resolution and the list of
+// attribute values it keeps for the call
+$callAliasData = ['user_name' => 'andre', 'email' => 'andre@example.com', 'age' => 30];
+
+function bench_call_signup(#[Alias('form')] BenchSignup $signup): int
+{
+    return $signup->age;
+}
 
 // Union/Intersection reuse-safe datasets: instances and exact-match
 // scalars never rewrite buckets, so the arrays survive every iteration
@@ -364,6 +376,13 @@ $cases = [
             } catch (Throwable) {
                 // Expected: ValueError, must keep firing every call
             }
+        },
+    ],
+
+    'call(), aliased model parameter' => [
+        MIN_RUNS,
+        function () use ($callAliasData) {
+            call('bench_call_signup', ['form' => $callAliasData]);
         },
     ],
 ];

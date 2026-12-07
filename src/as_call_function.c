@@ -36,7 +36,9 @@ typedef struct {
 
 static bool target_has_user_arg_info(const zend_function *function);
 static bool parameter_is_sensitive(const zend_function *function, uint32_t index);
-static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_class_entry *scope);
+static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, zval *aliases);
+static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_class_entry *scope, zend_string **missing_class);
+static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zend_string *class_name, const char *raw_name, const char *callable_name);
 static void as_dependency_release(as_dependency *dependency);
 static bool array_access_offset_call(as_dependencies *dependencies, const char *method, zval *offset, zval *retval);
 static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, as_dependency *dependency);
@@ -70,23 +72,70 @@ static bool parameter_is_sensitive(const zend_function *function, uint32_t index
 }
 
 /*
- * Resolves the class entry of a userland parameter type hint, or NULL when
- * the parameter has no single class type.
+ * The name a parameter reads its payload from, and the prefix of its error
+ * paths: the #[Alias] name when the parameter carries one, its own name
+ * otherwise.
+ *
+ * The attribute value is stored in $aliases, which owns it for the rest of the
+ * call: the returned name points into it. Returns NULL with a pending
+ * exception for a malformed alias.
  */
-static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_class_entry *scope)
+static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, zval *aliases)
 {
-    if (!ZEND_TYPE_IS_SET(arg_info->type) || !ZEND_TYPE_HAS_NAME(arg_info->type)) {
+    if (function->common.attributes == NULL) {
+        return name;
+    }
+
+    zend_attribute *attribute = zend_get_parameter_attribute_str(function->common.attributes, "attributes\\strictify\\fields\\alias", sizeof("attributes\\strictify\\fields\\alias") - 1, index);
+    if (attribute == NULL || attribute->argc == 0) {
+        return name;
+    }
+
+    zval value;
+    if (zend_get_attribute_value(&value, attribute, 0, function->common.scope) != SUCCESS) {
+        return NULL;
+    }
+
+    const bool not_a_string = Z_TYPE(value) != IS_STRING;
+    if (UNEXPECTED(not_a_string || Z_STRLEN(value) == 0)) {
+        const char *callable_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the callable";
+        const char *parameter_name = name != NULL ? ZSTR_VAL(name) : "";
+
+        if (not_a_string) {
+            zend_throw_exception_ex(class_AS_Exceptions_InvalidBaseModelException, 0, "The #[Alias] name of parameter $%s of %s() must be a string, %s given.", parameter_name, callable_name, zend_zval_type_name(&value));
+        } else {
+            zend_throw_exception_ex(class_AS_Exceptions_InvalidBaseModelException, 0, "The #[Alias] name of parameter $%s of %s() must not be empty.", parameter_name, callable_name);
+        }
+
+        zval_ptr_dtor(&value);
+        return NULL;
+    }
+
+    if (Z_TYPE_P(aliases) == IS_UNDEF) {
+        array_init(aliases);
+    }
+    zend_hash_next_index_insert(Z_ARRVAL_P(aliases), &value);
+
+    return Z_STR(value);
+}
+
+/*
+ * Resolves the class entry of a userland parameter type hint, or NULL when the
+ * parameter has no single class type.
+ *
+ * $missing_class receives the class name of a hint that does not resolve, so
+ * the caller can report it: no value can satisfy such a hint. A nullable hint
+ * is left alone, since null still satisfies it.
+ */
+static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_class_entry *scope, zend_string **missing_class)
+{
+    *missing_class = NULL;
+
+    if (!ZEND_TYPE_IS_SET(arg_info->type) || ZEND_TYPE_HAS_LIST(arg_info->type) || !ZEND_TYPE_HAS_NAME(arg_info->type)) {
         return NULL;
     }
 
     zend_string *name = ZEND_TYPE_NAME(arg_info->type);
-    if (ZSTR_HAS_CE_CACHE(name)) {
-        zend_class_entry *ce = ZSTR_GET_CE_CACHE(name);
-        if (!ce) {
-            ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_NO_AUTOLOAD);
-        }
-        return ce;
-    }
 
     if (zend_string_equals_literal_ci(name, "self")) {
         return scope;
@@ -96,7 +145,45 @@ static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_
         return scope != NULL ? scope->parent : NULL;
     }
 
-    return zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
+    /* zend_lookup_class_ex() honours the CE cache of the hint and autoloads, so
+     * a model the run has not loaded yet still hydrates */
+    zend_class_entry *ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
+
+    if (ce == NULL && EG(exception) == NULL && !ZEND_TYPE_ALLOW_NULL(arg_info->type)) {
+        *missing_class = name;
+    }
+
+    return ce;
+}
+
+/*
+ * Reports a parameter whose type hint names a class that does not exist.
+ *
+ * No value can satisfy such a hint, so the parameter fails like any other
+ * field instead of reaching the callable and making the engine raise a
+ * TypeError that points at library internals.
+ */
+static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zend_string *class_name, const char *raw_name, const char *callable_name)
+{
+    zval errors;
+    array_init(&errors);
+
+    zval error_list;
+    array_init(&error_list);
+
+    /* A #[\SensitiveParameter] parameter is reported positionally: the named
+     * message would disclose the parameter name in the error. */
+    if (raw_name != NULL && !parameter_is_sensitive(function, index)) {
+        add_next_index_str(&error_list, zend_strpprintf(0, "The type hint class %s of parameter $%s of %s() does not exist.", ZSTR_VAL(class_name), raw_name, callable_name));
+    } else {
+        add_next_index_str(&error_list, zend_strpprintf(0, "The type hint class %s of parameter %u of %s() does not exist.", ZSTR_VAL(class_name), (unsigned)(index + 1), callable_name));
+    }
+
+    zend_hash_update(Z_ARRVAL(errors), field_name != NULL ? field_name : class_name, &error_list);
+    as_throw_validation_exception(&errors);
+    zval_ptr_dtor(&errors);
+
+    return false;
 }
 
 static void as_dependency_release(as_dependency *dependency)
@@ -327,14 +414,17 @@ static void arguments_push(as_arguments *arguments, zval *value, const char *nam
 }
 
 /*
- * The raw data of a model parameter: the params entry named after it, the
- * next positional params entry, or a dependency named after it. No source at
- * all is reported as a type error on the parameter, like any other payload
- * that is not an array or an instance of the model class.
+ * The raw data of a model parameter: the params entry named after its field,
+ * the next positional params entry, or a dependency named after its field. No
+ * source at all is reported as a type error on the parameter, like any other
+ * payload that is not an array or an instance of the model class.
+ *
+ * $field_name is the name the parameter reads its payload from and the prefix
+ * of the errors the hydration raises.
  */
-static bool model_argument(as_params *params, as_dependencies *dependencies, zend_string *name, zend_class_entry *ce, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
+static bool model_argument(as_params *params, as_dependencies *dependencies, zend_string *field_name, zend_class_entry *ce, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
 {
-    zval *raw = params_named(params, name);
+    zval *raw = params_named(params, field_name);
 
     if (raw == NULL) {
         raw = params_next_positional(params);
@@ -344,9 +434,9 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
     ZVAL_UNDEF(&dependency);
     bool has_dependency = false;
 
-    if (raw == NULL && name != NULL) {
+    if (raw == NULL && field_name != NULL) {
         as_dependency fetched;
-        if (fetch_dependency_by_name(dependencies, name, &fetched)) {
+        if (fetch_dependency_by_name(dependencies, field_name, &fetched)) {
             if (!dependency_value(&fetched.value, &dependency)) {
                 as_dependency_release(&fetched);
                 return false;
@@ -371,7 +461,7 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
     if (raw == NULL || Z_TYPE_P(raw) != IS_ARRAY) {
         // A model parameter with no usable payload, missing included, reports
         // its own type error
-        zend_string *key = name != NULL ? zend_string_copy(name) : zend_string_copy(ce->name);
+        zend_string *key = field_name != NULL ? zend_string_copy(field_name) : zend_string_copy(ce->name);
         zval errors;
         array_init(&errors);
         zval error_list;
@@ -398,7 +488,7 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
         return false;
     }
 
-    const zend_result hydrated = as_hydrate_model(raw, &model);
+    const zend_result hydrated = as_hydrate_model(raw, &model, field_name);
     if (has_dependency) {
         zval_ptr_dtor(&dependency);
     }
@@ -421,15 +511,23 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
  * validate() flow (ModelConfigs, hooks, ValidationException on invalid
  * data). Every other parameter takes the params entry named after it, the
  * next positional params entry, a dependency named after it, or the next
- * positional dependency, in that order. A skipped optional parameter falls
- * back to its declared default, and the arguments after it are passed by
- * name. Leftover positional entries feed a variadic target.
+ * positional dependency, in that order. A parameter with an #[Alias] reads the
+ * entry named by the alias instead, and reports its errors under the alias. A
+ * skipped optional parameter falls back to its declared default, and the
+ * arguments after it are passed by name. Leftover positional entries feed a
+ * variadic target.
  */
 static bool build_call_arguments(zend_function *function, zval *params_source, as_dependencies *dependencies, as_arguments *arguments)
 {
     const bool user_arg_info = target_has_user_arg_info(function);
+    const char *callable_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the callable";
     as_params params = {.source = params_source, .positional_cursor = 0};
     bool result = true;
+
+    /* The #[Alias] values read for the parameters: the field names below point
+     * into them, so they live until the argument list is built */
+    zval aliases;
+    ZVAL_UNDEF(&aliases);
 
     for (uint32_t i = 0; i < function->common.num_args; i++) {
         zend_string *name = NULL;
@@ -454,11 +552,25 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
          * Internal functions name their parameters inconsistently across
          * versions, so a name never matches one: they are fed positionally.
          */
+        zend_string *field_name = name;
+
         if (user_arg_info) {
-            zend_class_entry *ce = parameter_class_ce(&function->common.arg_info[i], function->common.scope);
+            field_name = parameter_field_name(function, i, name, &aliases);
+            if (UNEXPECTED(field_name == NULL)) {
+                result = false;
+                break;
+            }
+
+            zend_string *missing_class = NULL;
+            zend_class_entry *ce = parameter_class_ce(&function->common.arg_info[i], function->common.scope, &missing_class);
+
+            if (UNEXPECTED(missing_class != NULL)) {
+                result = report_missing_class_error(function, i, field_name, missing_class, raw_name, callable_name);
+                break;
+            }
 
             if (ce != NULL && instanceof_function(ce, AS_BaseModel_ce)) {
-                if (!model_argument(&params, dependencies, name, ce, arguments, raw_name, raw_name_len)) {
+                if (!model_argument(&params, dependencies, field_name, ce, arguments, raw_name, raw_name_len)) {
                     result = false;
                     break;
                 }
@@ -466,7 +578,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             }
         }
 
-        zval *value = params_named(&params, name);
+        zval *value = params_named(&params, field_name);
 
         if (value == NULL) {
             value = params_next_positional(&params);
@@ -480,7 +592,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         as_dependency dependency;
         bool has_dependency = false;
 
-        if (name != NULL && fetch_dependency_by_name(dependencies, name, &dependency)) {
+        if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, &dependency)) {
             has_dependency = true;
         } else if (fetch_next_positional_dependency(dependencies, &dependency)) {
             has_dependency = true;
@@ -511,7 +623,6 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             continue;
         }
 
-        const char *callable_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the callable";
         /* A #[\SensitiveParameter] parameter is reported positionally: the
          * named message would disclose the parameter name in the error. */
         if (raw_name != NULL && !parameter_is_sensitive(function, i)) {
@@ -547,6 +658,10 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         if (UNEXPECTED(EG(exception) != NULL)) {
             result = false;
         }
+    }
+
+    if (Z_TYPE(aliases) != IS_UNDEF) {
+        zval_ptr_dtor(&aliases);
     }
 
     return result;

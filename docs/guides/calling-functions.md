@@ -7,7 +7,7 @@ description: "Invoke any callable with validated model parameters and injected d
 
 `call($function, $params, $dependencies)` invokes a function or callable: every `BaseModel`-typed parameter hydrates from `$params` through the same engine [validate()](/validate/) uses, and every other parameter is injected from `$dependencies`. See the [call() reference](/call/) for the signature.
 
-A parameter finds its entry in `$params` by parameter name (`'user' => [...]`), or positionally (`[0 => [...]]`) for the parameters in declaration order.
+A parameter finds its entry in `$params` by field name (`'user' => [...]`), or positionally (`[0 => [...]]`) for the parameters in declaration order. A parameter marked `#[Alias('form')]` takes `form` as its field name instead of its own:
 
 ```php
 <?php
@@ -30,11 +30,34 @@ function registerUser(User $user): string
 echo call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']]), "\n"; // registered Andre
 ```
 
-A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under the parameter name. A `ValidationException` thrown while hydrating a parameter propagates out of `call()` unchanged, with the same dot-notation field paths.
+A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under its field name. Errors raised while hydrating a parameter carry that field name as a dot-notation prefix, so a client sees the key it sent: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`. The [call() reference](/call/) shows a type hint that names a class which does not exist being reported the same way.
+
+Aliases work for every parameter, models and dependencies alike:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Alias;
+use function Attributes\Strictify\call;
+
+class Signup extends BaseModel
+{
+    public string $email;
+}
+
+function signup(#[Alias('form')] Signup $contactUsData, #[Alias('mailer')] stdClass $service): string
+{
+    return $contactUsData->email.' via '.$service->name;
+}
+
+$mailer = (object) ['name' => 'smtp'];
+echo call('signup', ['form' => ['email' => 'a@b.c']], ['mailer' => $mailer]), "\n"; // a@b.c via smtp
+```
 
 ## Dependencies
 
-Non-model parameters take a `$params` entry named after them, the next positional `$params` entry, a `$dependencies` entry named after them (an array or any `ArrayAccess` container), then the next positional dependency:
+Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or any `ArrayAccess` container), then the next positional dependency:
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A dependency holding a closure is a factory: `call()` invokes it and injects the result.

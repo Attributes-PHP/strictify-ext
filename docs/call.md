@@ -27,19 +27,48 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `$function` | `string\|callable` | The function name or callable to invoke. |
-| `$params` | `array` | The raw data, taken by parameter name or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
-| `$dependencies` | `array\|ArrayAccess` | Values for the non-model parameters, matched by parameter name first and then positionally. Defaults to `[]`. |
+| `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
+| `$dependencies` | `array\|ArrayAccess` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
 
 ## Model hydration
 
-Every `BaseModel`-typed parameter of the callable is hydrated from `$params` through the full validate() flow: strict/loose mode, [aliases](/guides/aliases/), array type-hint attributes, hooks and `ValidationException` with dot-notation field paths all behave identically. A parameter finds its entry by name, or takes the next positional entry; an entry holding an instance of the model class is passed through as it is.
+Every `BaseModel`-typed parameter of the callable is hydrated from `$params` through the full validate() flow: strict/loose mode, [aliases](/guides/aliases/), array type-hint attributes, hooks and `ValidationException` with dot-notation field paths all behave identically. A parameter finds its entry by field name, or takes the next positional entry; an entry holding an instance of the model class is passed through as it is. The [calling functions guide](/guides/calling-functions/) runs this end to end.
 
-A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under the parameter name. A `ValidationException` thrown while hydrating a parameter propagates out of `call()` unchanged. The [calling functions guide](/guides/calling-functions/) runs this end to end.
+The field name of a parameter is its name, or the `#[Alias]` name it declares:
+
+```php
+<?php
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Alias;
+use function Attributes\Strictify\call;
+
+class Contact extends BaseModel
+{
+    public string $email;
+}
+
+function contact(#[Alias('form')] Contact $contactUsData): string
+{
+    return $contactUsData->email;
+}
+
+echo call('contact', ['form' => ['email' => 'a@b.c']]), "\n"; // a@b.c
+```
+
+A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under its field name. Errors raised while hydrating a parameter carry that field name as a dot-notation prefix: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`.
+
+A type hint that names a class which does not exist can never be satisfied, so the parameter reports it instead of passing the raw payload to the callable:
+
+```php
+<?php
+call('contact', ['form' => ['email' => 'a@b.c']]);
+// ValidationException: ['form' => ['The type hint class Unknown of parameter $contactUsData of contact() does not exist.']]
+```
 
 ## Dependencies
 
-Non-model parameters take a `$params` entry named after them, the next positional `$params` entry, a `$dependencies` entry named after them, then the next positional dependency — in that order:
+Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name, then the next positional dependency — in that order:
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A dependency holding a closure is a factory: `call()` invokes it and injects the result.
@@ -55,7 +84,7 @@ Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-i
 
 ## Sensitive parameters
 
-When the target's parameter is marked `#[\SensitiveParameter]`, `call()` keeps it out of the errors it raises itself: a missing required dependency is reported positionally (`No value provided for parameter 2 of login().`) instead of naming the parameter. Stack-trace redaction is unchanged — the engine replaces the argument with a `\SensitiveParameterValue` object in `getTrace()`/`getTraceAsString()` of any exception the callable throws, while the callable still receives the real value. The [calling functions guide](/guides/calling-functions/) shows the resulting trace frame.
+When the target's parameter is marked `#[\SensitiveParameter]`, `call()` keeps it out of the errors it raises itself: a missing required dependency is reported positionally (`No value provided for parameter 2 of login().`) instead of naming the parameter, and so is a type-hint class that does not exist. Stack-trace redaction is unchanged — the engine replaces the argument with a `\SensitiveParameterValue` object in `getTrace()`/`getTraceAsString()` of any exception the callable throws, while the callable still receives the real value. The [calling functions guide](/guides/calling-functions/) shows the resulting trace frame.
 
 ## Return value
 

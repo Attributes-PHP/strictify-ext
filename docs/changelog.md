@@ -32,6 +32,21 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   ```
 
 - A declared default fills a skipped parameter, and the arguments after it are passed by name. A variadic target receives the leftover positional entries of `$params` first, then those of `$dependencies`.
+- `call()` honours `#[Alias]` on a parameter. The parameter reads its `$params` entry under the alias name. Its errors are reported under the alias too, for models and dependencies alike. **BC note:** an aliased parameter no longer answers to its own name. Model errors carry their field name as a prefix again, so `{"age": [...]}` becomes `{"user.age": [...]}`.
+
+  ```php
+  call('contact', ['form' => ['email' => 'andre@example.com']]);   // #[Alias('form')] Contact $contactUsData
+  // ValidationException: ['form.email' => ['Must be ...']]
+  ```
+
+- A parameter whose type hint names a class that does not exist is reported as a field error. Such a hint can never be satisfied. The engine used to fail inside the call, on a library line.
+
+  ```php
+  call('contact', ['form' => ['email' => 'andre@example.com']]);
+  // ValidationException: ['form' => ['The type hint class Unknown of parameter $contactUsData of contact() does not exist.']]
+  ```
+
+- `call()` hydrates a model parameter whose class the run has not loaded yet. The hint resolves with autoloading, so a model reached only through the classmap still fills in.
 - `BaseConstraint` roots the two constraint kinds. `Constraint` extends it for a class the engine runs through `validate()`/`message()`, and `NativeConstraint` extends it for a built-in the extension implements in C. Both extend `Field`. `$constraint instanceof BaseConstraint` accepts every constraint; `NativeConstraint` alone narrows to the built-ins, so a userland class never matches it.
 
   ```php
