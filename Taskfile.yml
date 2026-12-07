@@ -50,6 +50,7 @@ tasks:
     deps:
       - _ensure-vendor
     cmds:
+      - ./vendor/bin/mago lint --fix tests/Integration
       - ./vendor/bin/mago format tests/Integration
 
   format:c:
