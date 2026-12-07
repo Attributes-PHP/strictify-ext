@@ -19,7 +19,7 @@
 
 - PHP 8.3 or later
 
-We aim to support versions that haven't reached their end-of-life.
+Every PHP version still in security support is supported.
 
 ## How it works?
 

@@ -69,7 +69,6 @@ In loose mode:
 
 `validate()` returns the passed `$model` instance with every property populated from `$rawData`. Values are written with the type declared on the property:
 
-- Scalars are coerced to the declared type in loose mode.
 - `DateTimeInterface`-typed properties hydrate from date strings such as `1994-01-01T09:00:00+00:00`.
 - Properties typed with a `BaseModel` class hydrate recursively from nested arrays — see [Nested models and arrays](/guides/nested-models/).
 - Enum-typed properties accept cases of that enum and coerce backing values (backed enums) or case names (pure enums) to the matching case in both modes — see [Enums](#enums).

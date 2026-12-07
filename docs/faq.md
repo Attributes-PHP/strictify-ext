@@ -25,7 +25,7 @@ Your input contains a key that resolves to no property of the model. Control thi
 
 `ValidationException::getErrors()` keys errors by dot-notation field path, so nested models and array elements report exactly where the failure happened. Paths use the resolved field name — the [alias](/guides/aliases/) when one is declared.
 
-## My payload uses `snake_case` but my properties are `camelCase`
+## Why does my `snake_case` payload not match my `camelCase` properties?
 
 Use `#[ModelConfigs(aliasGenerator: 'snake')]` on the model, or `#[Alias('...')]` on individual properties. See [Aliases and aliasGenerator](/guides/aliases/).
 

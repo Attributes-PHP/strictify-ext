@@ -71,7 +71,7 @@ Returns the passed `$model` instance with every property populated from `$rawDat
 
 ## Serializing back to an array
 
-`BaseModel::toDict()` returns the model's public properties as an array. See [toDict()](/toDict/) and the [serializing guide](/guides/serializing-models/).
+See [toDict()](/toDict/) and the [serializing guide](/guides/serializing-models/).
 
 ## See also
 

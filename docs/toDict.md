@@ -28,29 +28,7 @@ $array = $user->toDict();
 
 ## Field names
 
-By default the output is keyed by the raw PHP property names. Pass `useAlias: true` to key it by the resolved field names [validate()](/validate/) expects instead: [aliases](/guides/aliases/) and the `aliasGenerator` from `#[ModelConfigs]` are applied, and each nested model uses only its own generator (inherited at most from its parent class, never from the enclosing model). With `useAlias: true` the output therefore round-trips through `validate()`:
-
-```php
-<?php
-use Attributes\\Strictify\\Fields\\Alias;
-
-class User extends BaseModel
-{
-    #[Alias('user_name')]
-    public string $name;
-    public ?DateTime $birthday;
-}
-
-$user = validate(['user_name' => 'John', 'birthday' => '1994-01-01T09:00:00+00:00'], new User());
-
-$user->toDict();
-// ['name' => 'John', 'birthday' => '1994-01-01T09:00:00+00:00']
-
-$user->toDict(useAlias: true);
-// ['user_name' => 'John', 'birthday' => '1994-01-01T09:00:00+00:00']
-
-validate($user->toDict(useAlias: true), new User()); // works
-```
+By default the output is keyed by the raw PHP property names. Pass `useAlias: true` to key it by the resolved field names [validate()](/validate/) expects instead: [aliases](/guides/aliases/) and the `aliasGenerator` from `#[ModelConfigs]` are applied, and each nested model uses only its own generator (inherited at most from its parent class, never from the enclosing model). The output then round-trips through `validate()`. The [serializing models guide](/guides/serializing-models/) runs both forms.
 
 ## Value serialization
 
@@ -117,27 +95,7 @@ $agenda->toDict();
 
 ## Modes: `json` vs `php`
 
-The `$mode` argument controls how `DateTimeInterface` and enum values are serialized. Any other value throws a `ValueError`.
-
-```php
-<?php
-enum Level: string
-{
-    case Low = 'low';
-    case High = 'high';
-}
-
-class Task extends BaseModel
-{
-    public Level $level;
-    public ?DateTime $due;
-}
-
-$task = validate(['level' => 'high', 'due' => '2026-12-01T09:00:00+00:00'], new Task());
-
-$task->toDict();            // ['level' => 'high', 'due' => '2026-12-01T09:00:00+00:00']
-$task->toDict(mode: 'php'); // ['level' => Level::High, 'due' => DateTime ...]
-```
+The `$mode` argument controls how `DateTimeInterface` and enum values are serialized. Any other value throws a `ValueError`. The [serializing models guide](/guides/serializing-models/) shows both modes on the same model.
 
 ## See also
 

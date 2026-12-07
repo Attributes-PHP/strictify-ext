@@ -25,7 +25,7 @@ class User extends BaseModel
 
 Constraints compose: every constraint declared on a property runs, and each failing one reports its own error under the resolved field name (the `Alias` name, when one is declared). `ModelConfigs(stopAtFirstError: true)` aborts the run at the first error, as with type errors.
 
-Attribute constructor arguments are type-checked at construction — an argument the constructor signature rejects (`#[Between('a', 'b')]`) throws an `InvalidBaseModelException` on the first `validate()` call and keeps throwing on every call until the attribute is fixed. Arguments that satisfy the signature but can never behave usefully throw the same exception, see below.
+Attribute constructor arguments are type-checked at construction: an argument the constructor signature rejects (`#[Between('a', 'b')]`) throws an `InvalidBaseModelException`. Arguments that satisfy the signature but can never behave usefully throw the same exception — see below.
 
 ## Malformed constraint arguments
 
@@ -61,7 +61,7 @@ Because the rule runs during the field's first compile, the check is per model c
 
 ## Constraint and type-hint compatibility
 
-A constraint runs on the value the property's type hint produced, so a pair that cannot overlap is a malformed model definition too: the rule would fail every input. `validate()` throws an `InvalidBaseModelException` naming the attribute, the model class and the property, on the first call and on every later one.
+A constraint runs on the value the property's type hint produced, so a pair that cannot overlap is a malformed model definition too: the rule would fail every input.
 
 ```php
 <?php
@@ -804,7 +804,7 @@ Passes: `['y']`, `[1, 'y']`, `'say hello'`. Fails: `['a', 'b']`, `'nope'`, and a
 
 ## Value semantics
 
-- **Numeric constraints** (`Between`, `Max`, `Min`, `MultipleOf`, `Even`, `Odd`, `Positive`, `Negative`, `PrimeNumber`) apply to `int` and `float` values; any other type fails. `MultipleOf` compares integer pairs with integer modulo and float pairs with `fmod` plus a small tolerance, so `0.3` counts as a multiple of `0.1`. Only `0` is a multiple of `0`, and a negative divisor is allowed.
+- **Numeric constraints** (`Between`, `Max`, `Min`, `MultipleOf`, `Even`, `Odd`, `Positive`, `Negative`, `PrimeNumber`) apply to `int` and `float` values; any other type fails.
 - **String constraints** (`AlphaDash`, `Ascii`, `Regex`, `StartsWith`, `EndsWith`, `Ulid`, `Uuid`, `Email`, `Url`, `Domain`, `Ip`, `Iban`, `Isbn`, `CreditCard`, `Version`, `MacAddress`, `Alnum`, `Alpha`, `Digit`, `Xdigit`, `Slug`, `Base64`, `Json`, `HexRgbColor`) fail for non-string values. `StartsWith`/`EndsWith` accept numeric declared values and match them by their string representation.
 - **Membership constraints** (`In`, `Contains`) compare strictly: `In('1')` rejects the integer `1`. On arrays, `Contains` requires every declared value to be present; on strings, every declared value must appear as a substring. `ContainsAny` is the "at least one match" variant of the same check.
 - **`DateTime`** parses with the date extension in the declared format and timezone. `DateTimeInterface` instances pass as-is, an invalid timezone name throws an `InvalidBaseModelException` as a declaration argument (a `ValueError` when the object is built directly), and a date that does not exist (`1994-02-30`) is rejected instead of rolling over.

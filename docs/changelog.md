@@ -5,7 +5,7 @@ description: "Release notes for Strictify: new features, fixes and behavior chan
 
 # Changelog
 
-All notable changes to Strictify are documented here, newest first. Install the pure-PHP library with `composer require attributes-php/strictify`, or the extension with `pie install attributes-php/strictify-ext`.
+All notable changes to Strictify are documented here, newest first. See the [installation section](https://github.com/Attributes-PHP/strictify-ext#installation) to install either flavor.
 
 ## Unreleased
 
@@ -367,12 +367,16 @@ All notable changes to Strictify are documented here, newest first. Install the 
 
 ## Recent history
 
+### Changed
+
 - `#[Sensitive]` properties are masked as `***` in debug output: `var_dump()`, `print_r()`, `debug_zval_dump()`, and models inside exception traces. Property access, `json_encode()`, `serialize()` etc. keep the real values.
-- Restored string concatenation in `CallFunctionHooksUser::afterValidation`.
+- **BC note:** `ModelConfigs` `extra` now defaults to `null` and resolves per class. `'allow'` stores unknown keys as dynamic properties.
+- **BC note:** a `null` `ModelConfigs` `extra` now resolves per nested model class at validation time.
+
+### Added
+
 - `call()` respects `#[\SensitiveParameter]` on target parameters. Missing dependencies are reported positionally, and stack traces redact the argument.
 - New `#[Sensitive]` field attribute. `toDict()` omits it unless `includeSensitive: true`. The `{value}` error placeholder is redacted to `***`.
 - New `ModelConfigs::getDefaultErrorMessages()` static getter.
-- `ModelConfigs` `extra` now defaults to `null` and resolves per class. `'allow'` stores unknown keys as dynamic properties.
-- A `null` `ModelConfigs` `extra` now resolves per nested model class at validation time.
 
 See the [GitHub releases and pull requests](https://github.com/Attributes-PHP/strictify-ext/pulls?q=is%3Apr+is%3Amered) for the full history.

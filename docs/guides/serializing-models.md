@@ -26,7 +26,7 @@ print_r($user->toDict()); // Array ( [name] => John [age] => 30 )
 
 ## Field names: property names vs aliases
 
-By default the output is keyed by the **raw PHP property names**. Pass `useAlias: true` to key it by the resolved field names ([aliases](/guides/aliases/) and `aliasGenerator` are applied; each nested model uses only its own generator, never the enclosing model's) — the output then round-trips through `validate()`:
+By default the output is keyed by the **raw PHP property names**. Pass `useAlias: true` to key it by the resolved field names ([aliases](/guides/aliases/) and `aliasGenerator` are applied) — the output then round-trips through `validate()`:
 
 ```php
 <?php
@@ -54,12 +54,7 @@ validate($user->toDict(useAlias: true), new User()); // round-trips
 
 ## Value serialization
 
-- Scalars and arrays (including `Sequence`/`Dict` shapes) are returned as-is, recursing into nested elements.
-- `DateTimeInterface` values are formatted as ISO 8601 strings in the default `'json'` mode (`Y-m-d\TH:i:sP`), or with the format/timezone of a `#[DateTime]` constraint on the property.
-- Enum values serialize to their own value in `'json'` mode (backing value, or case name for pure enums) and stay case objects in `'php'` mode.
-- Nested `BaseModel` properties are serialized recursively, with the same `$mode`.
-- Properties marked with [`#[Sensitive]`](/guides/sensitive-data/) are omitted unless `includeSensitive: true` is passed (the flag propagates into nested models and arrays).
-- Uninitialized typed properties are omitted from the output.
+The [toDict() reference](/toDict/#value-serialization) lists what each value type becomes. The example below shows nesting, recursion and a `#[DateTime]` format together:
 
 ```php
 <?php

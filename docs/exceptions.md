@@ -18,7 +18,7 @@ description: "Reference for the exceptions Strictify throws: ValidationException
 | `TypeError` | `\TypeError` | `call()` receives a `$dependencies` value that is neither `array` nor `ArrayAccess`, registering a non-callable translator, an `ErrorTranslator` callable that returns something other than `?string`, a non-string `#[ErrorMessage]` value, or an attribute object constructed directly in userland with a wrong argument type |
 | `Error` | `\Error` | an unknown named argument in `#[ModelConfigs]` (`#[ModelConfigs(bogus: 1)]` → `Unknown named parameter $bogus`), or an `Error` thrown inside the callable or a dependency container, which propagates as-is. Neither is a `StrictifyThrowable`, so `catch (StrictifyThrowable $e)` misses them |
 
-`catch (StrictifyThrowable $e)` covers every error the extension raises on purpose: malformed models (`InvalidBaseModelException`, including the argument errors the attribute constructors raise, rewritten when the attribute is read from a declaration), failed validation, an exceeded nesting limit and an unbuildable `call()` argument list. `TypeError` remains for bad call arguments, a non-string `#[ErrorMessage]` value, an `ErrorTranslator` return value and plain `new Email(...)` construction in userland; `ValueError` for a `$maxDepth` below 1 and unusable constraint arguments in userland; `Error` covers an unknown named argument in `#[ModelConfigs]` and anything user code throws.
+`catch (StrictifyThrowable $e)` covers every error the extension raises on purpose; `ValueError`, `TypeError` and `Error` stay outside it.
 
 The four classes split like PHP's own: a failed validation extends `\Exception` (a data error, like `JsonException`), while a malformed model, an exceeded nesting limit and an unbuildable argument list extend the `\Error` family (programming errors, like `TypeError`). `catch (\Exception $e)` therefore no longer swallows a malformed model.
 
@@ -128,7 +128,7 @@ Optional parameters never reach it: the engine applies their declared defaults. 
 
 ## StrictifyThrowable
 
-`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all four classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods and no parent class of its own: `ValidationException` extends `\Exception`, while `InvalidBaseModelException`, `MaxDepthException` and `CallException` extend `\Error`, `\Error` and `\ArgumentCountError`.
+`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all four classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods of its own; the `Extends` column above lists each parent class.
 
 ## See also
 

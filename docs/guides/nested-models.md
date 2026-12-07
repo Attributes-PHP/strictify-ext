@@ -185,22 +185,13 @@ $model = validate(['list' => ['a', 'b'], 'map' => [7 => 'a']], new Tags());
 echo count($model->list), ' ', count($model->map), "\n"; // 2 1
 ```
 
-The same attributes compose with `new` expressions to describe nested arrays:
-
-```php
-<?php
-#[Sequence(of: new Union(T_STRING, T_INT, T_FLOAT))]
-public array $values;
-```
-
-Arguments of a composed `new` expression are validated at construction: an unsupported argument type and a string that names no loadable class, interface or enum both throw an `InvalidBaseModelException`.
+Arguments of a composed `new` expression, such as the `Sequence(of: new Union(...))` above, are validated at construction: an unsupported argument type and a string that names no loadable class, interface or enum both throw an `InvalidBaseModelException`.
 
 ## Recursion and the depth limit
 
 A self-referencing model (`public ?Node $child`) validates as deep as the payload goes. To keep a hostile payload from exhausting the C stack, `validate()` stops 512 nested model levels deep and throws a catchable `Attributes\Strictify\Exceptions\MaxDepthException`:
 
-```php
-<?php
+```text
 // MaxDepthException: Maximum validation nesting depth of 512 exceeded:
 //   the payload nests models or arrays too deeply.
 ```

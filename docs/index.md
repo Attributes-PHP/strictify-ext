@@ -54,20 +54,6 @@ $rawData ──▶ validate($rawData, new User())
 
 - PHP 8.3 or later
 
-## Installation
-
-Pick one flavor — they expose the same `Attributes\Strictify` API:
-
-```bash
-# Pure-PHP library — widest compatibility, runs anywhere Composer runs
-composer require attributes-php/strictify
-
-# C extension — maximum performance, for hosts you control
-pie install attributes-php/strictify-ext
-```
-
-New here? The [Quickstart](/quickstart/) takes under a minute.
-
 ## What's next
 
 - [Quickstart](/quickstart/) — install, first model, first validation error.
