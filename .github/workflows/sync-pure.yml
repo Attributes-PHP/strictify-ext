@@ -19,7 +19,7 @@ on:
       dry_run:
         description: Run the agent and the gate without pushing a branch or opening a pull request
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
