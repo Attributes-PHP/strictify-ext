@@ -58,13 +58,17 @@ echo call('contact', ['form' => ['email' => 'a@b.c']]), "\n"; // a@b.c
 
 A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under its field name. Errors raised while hydrating a parameter carry that field name as a dot-notation prefix: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`.
 
-A type hint that names a class which does not exist can never be satisfied, so the parameter reports it instead of passing the raw payload to the callable:
+A union hint that names exactly one `BaseModel` arm hydrates it: `Contact|Unknown $value` reads a params array like `Contact $value`. A payload that belongs to another arm of the hint is passed through untouched.
+
+A type hint that names a class which does not exist can never be satisfied, so the parameter reports it instead of passing the raw payload to the callable. The check covers every arm of a union, an intersection and a DNF group, one message per missing class:
 
 ```php
 <?php
 call('contact', ['form' => ['email' => 'a@b.c']]);
 // ValidationException: ['form' => ['The type hint class Unknown of parameter $contactUsData of contact() does not exist.']]
 ```
+
+A nullable hint still accepts `null`; it reports its missing class only once it is given a non-null value.
 
 ## Dependencies
 

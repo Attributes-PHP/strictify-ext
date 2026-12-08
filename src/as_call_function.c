@@ -34,11 +34,29 @@ typedef struct {
     bool owned;
 } as_dependency;
 
+/*
+ * The class arms of a parameter type hint, resolved once before a value is
+ * looked up.
+ *
+ * $model is the single BaseModel arm to hydrate: the class of a plain class
+ * hint, or the only model arm of a union. $missing owns the class names of a
+ * hint no non-null value can satisfy, so the caller can report them.
+ */
+typedef struct {
+    zend_class_entry *model;
+    bool model_from_union;
+    zval missing;
+    bool unsatisfiable;
+    bool nullable;
+} as_parameter_hint;
+
 static bool target_has_user_arg_info(const zend_function *function);
 static bool parameter_is_sensitive(const zend_function *function, uint32_t index);
 static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, zval *aliases);
-static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_class_entry *scope, zend_string **missing_class);
-static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zend_string *class_name, const char *raw_name, const char *callable_name);
+static void hint_init(as_parameter_hint *hint);
+static void hint_release(as_parameter_hint *hint);
+static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_entry *scope, as_parameter_hint *hint);
+static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zval *class_names, const char *raw_name, const char *callable_name);
 static void as_dependency_release(as_dependency *dependency);
 static bool array_access_offset_call(as_dependencies *dependencies, const char *method, zval *offset, zval *retval);
 static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, as_dependency *dependency);
@@ -121,23 +139,12 @@ static zend_string *parameter_field_name(const zend_function *function, uint32_t
 }
 
 /*
- * Resolves the class entry of a userland parameter type hint, or NULL when the
- * parameter has no single class type.
- *
- * $missing_class receives the class name of a hint that does not resolve, so
- * the caller can report it: no value can satisfy such a hint. A nullable hint
- * is left alone, since null still satisfies it.
+ * Resolves a class name the way the engine resolves a type hint: `self` and
+ * `parent` against the declaring scope, every other name with autoloading, so
+ * a model the run has not loaded yet still resolves.
  */
-static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_class_entry *scope, zend_string **missing_class)
+static zend_class_entry *resolve_hint_class(zend_string *name, zend_class_entry *scope)
 {
-    *missing_class = NULL;
-
-    if (!ZEND_TYPE_IS_SET(arg_info->type) || ZEND_TYPE_HAS_LIST(arg_info->type) || !ZEND_TYPE_HAS_NAME(arg_info->type)) {
-        return NULL;
-    }
-
-    zend_string *name = ZEND_TYPE_NAME(arg_info->type);
-
     if (zend_string_equals_literal_ci(name, "self")) {
         return scope;
     }
@@ -148,23 +155,209 @@ static zend_class_entry *parameter_class_ce(const zend_arg_info *arg_info, zend_
 
     /* zend_lookup_class_ex() honours the CE cache of the hint and autoloads, so
      * a model the run has not loaded yet still hydrates */
-    zend_class_entry *ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
-
-    if (ce == NULL && EG(exception) == NULL && !ZEND_TYPE_ALLOW_NULL(arg_info->type)) {
-        *missing_class = name;
-    }
-
-    return ce;
+    return zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
 }
 
 /*
- * Reports a parameter whose type hint names a class that does not exist.
- *
- * No value can satisfy such a hint, so the parameter fails like any other
- * field instead of reaching the callable and making the engine raise a
- * TypeError that points at library internals.
+ * Whether one arm of a hint accepts a non-null value. A class name that does
+ * not resolve cannot, so it is added to $missing for the caller to report. A
+ * null-only arm accepts no non-null value either, but it names no class.
  */
-static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zend_string *class_name, const char *raw_name, const char *callable_name)
+static bool named_arm_satisfiable(zend_type type, zend_class_entry *scope, zval *missing)
+{
+    if (ZEND_TYPE_HAS_NAME(type)) {
+        zend_string *name = ZEND_TYPE_NAME(type);
+
+        if (resolve_hint_class(name, scope) != NULL) {
+            return true;
+        }
+
+        if (EG(exception) == NULL) {
+            add_next_index_str(missing, zend_string_copy(name));
+        }
+
+        return false;
+    }
+
+    return (ZEND_TYPE_PURE_MASK(type) & ~MAY_BE_NULL) != 0;
+}
+
+/* Every member of an intersection must resolve: the value has to be an
+ * instance of all of them. */
+static bool intersection_satisfiable(zend_type type, zend_class_entry *scope, zval *missing)
+{
+    bool satisfiable = true;
+    const zend_type *member;
+
+    ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), member)
+    {
+        if (!named_arm_satisfiable(*member, scope, missing)) {
+            satisfiable = false;
+        }
+
+        if (EG(exception) != NULL) {
+            return true;
+        }
+    }
+    ZEND_TYPE_LIST_FOREACH_END();
+
+    return satisfiable;
+}
+
+/* Any single arm of a union satisfies the whole hint */
+static bool union_satisfiable(zend_type type, zend_class_entry *scope, zval *missing)
+{
+    /* The builtin arms of a type list live in its mask, not in its members */
+    bool satisfiable = (ZEND_TYPE_PURE_MASK(type) & ~MAY_BE_NULL) != 0;
+    const zend_type *arm;
+
+    ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), arm)
+    {
+        const bool arm_satisfiable = ZEND_TYPE_IS_INTERSECTION(*arm) ? intersection_satisfiable(*arm, scope, missing) : named_arm_satisfiable(*arm, scope, missing);
+
+        if (arm_satisfiable) {
+            satisfiable = true;
+        }
+
+        if (EG(exception) != NULL) {
+            return true;
+        }
+    }
+    ZEND_TYPE_LIST_FOREACH_END();
+
+    return satisfiable;
+}
+
+/*
+ * The only BaseModel arm of a union, or NULL when it names none or more than
+ * one: an array payload then hydrates one model without ambiguity.
+ */
+static zend_class_entry *union_model_arm(zend_type type, zend_class_entry *scope)
+{
+    zend_class_entry *model = NULL;
+    uint32_t models = 0;
+    const zend_type *arm;
+
+    ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), arm)
+    {
+        if (ZEND_TYPE_IS_INTERSECTION(*arm) || !ZEND_TYPE_HAS_NAME(*arm)) {
+            continue;
+        }
+
+        zend_class_entry *ce = resolve_hint_class(ZEND_TYPE_NAME(*arm), scope);
+
+        if (EG(exception) != NULL) {
+            return NULL;
+        }
+
+        if (ce != NULL && instanceof_function(ce, AS_BaseModel_ce)) {
+            model = ce;
+            models++;
+        }
+    }
+    ZEND_TYPE_LIST_FOREACH_END();
+
+    return models == 1 ? model : NULL;
+}
+
+static void hint_init(as_parameter_hint *hint)
+{
+    hint->model = NULL;
+    hint->model_from_union = false;
+    hint->unsatisfiable = false;
+    hint->nullable = false;
+    ZVAL_UNDEF(&hint->missing);
+}
+
+static void hint_release(as_parameter_hint *hint)
+{
+    if (Z_TYPE(hint->missing) != IS_UNDEF) {
+        zval_ptr_dtor(&hint->missing);
+        ZVAL_UNDEF(&hint->missing);
+    }
+}
+
+/*
+ * Resolves the class arms of a userland parameter type hint before any value is
+ * looked up: the model to hydrate and the class names that do not exist.
+ *
+ * A hint no non-null value can satisfy is reported instead of passing the raw
+ * payload to the callable, which would only make the engine raise a TypeError
+ * that points at library internals. A nullable hint still accepts null, so its
+ * missing classes are reported only once a non-null value is chosen.
+ */
+static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_entry *scope, as_parameter_hint *hint)
+{
+    if (!ZEND_TYPE_IS_SET(arg_info->type)) {
+        return;
+    }
+
+    const zend_type type = arg_info->type;
+    hint->nullable = ZEND_TYPE_ALLOW_NULL(type);
+
+    if (ZEND_TYPE_HAS_LIST(type)) {
+        zval missing;
+        array_init(&missing);
+
+        const bool intersection = ZEND_TYPE_IS_INTERSECTION(type);
+        const bool satisfiable = intersection ? intersection_satisfiable(type, scope, &missing) : union_satisfiable(type, scope, &missing);
+
+        if (satisfiable) {
+            if (!intersection && EG(exception) == NULL) {
+                hint->model = union_model_arm(type, scope);
+                hint->model_from_union = hint->model != NULL;
+            }
+
+            zval_ptr_dtor(&missing);
+            return;
+        }
+
+        hint->missing = missing;
+        hint->unsatisfiable = true;
+        return;
+    }
+
+    if (!ZEND_TYPE_HAS_NAME(type)) {
+        return;
+    }
+
+    zend_string *name = ZEND_TYPE_NAME(type);
+    zend_class_entry *ce = resolve_hint_class(name, scope);
+
+    if (EG(exception) != NULL) {
+        return;
+    }
+
+    /* A lonely class arm may share the hint with builtin arms, which the engine
+     * folds into the type mask instead of building a type list */
+    const bool builtin_arm = (ZEND_TYPE_PURE_MASK(type) & ~MAY_BE_NULL) != 0;
+
+    if (ce != NULL) {
+        if (instanceof_function(ce, AS_BaseModel_ce)) {
+            hint->model = ce;
+            hint->model_from_union = builtin_arm;
+        }
+        return;
+    }
+
+    if (builtin_arm) {
+        return;
+    }
+
+    array_init(&hint->missing);
+    add_next_index_str(&hint->missing, zend_string_copy(name));
+    hint->unsatisfiable = true;
+}
+
+/*
+ * Reports the class names of a parameter whose type hint no non-null value can
+ * satisfy, one message each.
+ *
+ * No value can satisfy such a hint, so the parameter fails like any other field
+ * instead of reaching the callable and making the engine raise a TypeError that
+ * points at library internals.
+ */
+static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zval *class_names, const char *raw_name, const char *callable_name)
 {
     zval errors;
     array_init(&errors);
@@ -174,13 +367,28 @@ static bool report_missing_class_error(const zend_function *function, uint32_t i
 
     /* A #[\SensitiveParameter] parameter is reported positionally: the named
      * message would disclose the parameter name in the error. */
-    if (raw_name != NULL && !parameter_is_sensitive(function, index)) {
-        add_next_index_str(&error_list, zend_strpprintf(0, "The type hint class %s of parameter $%s of %s() does not exist.", ZSTR_VAL(class_name), raw_name, callable_name));
+    const bool named = raw_name != NULL && !parameter_is_sensitive(function, index);
+
+    zval *class_name;
+    ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(class_names), class_name)
+    {
+        if (named) {
+            add_next_index_str(&error_list, zend_strpprintf(0, "The type hint class %s of parameter $%s of %s() does not exist.", Z_STRVAL_P(class_name), raw_name, callable_name));
+        } else {
+            add_next_index_str(&error_list, zend_strpprintf(0, "The type hint class %s of parameter %u of %s() does not exist.", Z_STRVAL_P(class_name), (unsigned)(index + 1), callable_name));
+        }
+    }
+    ZEND_HASH_FOREACH_END();
+
+    zval *first = zend_hash_index_find(Z_ARRVAL_P(class_names), 0);
+    zend_string *key = field_name != NULL ? field_name : (first != NULL ? Z_STR_P(first) : NULL);
+
+    if (key != NULL) {
+        zend_hash_update(Z_ARRVAL(errors), key, &error_list);
     } else {
-        add_next_index_str(&error_list, zend_strpprintf(0, "The type hint class %s of parameter %u of %s() does not exist.", ZSTR_VAL(class_name), (unsigned)(index + 1), callable_name));
+        zval_ptr_dtor(&error_list);
     }
 
-    zend_hash_update(Z_ARRVAL(errors), field_name != NULL ? field_name : class_name, &error_list);
     as_throw_validation_exception(&errors);
     zval_ptr_dtor(&errors);
 
@@ -433,15 +641,30 @@ static void arguments_push(as_arguments *arguments, zval *value, const char *nam
 }
 
 /*
+ * Whether a model parameter took the argument. A payload may belong to another
+ * arm of a union hint, which leaves the generic parameter path to place it.
+ */
+typedef enum {
+    AS_MODEL_ARGUMENT_PUSHED,
+    AS_MODEL_ARGUMENT_UNHANDLED,
+    AS_MODEL_ARGUMENT_FAILED,
+} as_model_argument_result;
+
+/*
  * The raw data of a model parameter: the params entry named after its field,
  * the next positional params entry, or a dependency named after its field. No
  * source at all is reported as a type error on the parameter, like any other
  * payload that is not an array or an instance of the model class.
  *
+ * $union_arm marks a model that is one arm of a union hint: a payload that is
+ * not an array may belong to another arm, so it is passed through untouched
+ * and a missing payload is left to the generic parameter path.
+ *
  * $field_name is the name the parameter reads its payload from and the prefix
  * of the errors the hydration raises.
  */
-static bool model_argument(as_params *params, as_dependencies *dependencies, zend_string *field_name, zend_class_entry *ce, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
+static as_model_argument_result
+model_argument(as_params *params, as_dependencies *dependencies, zend_string *field_name, zend_class_entry *ce, bool union_arm, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
 {
     zval *raw = params_named(params, field_name);
 
@@ -458,14 +681,18 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
         if (fetch_dependency_by_name(dependencies, field_name, &fetched)) {
             if (!dependency_value(&fetched.value, &dependency)) {
                 as_dependency_release(&fetched);
-                return false;
+                return AS_MODEL_ARGUMENT_FAILED;
             }
             as_dependency_release(&fetched);
             has_dependency = true;
             raw = &dependency;
         } else if (UNEXPECTED(EG(exception) != NULL)) {
-            return false;
+            return AS_MODEL_ARGUMENT_FAILED;
         }
+    }
+
+    if (raw == NULL && union_arm) {
+        return AS_MODEL_ARGUMENT_UNHANDLED;
     }
 
     if (raw != NULL && Z_TYPE_P(raw) == IS_OBJECT && instanceof_function(Z_OBJCE_P(raw), ce)) {
@@ -474,7 +701,16 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
         }
-        return true;
+        return AS_MODEL_ARGUMENT_PUSHED;
+    }
+
+    if (raw != NULL && union_arm && Z_TYPE_P(raw) != IS_ARRAY) {
+        // Another arm of the union hint may accept the payload
+        arguments_push(arguments, raw, raw_name, raw_name_len);
+        if (has_dependency) {
+            zval_ptr_dtor(&dependency);
+        }
+        return AS_MODEL_ARGUMENT_PUSHED;
     }
 
     if (raw == NULL || Z_TYPE_P(raw) != IS_ARRAY) {
@@ -494,7 +730,7 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
         }
-        return false;
+        return AS_MODEL_ARGUMENT_FAILED;
     }
 
     zval model;
@@ -504,7 +740,7 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
         }
-        return false;
+        return AS_MODEL_ARGUMENT_FAILED;
     }
 
     const zend_result hydrated = as_hydrate_model(raw, &model, field_name);
@@ -514,13 +750,13 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
 
     if (hydrated == FAILURE) {
         zval_ptr_dtor(&model);
-        return false;
+        return AS_MODEL_ARGUMENT_FAILED;
     }
 
     arguments_push(arguments, &model, raw_name, raw_name_len);
     zval_ptr_dtor(&model);
 
-    return true;
+    return AS_MODEL_ARGUMENT_PUSHED;
 }
 
 /*
@@ -535,6 +771,11 @@ static bool model_argument(as_params *params, as_dependencies *dependencies, zen
  * skipped optional parameter falls back to its declared default, and the
  * arguments after it are passed by name. Leftover positional entries feed a
  * variadic target.
+ *
+ * A hint no non-null value can satisfy is reported before the callable runs,
+ * under the parameter's field name, for every hint shape: a plain class, a
+ * union, an intersection or a DNF group. A nullable hint is reported only once
+ * it is given a non-null value.
  */
 static bool build_call_arguments(zend_function *function, zval *params_source, as_dependencies *dependencies, as_arguments *arguments)
 {
@@ -548,7 +789,18 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
     zval aliases;
     ZVAL_UNDEF(&aliases);
 
+    /* The class arms of the parameter being processed; released before the
+     * next parameter, and after the loop for the last one */
+    as_parameter_hint hint;
+    bool hint_active = false;
+
     for (uint32_t i = 0; i < function->common.num_args; i++) {
+        if (hint_active) {
+            hint_release(&hint);
+            hint_active = false;
+        }
+        hint_init(&hint);
+
         zend_string *name = NULL;
         const char *raw_name = NULL;
         size_t raw_name_len = 0;
@@ -580,20 +832,28 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
-            zend_string *missing_class = NULL;
-            zend_class_entry *ce = parameter_class_ce(&function->common.arg_info[i], function->common.scope, &missing_class);
+            resolve_parameter_hint(&function->common.arg_info[i], function->common.scope, &hint);
+            hint_active = true;
 
-            if (UNEXPECTED(missing_class != NULL)) {
-                result = report_missing_class_error(function, i, field_name, missing_class, raw_name, callable_name);
+            if (UNEXPECTED(EG(exception) != NULL)) {
+                result = false;
                 break;
             }
 
-            if (ce != NULL && instanceof_function(ce, AS_BaseModel_ce)) {
-                if (!model_argument(&params, dependencies, field_name, ce, arguments, raw_name, raw_name_len)) {
+            if (hint.unsatisfiable && !hint.nullable) {
+                result = report_missing_class_error(function, i, field_name, &hint.missing, raw_name, callable_name);
+                break;
+            }
+
+            if (hint.model != NULL) {
+                const as_model_argument_result model_result = model_argument(&params, dependencies, field_name, hint.model, hint.model_from_union, arguments, raw_name, raw_name_len);
+                if (model_result == AS_MODEL_ARGUMENT_FAILED) {
                     result = false;
                     break;
                 }
-                continue;
+                if (model_result == AS_MODEL_ARGUMENT_PUSHED) {
+                    continue;
+                }
             }
         }
 
@@ -604,6 +864,11 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         }
 
         if (value != NULL) {
+            if (hint.unsatisfiable && Z_TYPE_P(value) != IS_NULL) {
+                result = report_missing_class_error(function, i, field_name, &hint.missing, raw_name, callable_name);
+                break;
+            }
+
             arguments_push(arguments, value, raw_name, raw_name_len);
             continue;
         }
@@ -622,6 +887,13 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             if (!dependency_value(&dependency.value, &resolved)) {
                 as_dependency_release(&dependency);
                 result = false;
+                break;
+            }
+
+            if (hint.unsatisfiable && Z_TYPE(resolved) != IS_NULL) {
+                zval_ptr_dtor(&resolved);
+                as_dependency_release(&dependency);
+                result = report_missing_class_error(function, i, field_name, &hint.missing, raw_name, callable_name);
                 break;
             }
 
@@ -677,6 +949,10 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         if (UNEXPECTED(EG(exception) != NULL)) {
             result = false;
         }
+    }
+
+    if (hint_active) {
+        hint_release(&hint);
     }
 
     if (Z_TYPE(aliases) != IS_UNDEF) {
