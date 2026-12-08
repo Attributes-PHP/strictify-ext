@@ -98,6 +98,10 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `dict` | `268435456` |
 | `object` | `256` |
 
+### `Attributes\Strictify\Depends` — readonly class
+
+- Attribute: yes
+
 ## `Attributes\Strictify\Exceptions`
 
 ### `Attributes\Strictify\Exceptions\StrictifyThrowable` — interface extends `\Throwable`

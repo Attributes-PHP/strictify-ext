@@ -45,6 +45,10 @@ No. The model class is compiled once per request (field names, constraints, type
 
 The library is a plain Composer package (`composer require attributes-php/strictify`); without Composer, clone the repository and wire up its PSR-4 autoloader manually. The extension is distributed through PIE (`pie install attributes-php/strictify-ext`); to build it from source: `phpize && ./configure --enable-attributes-strictify && make`, then load `modules/attributes_strictify.so`. See [DEVELOPMENT.md](https://github.com/Attributes-PHP/strictify-ext/blob/main/DEVELOPMENT.md).
 
+## Why is my closure dependency injected instead of being called?
+
+Only a closure tagged `#[Depends]` is a factory that `call()` invokes; any other closure is injected as the value itself. Add the marker to the closure, or to the function or method it is built from. The [call() reference](/call/) shows both outcomes.
+
 ## Where do I report bugs or request features?
 
 Open an issue on the GitHub repository of the flavor you use: [attributes-php/strictify](https://github.com/Attributes-PHP/strictify/issues) (library) or [attributes-php/strictify-ext](https://github.com/Attributes-PHP/strictify-ext/issues) (extension).

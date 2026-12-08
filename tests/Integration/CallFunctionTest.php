@@ -7,6 +7,7 @@ namespace Attributes\Strictify\Tests\Integration;
 use ArrayAccess;
 use ArrayObject;
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Depends;
 use Attributes\Strictify\Exceptions\CallException;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
@@ -15,6 +16,7 @@ use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\LazyHydrationModel;
 use Attributes\Strictify\Type;
+use Closure;
 use Error;
 use stdClass;
 use TypeError;
@@ -161,6 +163,17 @@ function call_function_takes_optional_id(CallFunctionUser $user, int $id = 0): s
 function call_function_takes_variadic(string ...$values): array
 {
     return $values;
+}
+
+function call_function_takes_closure(Closure $factory): Closure
+{
+    return $factory;
+}
+
+#[Depends]
+function call_function_depends_factory(): int
+{
+    return 20;
 }
 
 function call_function_takes_service(stdClass $logger): string
@@ -579,13 +592,33 @@ describe('call function params and dependency resolution', function () {
         expect($result)->toBe('Andre');
     });
 
-    it('calls a closure dependency and injects the result', function () {
+    it('calls a closure dependency tagged with #[Depends] and injects the result', function () {
         $result = call(
             'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
             [['name' => 'Andre', 'age' => 30]],
-            ['id' => static fn (): int => 20],
+            ['id' => #[Depends] static fn (): int => 20],
         );
         expect($result)->toBe('Andre#20');
+    });
+
+    it('treats a closure built from a #[Depends] function as a factory', function () {
+        $result = call(
+            'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
+            [['name' => 'Andre', 'age' => 30]],
+            ['id' => call_function_depends_factory(...)],
+        );
+        expect($result)->toBe('Andre#20');
+    });
+
+    it('injects an untagged closure dependency as the value itself', function () {
+        $factory = static fn (): int => 20;
+
+        $result = call(
+            'Attributes\Strictify\Tests\Integration\call_function_takes_closure',
+            [],
+            ['factory' => $factory],
+        );
+        expect($result)->toBe($factory);
     });
 
     it('injects a non-closure dependency value as it is', function () {

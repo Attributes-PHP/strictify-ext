@@ -11,6 +11,19 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `Attributes\Strictify\Depends`: a marker attribute for functions and methods. It takes no arguments. `call()` reads it to decide whether a dependency holding a closure is a factory. Declaring it on any other target is a compile-time error.
+
+  ```php
+  #[Depends]
+  function registerUser(): void {}
+
+  class Handler
+  {
+      #[Depends]
+      public function handle(): void {}
+  }
+  ```
+
 - `call()` resolves every parameter from `$params` first: the entry named after the parameter, then the positional entries in declaration order. A parameter with no `$params` entry takes a dependency named after it, then the next positional dependency. **BC note:** a `BaseModel` parameter used to hydrate from the whole `$params` array; it now reads the entry named after it or the next positional entry. A flat payload must be keyed by the parameter name, or wrapped in a list.
 
   ```php
@@ -25,10 +38,11 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   // ValidationException: ['user' => ['Must be Attributes\Strictify\Tests\Integration\User']]
   ```
 
-- A dependency holding a closure is a factory: `call()` invokes it and injects the result. Any other dependency value is injected as it is.
+- A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself, so a callable can be a dependency value.
 
   ```php
-  call('registerUser', [['name' => 'Andre']], ['id' => static fn (): int => 20]);
+  call('registerUser', [['name' => 'Andre']], ['id' => #[Depends] static fn (): int => 20]); // $id = 20
+  call('subscribe', [['email' => 'a@b.c']], ['notifier' => static fn (): int => 20]);         // $notifier = the Closure
   ```
 
 - A declared default fills a skipped parameter, and the arguments after it are passed by name. A variadic target receives the leftover positional entries of `$params` first, then those of `$dependencies`.

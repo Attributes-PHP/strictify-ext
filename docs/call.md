@@ -71,10 +71,25 @@ call('contact', ['form' => ['email' => 'a@b.c']]);
 Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name, then the next positional dependency — in that order:
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
-- A dependency holding a closure is a factory: `call()` invokes it and injects the result.
+- A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter throws a `CallException` (an `ArgumentCountError` subclass): `No value provided for parameter $second of registerUser().`.
 - Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
+
+The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
+
+```php
+<?php
+use Attributes\Strictify\Depends;
+
+// tagged: call() invokes the closure and injects the result
+call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']], ['id' => #[Depends] fn (): int => 20]);
+// $id = 20
+
+// untagged: the closure itself is the value
+call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]);
+// $notifier = the Closure
+```
 
 ## Lazy ArrayAccess containers
 

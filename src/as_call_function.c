@@ -43,6 +43,7 @@ static void as_dependency_release(as_dependency *dependency);
 static bool array_access_offset_call(as_dependencies *dependencies, const char *method, zval *offset, zval *retval);
 static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, as_dependency *dependency);
 static bool fetch_next_positional_dependency(as_dependencies *dependencies, as_dependency *dependency);
+static bool closure_is_depends(zend_object *closure);
 
 /*
  * Whether the target's arg_info uses the userland layout (zend_arg_info
@@ -346,12 +347,30 @@ static zval *params_next_positional(as_params *params)
 }
 
 /*
- * A dependency holding a closure is a factory: it is called and its result is
- * injected. Any other value is injected as it is.
+ * Whether the closure's function carries #[Depends], the marker that turns a
+ * closure dependency into a factory. A closure built from a named function or
+ * method (Closure::fromCallable(), first-class callable syntax) reports that
+ * declaration's attributes, so the marker on the declaration counts too.
+ */
+static bool closure_is_depends(zend_object *closure)
+{
+    const zend_function *function = zend_get_closure_method_def(closure);
+
+    if (function == NULL || function->common.attributes == NULL) {
+        return false;
+    }
+
+    return zend_get_attribute_str(function->common.attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1) != NULL;
+}
+
+/*
+ * A dependency holding a #[Depends] closure is a factory: it is called and its
+ * result is injected. Any other value, an untagged closure included, is
+ * injected as it is: the closure is the value.
  */
 static bool dependency_value(zval *value, zval *out)
 {
-    if (Z_TYPE_P(value) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(value), zend_ce_closure)) {
+    if (Z_TYPE_P(value) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(value), zend_ce_closure) || !closure_is_depends(Z_OBJ_P(value))) {
         ZVAL_COPY(out, value);
         return true;
     }

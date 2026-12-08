@@ -60,10 +60,36 @@ echo call('signup', ['form' => ['email' => 'a@b.c']], ['mailer' => $mailer]), "\
 Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or any `ArrayAccess` container), then the next positional dependency:
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
-- A dependency holding a closure is a factory: `call()` invokes it and injects the result.
+- A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter throws a `CallException` (an `ArgumentCountError` subclass): `No value provided for parameter $second of registerUser().`
 - Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
+
+The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\Depends;
+use function Attributes\Strictify\call;
+
+function registerUser(string $name, int $id): string
+{
+    return "{$name}#{$id}";
+}
+
+function chooseStrategy(Closure $strategy): Closure
+{
+    return $strategy;
+}
+
+// tagged: call() invokes the closure and injects the result
+echo call('registerUser', ['name' => 'Andre'], ['id' => #[Depends] fn (): int => 20]), "\n"; // Andre#20
+
+// untagged: the closure itself is the value
+$strategy = fn (): int => 20;
+echo call('chooseStrategy', [], ['strategy' => $strategy]) === $strategy ? 'same closure' : 'not the closure', "\n"; // same closure
+```
 
 ```php
 <?php
