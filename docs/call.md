@@ -93,7 +93,49 @@ call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]);
 
 ## Lazy ArrayAccess containers
 
-Instead of an array, pass any `ArrayAccess` instance — `ArrayObject` or a lazy DI container. The container is only asked for the dependencies the call actually consumes: `offsetGet()` runs solely for parameters that look a value up by name or position, so a service inside a lazy container is constructed only when a parameter needs it. The [calling functions guide](/guides/calling-functions/) runs one.
+Instead of an array, pass any `ArrayAccess` instance — `ArrayObject` or a lazy DI container. The container is only asked for the dependencies the call actually consumes: `offsetGet()` runs solely for parameters that look a value up by name or position, so a service inside a lazy container is constructed only when a parameter needs it.
+
+```php
+<?php
+// doctest: run
+use function Attributes\Strictify\call;
+
+class LazyContainer implements ArrayAccess
+{
+    public array $built = [];
+
+    public function __construct(private array $factories) {}
+
+    public function offsetExists(mixed $offset): bool
+    {
+        return isset($this->factories[$offset]);
+    }
+
+    public function offsetGet(mixed $offset): mixed
+    {
+        $this->built[] = $offset;
+
+        return ($this->factories[$offset])();
+    }
+
+    public function offsetSet(mixed $offset, mixed $value): void {}
+
+    public function offsetUnset(mixed $offset): void {}
+}
+
+$container = new LazyContainer([
+    'logger' => fn (): stdClass => (object) ['name' => 'app'],
+    'mailer' => fn (): stdClass => (object) ['name' => 'smtp'],
+]);
+
+function ship(stdClass $logger): string
+{
+    return "shipping with {$logger->name}";
+}
+
+echo call('ship', [], $container), "\n";    // shipping with app
+echo implode(', ', $container->built), "\n"; // logger
+```
 
 Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-is. Passing anything other than an `array` or `ArrayAccess` (an integer, a plain object, a string) throws a `TypeError`.
 

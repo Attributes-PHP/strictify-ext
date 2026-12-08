@@ -113,14 +113,41 @@ Instead of an array, pass any `ArrayAccess` instance — `ArrayObject` or a lazy
 // doctest: run
 use function Attributes\Strictify\call;
 
-$container = new ArrayObject(['logger' => (object) ['name' => 'app']]);
+class LazyContainer implements ArrayAccess
+{
+    public array $built = [];
+
+    public function __construct(private array $factories) {}
+
+    public function offsetExists(mixed $offset): bool
+    {
+        return isset($this->factories[$offset]);
+    }
+
+    public function offsetGet(mixed $offset): mixed
+    {
+        $this->built[] = $offset;
+
+        return ($this->factories[$offset])();
+    }
+
+    public function offsetSet(mixed $offset, mixed $value): void {}
+
+    public function offsetUnset(mixed $offset): void {}
+}
+
+$container = new LazyContainer([
+    'logger' => fn (): stdClass => (object) ['name' => 'app'],
+    'mailer' => fn (): stdClass => (object) ['name' => 'smtp'],
+]);
 
 function ship(stdClass $logger): string
 {
     return "shipping with {$logger->name}";
 }
 
-echo call('ship', [], $container), "\n"; // shipping with app
+echo call('ship', [], $container), "\n";    // shipping with app
+echo implode(', ', $container->built), "\n"; // logger
 ```
 
 Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-is. Passing anything other than an `array` or `ArrayAccess` throws a `TypeError`.
