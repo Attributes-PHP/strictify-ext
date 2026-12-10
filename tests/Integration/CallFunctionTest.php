@@ -8,6 +8,7 @@ use ArrayAccess;
 use ArrayObject;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Depends;
+use Attributes\Strictify\ErrorTranslator;
 use Attributes\Strictify\Exceptions\CallException;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
@@ -665,16 +666,42 @@ describe('call function dependencies', function () {
         expect($result)->toBe('xdefault');
     });
 
-    it('throws a CallException when a required dependency is missing', function () {
-        call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_two_dependencies',
-            [],
-            ['first' => new stdClass],
-        );
-    })->throws(
-        CallException::class,
-        'No value provided for parameter $second of Attributes\Strictify\Tests\Integration\call_function_takes_two_dependencies().',
-    );
+    it('reports a required dependency missing from the call as a field error', function () {
+        try {
+            call(
+                'Attributes\Strictify\Tests\Integration\call_function_takes_two_dependencies',
+                [],
+                ['first' => new stdClass],
+            );
+            expect(false)->toBeTrue('ValidationException expected');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['second' => ['Field is required']]);
+        }
+    });
+
+    it('reports a missing parameter of a closure as a field error', function () {
+        try {
+            call(fn (int $id) => $id, []);
+            expect(false)->toBeTrue('ValidationException expected');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['id' => ['Field is required']]);
+        }
+    });
+
+    it('translates the required error of a missing parameter through the catalogue', function () {
+        ErrorTranslator::set(function (?string $key, string $message): ?string {
+            return $key === 'required' ? 'O campo é obrigatório' : null;
+        });
+
+        try {
+            call(fn (int $id) => $id, []);
+            expect(false)->toBeTrue('ValidationException expected');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['id' => ['O campo é obrigatório']]);
+        } finally {
+            ErrorTranslator::set(fn (?string $key, string $message): ?string => null);
+        }
+    });
 
     it('passes the leftover positional dependencies to a variadic target', function () {
         $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_variadic', [], ['a', 'b', 'c']);
@@ -893,9 +920,14 @@ describe('call function argument building', function () {
         call('Attributes\\Strictify\\Tests\\Integration\\call_function_throws', []);
     })->throws(Error::class, 'callable failure');
 
-    it('names the parameter of an internal function that misses a required argument', function () {
-        call('str_repeat', [], ['x']);
-    })->throws(CallException::class, 'No value provided for parameter $times of str_repeat().');
+    it('reports a missing argument of an internal function under the parameter name', function () {
+        try {
+            call('str_repeat', [], ['x']);
+            expect(false)->toBeTrue('ValidationException expected');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['times' => ['Field is required']]);
+        }
+    });
 });
 
 describe('call function sensitive parameters', function () {
@@ -952,16 +984,18 @@ describe('call function sensitive parameters', function () {
         }
     });
 
-    it('still names non-sensitive parameters in the missing-dependency error', function () {
-        call(
-            'Attributes\\Strictify\\Tests\\Integration\\call_function_takes_two_dependencies',
-            [],
-            ['first' => new stdClass],
-        );
-    })->throws(
-        CallException::class,
-        'No value provided for parameter $second of Attributes\\Strictify\\Tests\\Integration\\call_function_takes_two_dependencies().',
-    );
+    it('reports a missing non-sensitive dependency under the parameter name', function () {
+        try {
+            call(
+                'Attributes\\Strictify\\Tests\\Integration\\call_function_takes_two_dependencies',
+                [],
+                ['first' => new stdClass],
+            );
+            expect(false)->toBeTrue('ValidationException expected');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe(['second' => ['Field is required']]);
+        }
+    });
 });
 
 function call_function_sensitive_echo(string $user, #[\SensitiveParameter] string $password): string

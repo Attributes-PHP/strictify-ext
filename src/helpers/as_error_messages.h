@@ -125,4 +125,9 @@ void as_add_field_message(zend_string *message, as_field *field, zval *errors);
 // no owning property, so {expected} is substituted with an empty string.
 void as_add_extra_field_error(zend_string *name, zval *value, zend_string *parent_path, zval *errors);
 
+// Reports a declared parameter of a call() target that was given no value. The
+// template comes from the translator ("required" key) or the default; there is
+// no owning property, so {expected} is substituted with an empty string.
+void as_add_required_field_error(zend_string *name, zval *errors);
+
 #endif /* AS_ERROR_MESSAGES_H */

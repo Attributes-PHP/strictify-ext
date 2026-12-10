@@ -62,7 +62,7 @@ Non-model parameters take a `$params` entry named after their field name, the ne
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
-- A missing value for a required parameter throws a `CallException` (an `ArgumentCountError` subclass): `No value provided for parameter $second of registerUser().`
+- A missing value for a required parameter is a field error: `call(fn (int $id) => $id, [])` throws a `ValidationException` with `['id' => ['Field is required']]`.
 - Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
 
 The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
@@ -127,7 +127,7 @@ Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-i
 
 ## Sensitive parameters
 
-When the target's parameter is marked `#[\SensitiveParameter]`, `call()` reports a missing dependency positionally (`No value provided for parameter 2 of login().`) instead of naming the parameter, and the engine replaces the argument with a `\SensitiveParameterValue` object in `getTrace()`/`getTraceAsString()` of any exception the callable throws — while the callable still receives the real value:
+When the target's parameter is marked `#[\SensitiveParameter]`, `call()` reports a missing dependency as a `CallException` worded positionally (`No value provided for parameter 2 of login().`) instead of naming the parameter, and the engine replaces the argument with a `\SensitiveParameterValue` object in `getTrace()`/`getTraceAsString()` of any exception the callable throws — while the callable still receives the real value:
 
 ```php
 <?php
