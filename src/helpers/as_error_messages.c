@@ -690,8 +690,7 @@ static void add_catalog_field_error(as_error_type type, as_field *field, zval *e
 {
     ZEND_ASSERT(Z_TYPE_P(errors) == IS_ARRAY);
 
-    zend_string *template =
-        as_translate_error(as_error_type_names[type], strlen(as_error_type_names[type]), as_default_error_type_messages[type], strlen(as_default_error_type_messages[type]));
+    zend_string *template = as_translate_error(as_error_type_names[type], strlen(as_error_type_names[type]), as_default_error_type_messages[type], strlen(as_default_error_type_messages[type]));
     if (UNEXPECTED(as_has_exception())) {
         if (template != NULL) {
             zend_string_release(template);
