@@ -53,6 +53,7 @@ typedef struct {
 
 static bool target_has_user_arg_info(const zend_function *function);
 static bool parameter_is_sensitive(const zend_function *function, uint32_t index);
+static bool validate_parameter_constraints(zend_function *function, uint32_t index, zend_string *field_name, zval *value);
 static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, zval *aliases);
 static void hint_init(as_parameter_hint *hint);
 static void hint_release(as_parameter_hint *hint);
@@ -90,6 +91,100 @@ static bool parameter_is_sensitive(const zend_function *function, uint32_t index
     }
 
     return zend_get_parameter_attribute_str(function->common.attributes, "sensitiveparameter", sizeof("sensitiveparameter") - 1, index) != NULL;
+}
+
+/*
+ * Applies the constraint attributes declared on a parameter to the value the
+ * parameter takes, reporting a failure under the parameter's field name like
+ * validate() reports a property one.
+ *
+ * shortcut: the instances are built on every call, since there is no compiled
+ * per-parameter plan to own them; upgrade to a per-function cache if
+ * constrained parameters ever show up in a hot call() path.
+ */
+static bool validate_parameter_constraints(zend_function *function, uint32_t index, zend_string *field_name, zval *value)
+{
+    if (function->common.attributes == NULL || !target_has_user_arg_info(function) || field_name == NULL) {
+        return true;
+    }
+
+    /* The parameter attributes are the entries of the function's table whose
+     * offset is the 1-based parameter index */
+    HashTable attributes;
+    zend_hash_init(&attributes, 4, NULL, NULL, 0);
+
+    zend_attribute *attribute;
+    ZEND_HASH_FOREACH_PTR(function->common.attributes, attribute)
+    {
+        if (attribute->offset == index + 1) {
+            zend_hash_next_index_insert_ptr(&attributes, attribute);
+        }
+    }
+    ZEND_HASH_FOREACH_END();
+
+    if (zend_hash_num_elements(&attributes) == 0) {
+        zend_hash_destroy(&attributes);
+        return true;
+    }
+
+    const zend_arg_info *arg_info = &function->common.arg_info[index];
+    const char *callable_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the callable";
+
+    zend_string *target = arg_info->name != NULL ? zend_strpprintf(0, "parameter $%s of %s()", ZSTR_VAL(arg_info->name), callable_name) : zend_strpprintf(0, "parameter %u of %s()", (unsigned)(index + 1), callable_name);
+
+    as_compiled_constraint *constraints = NULL;
+    uint32_t count = 0;
+    const bool compiled = as_compile_constraints(&attributes, function->common.scope, target, &constraints, &count);
+
+    zend_string_release(target);
+    zend_hash_destroy(&attributes);
+
+    if (!compiled) {
+        return false;
+    }
+
+    if (count == 0) {
+        return true;
+    }
+
+    as_field field = {.parent = NULL, .name = field_name, .value = value};
+    as_property_info property = {
+        .model = NULL,
+        .model_ce = function->common.scope,
+        .property = NULL,
+        .type = &arg_info->type,
+        .sensitive = parameter_is_sensitive(function, index),
+    };
+
+    zval errors;
+    array_init(&errors);
+
+    bool valid = true;
+    for (uint32_t i = 0; i < count; i++) {
+        if (!constraints[i].validate(&constraints[i].instance, &field, &property, &errors)) {
+            valid = false;
+        }
+
+        /* A constraint may throw instead of reporting an error (a userland
+         * one, for example): let the exception propagate. */
+        if (UNEXPECTED(EG(exception) != NULL)) {
+            as_free_constraints(constraints, count);
+            zval_ptr_dtor(&errors);
+            return false;
+        }
+    }
+
+    as_free_constraints(constraints, count);
+
+    if (valid) {
+        zval_ptr_dtor(&errors);
+        return true;
+    }
+
+    as_throw_validation_exception(&errors);
+    zval_ptr_dtor(&errors);
+
+    return false;
 }
 
 /*
@@ -698,9 +793,14 @@ typedef enum {
  *
  * $field_name is the name the parameter reads its payload from and the prefix
  * of the errors the hydration raises.
+ *
+ * The argument the parameter hands over, a built model included, still passes
+ * the constraint attributes of $index in $function.
  */
-static as_model_argument_result
-model_argument(as_params *params, as_dependencies *dependencies, zend_string *field_name, zend_class_entry *ce, bool union_arm, as_arguments *arguments, const char *raw_name, size_t raw_name_len)
+static as_model_argument_result model_argument(
+    as_params *params, as_dependencies *dependencies, zend_function *function, uint32_t index, zend_string *field_name, zend_class_entry *ce, bool union_arm, as_arguments *arguments, const char *raw_name,
+    size_t raw_name_len
+)
 {
     zval *raw = params_named(params, field_name);
 
@@ -733,6 +833,13 @@ model_argument(as_params *params, as_dependencies *dependencies, zend_string *fi
 
     if (raw != NULL && Z_TYPE_P(raw) == IS_OBJECT && instanceof_function(Z_OBJCE_P(raw), ce)) {
         // An already built model is passed through as it is
+        if (!validate_parameter_constraints(function, index, field_name, raw)) {
+            if (has_dependency) {
+                zval_ptr_dtor(&dependency);
+            }
+            return AS_MODEL_ARGUMENT_FAILED;
+        }
+
         arguments_push(arguments, raw, raw_name, raw_name_len);
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
@@ -742,6 +849,13 @@ model_argument(as_params *params, as_dependencies *dependencies, zend_string *fi
 
     if (raw != NULL && union_arm && Z_TYPE_P(raw) != IS_ARRAY) {
         // Another arm of the union hint may accept the payload
+        if (!validate_parameter_constraints(function, index, field_name, raw)) {
+            if (has_dependency) {
+                zval_ptr_dtor(&dependency);
+            }
+            return AS_MODEL_ARGUMENT_FAILED;
+        }
+
         arguments_push(arguments, raw, raw_name, raw_name_len);
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
@@ -789,6 +903,11 @@ model_argument(as_params *params, as_dependencies *dependencies, zend_string *fi
         return AS_MODEL_ARGUMENT_FAILED;
     }
 
+    if (!validate_parameter_constraints(function, index, field_name, &model)) {
+        zval_ptr_dtor(&model);
+        return AS_MODEL_ARGUMENT_FAILED;
+    }
+
     arguments_push(arguments, &model, raw_name, raw_name_len);
     zval_ptr_dtor(&model);
 
@@ -812,6 +931,10 @@ model_argument(as_params *params, as_dependencies *dependencies, zend_string *fi
  * under the parameter's field name, for every hint shape: a plain class, a
  * union, an intersection or a DNF group. A nullable hint is reported only once
  * it is given a non-null value.
+ *
+ * The constraint attributes of a parameter run against the value it takes,
+ * the hydrated model of a model parameter included, each one reporting under
+ * the parameter's field name.
  */
 static bool build_call_arguments(zend_function *function, zval *params_source, as_dependencies *dependencies, as_arguments *arguments)
 {
@@ -829,6 +952,23 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
      * next parameter, and after the loop for the last one */
     as_parameter_hint hint;
     bool hint_active = false;
+
+    /* A variadic parameter sits right after the declared ones, which num_args
+     * excludes it from: it never enters the loop, and its field name also
+     * reports for the leftover entries passed after it. */
+    const bool variadic = (function->common.fn_flags & ZEND_ACC_VARIADIC) != 0;
+    const uint32_t variadic_index = function->common.num_args;
+    zend_string *variadic_field_name = NULL;
+
+    if (variadic && user_arg_info) {
+        variadic_field_name = parameter_field_name(function, variadic_index, function->common.arg_info[variadic_index].name, &aliases);
+        if (UNEXPECTED(variadic_field_name == NULL)) {
+            if (Z_TYPE(aliases) != IS_UNDEF) {
+                zval_ptr_dtor(&aliases);
+            }
+            return false;
+        }
+    }
 
     for (uint32_t i = 0; i < function->common.num_args; i++) {
         if (hint_active) {
@@ -882,7 +1022,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             }
 
             if (hint.model != NULL) {
-                const as_model_argument_result model_result = model_argument(&params, dependencies, field_name, hint.model, hint.model_from_union, arguments, raw_name, raw_name_len);
+                const as_model_argument_result model_result = model_argument(&params, dependencies, function, i, field_name, hint.model, hint.model_from_union, arguments, raw_name, raw_name_len);
                 if (model_result == AS_MODEL_ARGUMENT_FAILED) {
                     result = false;
                     break;
@@ -902,6 +1042,11 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         if (value != NULL) {
             if (hint.unsatisfiable && Z_TYPE_P(value) != IS_NULL) {
                 result = report_missing_class_error(function, i, field_name, &hint.missing, raw_name, callable_name);
+                break;
+            }
+
+            if (!validate_parameter_constraints(function, i, field_name, value)) {
+                result = false;
                 break;
             }
 
@@ -933,6 +1078,13 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
+            if (!validate_parameter_constraints(function, i, field_name, &resolved)) {
+                zval_ptr_dtor(&resolved);
+                as_dependency_release(&dependency);
+                result = false;
+                break;
+            }
+
             arguments_push(arguments, &resolved, raw_name, raw_name_len);
             zval_ptr_dtor(&resolved);
             as_dependency_release(&dependency);
@@ -955,16 +1107,28 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
     }
 
     // Variadic targets receive the leftover positional entries
-    if (result && (function->common.fn_flags & ZEND_ACC_VARIADIC) != 0 && !arguments->gap) {
+    if (result && variadic && !arguments->gap) {
         zval *leftover;
-        while ((leftover = params_next_positional(&params)) != NULL) {
+        while (result && (leftover = params_next_positional(&params)) != NULL) {
+            if (!validate_parameter_constraints(function, variadic_index, variadic_field_name, leftover)) {
+                result = false;
+                break;
+            }
+
             arguments_push_positional(arguments, leftover);
         }
 
         as_dependency dependency;
-        while (fetch_next_positional_dependency(dependencies, &dependency)) {
+        while (result && fetch_next_positional_dependency(dependencies, &dependency)) {
             zval resolved;
             if (!dependency_value(&dependency.value, &resolved)) {
+                as_dependency_release(&dependency);
+                result = false;
+                break;
+            }
+
+            if (!validate_parameter_constraints(function, variadic_index, variadic_field_name, &resolved)) {
+                zval_ptr_dtor(&resolved);
                 as_dependency_release(&dependency);
                 result = false;
                 break;

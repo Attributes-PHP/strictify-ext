@@ -104,6 +104,39 @@ function greet(string $name, string $punctuation = '!'): string
 echo call('greet', [], ['name' => 'Andre']), "\n"; // Hello Andre!
 ```
 
+## Parameter constraints
+
+[Constraint attributes](/constraints/) declared on a parameter run on the value it receives, whatever its source. A failure reports under the parameter's field name, the `#[Alias]` name included:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\Exceptions\ValidationException;
+use Attributes\Strictify\Fields\Constraints\In;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use function Attributes\Strictify\call;
+
+function withdraw(#[Positive] int $amount): int
+{
+    return $amount;
+}
+
+try {
+    call('withdraw', [], ['amount' => -5]);
+} catch (ValidationException $e) {
+    echo json_encode($e->getErrors()), "\n"; // {"amount":["Must be a positive number"]}
+}
+
+function tag(#[In('news', 'sport')] string ...$names): array
+{
+    return $names;
+}
+
+echo implode(',', call('tag', ['news', 'sport'])), "\n"; // news,sport
+```
+
+The [call() reference](/call/#parameter-constraints) covers malformed constraint arguments and the redaction of a `#[\SensitiveParameter]` value.
+
 ## Lazy containers
 
 Instead of an array, pass any `ArrayAccess` instance — `ArrayObject` or a lazy DI container. The container is only asked for the dependencies the call actually consumes: `offsetGet()` runs solely for parameters that look a value up, so a service inside a lazy container is constructed only when a parameter needs it:

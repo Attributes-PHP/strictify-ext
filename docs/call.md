@@ -70,6 +70,46 @@ call('contact', ['form' => ['email' => 'a@b.c']]);
 
 A nullable hint still accepts `null`; it reports its missing class only once it is given a non-null value.
 
+## Parameter constraints
+
+The [constraint attributes](/constraints/) a parameter declares run on the value it receives, exactly like the ones a property declares run on its value. Built-in and userland constraints alike run in declaration order, and each failing one reports its message under the parameter's field name — the `#[Alias]` name when the parameter declares one:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\Exceptions\ValidationException;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use function Attributes\Strictify\call;
+
+function withdraw(#[Positive] int $amount): int
+{
+    return $amount;
+}
+
+try {
+    call('withdraw', ['amount' => -5]);
+} catch (ValidationException $e) {
+    echo json_encode($e->getErrors()), "\n"; // {"amount":["Must be a positive number"]}
+}
+```
+
+They run on the value whatever its source: the `$params` entry named after the field, the next positional `$params` entry, the dependency, and each leftover entry of a variadic parameter. A `BaseModel` parameter hands its hydrated model to them, so a userland constraint can check the whole instance; the constraints of the model's own properties run while it hydrates. A parameter that receives no value runs none of them: its declared default applies, or `CallException` reports it.
+
+An argument that makes a constraint unsatisfiable is a malformed declaration, reported the way `validate()` reports a malformed property: `InvalidBaseModelException` naming the callable and the parameter.
+
+```php
+function withdraw(#[Between(99, 18)] int $amount): int
+{
+    return $amount;
+}
+
+call('withdraw', ['amount' => 30]);
+// InvalidBaseModelException: Attribute "Attributes\Strictify\Fields\Constraints\Between" on
+//   parameter $amount of withdraw(): $min (99) must be less than or equal to $max (18).
+```
+
+A `#[\SensitiveParameter]` parameter keeps its value out of the messages: `{value}` renders as `***`, like a `#[Sensitive]` property.
+
 ## Dependencies
 
 Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name, then the next positional dependency — in that order:

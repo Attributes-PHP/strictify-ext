@@ -484,15 +484,19 @@ static bool instantiate_constraint_attribute(zval *instance, zend_class_entry *c
 }
 
 /*
- * Collects the constraint attributes of a field, instantiating each
- * once (the plan owns the instances). Non-constraint attributes
- * (Alias, ErrorMessage, the array type-hint attributes) are skipped.
+ * Collects the constraint attributes of a declaration, instantiating each
+ * once (the caller owns the instances). Non-constraint attributes (Alias,
+ * ErrorMessage, the array type-hint attributes) are skipped. $target names
+ * the declaration for the argument rules, e.g. "User::$age".
  * A failure (pending exception from a bad constructor argument)
  * returns false with the partial array freed.
  */
-static bool compile_field_constraints(as_compiled_field *cf, as_property_info *property_info)
+bool as_compile_constraints(HashTable *attributes, zend_class_entry *scope, zend_string *target, as_compiled_constraint **out_constraints, uint32_t *out_count)
 {
-    if (cf->prop->attributes == NULL) {
+    *out_constraints = NULL;
+    *out_count = 0;
+
+    if (attributes == NULL) {
         return true;
     }
 
@@ -501,7 +505,7 @@ static bool compile_field_constraints(as_compiled_field *cf, as_property_info *p
     uint32_t capacity = 0;
 
     zend_attribute *attribute;
-    ZEND_HASH_FOREACH_PTR(cf->prop->attributes, attribute)
+    ZEND_HASH_FOREACH_PTR(attributes, attribute)
     {
         const as_constraint_dispatch_entry *entry = find_constraint_dispatch(attribute->lcname);
         as_constraint_validator_t validate;
@@ -518,7 +522,7 @@ static bool compile_field_constraints(as_compiled_field *cf, as_property_info *p
              * Constraint interface. Unresolvable classes and classes not
              * implementing the interface are skipped, exactly like any
              * other attribute the engine does not know (doc attributes,
-             * typos): the lookup only runs once per field compile.
+             * typos): the lookup only runs once per compile.
              */
             zend_class_entry *userland_ce = zend_lookup_class(attribute->name);
             if (userland_ce == NULL || !instanceof_function(userland_ce, AS_Fields_Constraint_ce)) {
@@ -534,7 +538,7 @@ static bool compile_field_constraints(as_compiled_field *cf, as_property_info *p
             constraints = erealloc(constraints, capacity * sizeof(as_compiled_constraint));
         }
 
-        if (!instantiate_constraint_attribute(&constraints[count].instance, ce, attribute, cf->declaring_ce)) {
+        if (!instantiate_constraint_attribute(&constraints[count].instance, ce, attribute, scope)) {
             for (uint32_t i = 0; i < count; i++) {
                 zval_ptr_dtor(&constraints[i].instance);
             }
@@ -547,10 +551,10 @@ static bool compile_field_constraints(as_compiled_field *cf, as_property_info *p
          * The constructor only enforces the stub signature: the arguments
          * that would make the constraint unsatisfiable (inverted bounds,
          * NAN bounds, empty value lists, a pattern that does not compile,
-         * an empty domain list) are rejected here, once per field compile,
-         * so the model cannot silently carry a useless constraint.
+         * an empty domain list) are rejected here, once per compile, so the
+         * declaration cannot silently carry a useless constraint.
          */
-        if (!as_validate_constraint_attribute_args(&constraints[count].instance, property_info)) {
+        if (!as_validate_constraint_attribute_args(&constraints[count].instance, target)) {
             zval_ptr_dtor(&constraints[count].instance);
             for (uint32_t i = 0; i < count; i++) {
                 zval_ptr_dtor(&constraints[i].instance);
@@ -566,9 +570,41 @@ static bool compile_field_constraints(as_compiled_field *cf, as_property_info *p
     }
     ZEND_HASH_FOREACH_END();
 
-    cf->constraints = constraints;
-    cf->constraints_count = count;
+    *out_constraints = constraints;
+    *out_count = count;
     return true;
+}
+
+/* The constraint instances of a compiled field, or of a compiled call()
+ * parameter, released in one place. */
+void as_free_constraints(as_compiled_constraint *constraints, uint32_t count)
+{
+    if (constraints == NULL) {
+        return;
+    }
+
+    for (uint32_t i = 0; i < count; i++) {
+        zval_ptr_dtor(&constraints[i].instance);
+    }
+    efree(constraints);
+}
+
+/*
+ * Compiles the constraints of a model field. A failure (pending exception
+ * from a bad constructor argument) leaves the field slot uncompiled so the
+ * error keeps firing on every validation.
+ */
+static bool compile_field_constraints(as_compiled_field *cf, as_property_info *property_info)
+{
+    if (cf->prop->attributes == NULL) {
+        return true;
+    }
+
+    zend_string *target = zend_strpprintf(0, "%s::$%s", ZSTR_VAL(property_info->model_ce->name), ZSTR_VAL(cf->prop->name));
+    const bool compiled = as_compile_constraints(cf->prop->attributes, cf->declaring_ce, target, &cf->constraints, &cf->constraints_count);
+    zend_string_release(target);
+
+    return compiled;
 }
 
 /* =========================================================================
@@ -601,12 +637,7 @@ static void free_compiled_field(as_compiled_field *cf)
     if (cf->arms != NULL) {
         efree(cf->arms);
     }
-    if (cf->constraints != NULL) {
-        for (uint32_t i = 0; i < cf->constraints_count; i++) {
-            zval_ptr_dtor(&cf->constraints[i].instance);
-        }
-        efree(cf->constraints);
-    }
+    as_free_constraints(cf->constraints, cf->constraints_count);
 }
 
 static void free_compiled_model(as_compiled_model *plan)

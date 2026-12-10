@@ -25,11 +25,13 @@ class User extends BaseModel
 
 Constraints compose: every constraint declared on a property runs, and each failing one reports its own error under the resolved field name (the `Alias` name, when one is declared). `ModelConfigs(stopAtFirstError: true)` aborts the run at the first error, as with type errors.
 
+The same attributes declared on a parameter of a [`call()`](/call/#parameter-constraints) target run on the value that parameter receives.
+
 Attribute constructor arguments are type-checked at construction: an argument the constructor signature rejects (`#[Between('a', 'b')]`) throws an `InvalidBaseModelException`. Arguments that satisfy the signature but can never behave usefully throw the same exception — see below.
 
 ## Malformed constraint arguments
 
-A constraint whose declared arguments make it unsatisfiable, or silently turn it into a no-op, is a malformed model definition: `validate()` throws an `InvalidBaseModelException` naming the attribute, the model class and the property, and keeps throwing on every call until the attribute is fixed.
+A constraint whose declared arguments make it unsatisfiable, or silently turn it into a no-op, is a malformed model definition: `validate()` throws an `InvalidBaseModelException` naming the attribute, the model class and the property, and keeps throwing on every call until the attribute is fixed. The same argument on a `call()` parameter names the callable and the parameter instead: `Attribute "..." on parameter $age of withdraw(): ...`.
 
 ```php
 <?php

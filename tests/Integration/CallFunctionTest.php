@@ -689,6 +689,7 @@ describe('call function dependencies', function () {
     });
 
     it('translates the required error of a missing parameter through the catalogue', function () {
+        // @mago-ignore lint:prefer-arrow-function
         ErrorTranslator::set(function (?string $key, string $message): ?string {
             return $key === 'required' ? 'O campo é obrigatório' : null;
         });

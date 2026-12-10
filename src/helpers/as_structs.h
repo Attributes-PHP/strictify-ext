@@ -21,6 +21,14 @@ typedef struct {
     zval *model;
     zend_class_entry *model_ce;
     zend_property_info *property;
+
+    /*
+     * The declaration behind a call() parameter, which has no property: its
+     * type hint stands in for {expected} and its #[\SensitiveParameter]
+     * marker for #[Sensitive]. Both stay unset for a property.
+     */
+    const zend_type *type;
+    bool sensitive;
 } as_property_info;
 
 #endif /* AS_STRUCTS_H */

@@ -37,6 +37,8 @@ static as_property_info make_prop_info(zend_property_info *prop, zend_type *type
     info.model = NULL;
     info.model_ce = NULL;
     info.property = prop;
+    info.type = NULL;
+    info.sensitive = false;
     return info;
 }
 
