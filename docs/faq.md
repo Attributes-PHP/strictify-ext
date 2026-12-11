@@ -15,7 +15,7 @@ The property's type hint can never hold a value the constraint checks, so the ru
 
 ## Why is my numeric string rejected?
 
-Validation is **strict by default**: a value must already have the declared type, so `validate(['age' => '30'], ...)` on an `int $age` property fails with `Must be integer`. Declare `#[Configs(strict: false)]` on the model to enable loose-mode coercion. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
+Validation is **strict by default**: a value must already have the declared type, so `validate(['age' => '30'], ...)` on an `int $age` property fails with `Must be integer`. Declare `#[Configs(strict: false)]` on the model to enable loose-mode coercion, or on a `call()` target to coerce its scalar parameters. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
 
 ## I get "Extra inputs are not permitted" — what does that mean?
 

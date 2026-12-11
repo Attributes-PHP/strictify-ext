@@ -5,7 +5,7 @@ description: "Reference for the #[Configs] attribute on a model class or a calla
 
 # Configs
 
-Declare `#[Configs(...)]` on the model class to change how `validate()` resolves and checks input. Every option is optional, and a child class inherits its parent's `Configs` unless it declares its own:
+Declare `#[Configs(...)]` on the model class to change how `validate()` resolves and checks input, or on a callable to change how [call()](/call/) checks its scalar parameters — see [Callables](#callables). Every option is optional, and a child class inherits its parent's `Configs` unless it declares its own:
 
 ```php
 <?php
@@ -29,12 +29,13 @@ Inheritance is all-or-nothing: a child without its own `#[Configs]` uses the clo
 !!! note "Inheritance is class-based only"
     `Configs` is inherited **only through the class hierarchy** (a child class from its parent class). A nested model — a `BaseModel` used as a property of another model — **never** inherits the enclosing model's configs: each model class resolves its own `#[Configs]` (or its parent class's), so `aliasGenerator`, `strict`, `extra`, the string normalizations and `stopAtFirstError` apply per model class.
 
-## Functions and methods
+## Callables
 
-`#[Configs]` also targets a function, a method and a closure, where [call()](/call/) reads it for the scalar parameters of that callable:
+Declare `#[Configs]` on a function, a method or a closure to control how [call()](/call/) checks its scalar parameters:
 
 ```php
 <?php
+// doctest: run
 use Attributes\Strictify\Configs;
 use function Attributes\Strictify\call;
 
@@ -47,7 +48,7 @@ function withdraw(int $amount): int
 echo call('withdraw', ['amount' => '100']), "\n"; // 100
 ```
 
-A callable is strict by default, exactly like a model, so the same call without the attribute reports `Must be integer` under `amount`. Only `strict` drives a parameter: the options that describe model payloads (`aliasGenerator`, `extra`, the string normalizations, `stopAtFirstError`) are ignored there, and the models a parameter hydrates keep their own `#[Configs]`. A method does not inherit the `Configs` of its class, since that one configures the class as a model: declare the attribute on the method itself.
+A callable is strict by default, so the same call without the attribute reports `Must be integer` under `amount`. Only `strict` applies to a parameter — `aliasGenerator`, `extra`, the string normalizations and `stopAtFirstError` describe a model payload and are ignored. A method does not inherit the `Configs` of its class, since that one configures the class as a model: declare the attribute on the method itself.
 
 ## Options
 

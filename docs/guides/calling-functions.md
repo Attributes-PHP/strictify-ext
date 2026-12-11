@@ -104,20 +104,33 @@ echo call('greet', [], ['name' => 'Andre']), "\n"; // Hello Andre!
 
 ## Strict and loose parameters
 
-A scalar parameter is strict by default, like a model: the value must already have the declared type, and a mismatch reports under the parameter's field name. Declare [`#[Configs(strict: false)]`](/configs/#functions-and-methods) on the callable to coerce it instead.
+A scalar parameter is strict by default: the value must already have the declared type, and a mismatch reports under the parameter's field name. Declare [`#[Configs(strict: false)]`](/configs/#callables) on the callable to coerce it.
 
 ```php
 <?php
+// doctest: run
 use Attributes\Strictify\Configs;
+use Attributes\Strictify\Exceptions\ValidationException;
 use function Attributes\Strictify\call;
 
-#[Configs(strict: false)]
-function withdraw(int $amount): int
+function refund(int $amount): int
 {
     return $amount;
 }
 
-echo call('withdraw', ['amount' => '100']), "\n"; // 100
+try {
+    call('refund', ['amount' => '100']);
+} catch (ValidationException $e) {
+    echo $e->getErrors()['amount'][0], "\n"; // Must be integer
+}
+
+#[Configs(strict: false)]
+function refundLoose(int $amount): int
+{
+    return $amount;
+}
+
+echo call('refundLoose', ['amount' => '100']), "\n"; // 100
 ```
 
 ## Parameter constraints
