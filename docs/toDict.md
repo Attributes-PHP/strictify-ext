@@ -28,7 +28,7 @@ $array = $user->toDict();
 
 ## Field names
 
-By default the output is keyed by the raw PHP property names. Pass `useAlias: true` to key it by the resolved field names [validate()](/validate/) expects instead: [aliases](/guides/aliases/) and the `aliasGenerator` from `#[ModelConfigs]` are applied, and each nested model uses only its own generator (inherited at most from its parent class, never from the enclosing model). The output then round-trips through `validate()`. The [serializing models guide](/guides/serializing-models/) runs both forms.
+By default the output is keyed by the raw PHP property names. Pass `useAlias: true` to key it by the resolved field names [validate()](/validate/) expects instead: [aliases](/guides/aliases/) and the `aliasGenerator` from `#[Configs]` are applied, and each nested model uses only its own generator (inherited at most from its parent class, never from the enclosing model). The output then round-trips through `validate()`. The [serializing models guide](/guides/serializing-models/) runs both forms.
 
 ## Value serialization
 

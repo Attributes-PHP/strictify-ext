@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Fields;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\Intersection;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\Fields\Union;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\Enums\EnumStrTwoValues;
 use Attributes\Strictify\Type;
 use DateTimeInterface;
@@ -103,7 +103,7 @@ describe('Dict key and value error collection', function () {
 
     it('reports only the first bad key with stopAtFirstError', function () {
         $model = new
-            #[ModelConfigs(stopAtFirstError: true)]
+            #[Configs(stopAtFirstError: true)]
             class extends BaseModel {
                 #[Dict(key: Type::string, of: Type::int)]
                 public array $map;

@@ -1,6 +1,6 @@
 ---
 title: "Guide: aliases and aliasGenerator"
-description: "Accept differently-named input keys with #[Alias] and the ModelConfigs aliasGenerator, and serialize back with toDict(useAlias: true)."
+description: "Accept differently-named input keys with #[Alias] and the Configs aliasGenerator, and serialize back with toDict(useAlias: true)."
 ---
 
 # Aliases and aliasGenerator
@@ -56,16 +56,16 @@ validate(['id' => 1], new User());
 
 ## The aliasGenerator option
 
-Transform every property name with one `#[ModelConfigs]` declaration:
+Transform every property name with one `#[Configs]` declaration:
 
 ```php
 <?php
 // doctest: run
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Configs;
 use function Attributes\Strictify\validate;
 
-#[ModelConfigs(aliasGenerator: 'snake')]
+#[Configs(aliasGenerator: 'snake')]
 class User extends BaseModel
 {
     public string $firstName;
@@ -86,10 +86,10 @@ Resolved names are also used in **error paths**, so clients see the key they sen
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
-use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Configs;
 use function Attributes\Strictify\validate;
 
-#[ModelConfigs(aliasGenerator: 'snake')]
+#[Configs(aliasGenerator: 'snake')]
 class User extends BaseModel
 {
     public string $firstName;
@@ -110,10 +110,10 @@ try {
 
 ## Nested models
 
-A nested model uses **only its own** `aliasGenerator`, inherited at most from its parent class — never the enclosing model's. Without one, it expects the raw property names, when validating and when serializing with `useAlias: true` alike. See [ModelConfigs](/model-configs/).
+A nested model uses **only its own** `aliasGenerator`, inherited at most from its parent class — never the enclosing model's. Without one, it expects the raw property names, when validating and when serializing with `useAlias: true` alike. See [Configs](/configs/).
 
 ## See also
 
 - [Serializing models](/guides/serializing-models/)
-- [ModelConfigs reference](/model-configs/)
+- [Configs reference](/configs/)
 - [validate() reference](/validate/)

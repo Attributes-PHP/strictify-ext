@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\MaxDepthException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraints\DateTime;
 use Attributes\Strictify\Fields\Sequence;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\Enums\EnumBasicTwoValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumIntTwoValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumStrTwoValues;
@@ -49,7 +49,7 @@ it('toDict uses property names by default and resolved field names with useAlias
 
 it('toDict uses property names by default and resolved field names with useAlias for the aliasGenerator', function () {
     $model = new
-        #[ModelConfigs(aliasGenerator: 'snake')]
+        #[Configs(aliasGenerator: 'snake')]
         class extends BaseModel {
             public string $firstName;
             public string $lastName;
@@ -62,7 +62,7 @@ it('toDict uses property names by default and resolved field names with useAlias
 
 it('toDict with useAlias applies both Alias and aliasGenerator', function () {
     $model = new
-        #[ModelConfigs(aliasGenerator: 'snake')]
+        #[Configs(aliasGenerator: 'snake')]
         class extends BaseModel {
             public string $firstName;
             #[Alias('last')]
@@ -76,7 +76,7 @@ it('toDict with useAlias applies both Alias and aliasGenerator', function () {
 
 it('toDict(useAlias: true) round-trips through validate with aliases', function () {
     $model = new
-        #[ModelConfigs(aliasGenerator: 'snake')]
+        #[Configs(aliasGenerator: 'snake')]
         class extends BaseModel {
             public string $firstName;
             #[Alias('last')]
@@ -88,7 +88,7 @@ it('toDict(useAlias: true) round-trips through validate with aliases', function 
     expect($dict)->toBe(['first_name' => 'John', 'last' => 'Doe']);
 
     $model2 = new
-        #[ModelConfigs(aliasGenerator: 'snake')]
+        #[Configs(aliasGenerator: 'snake')]
         class extends BaseModel {
             public string $firstName;
             #[Alias('last')]
@@ -268,7 +268,7 @@ it('toDict supports nested models', function () {
     }
 
     $model = new
-        #[ModelConfigs(aliasGenerator: 'snake')]
+        #[Configs(aliasGenerator: 'snake')]
         class extends BaseModel {
             public User $user;
             #[DateTime(timezone: 'Europe/London')]
@@ -302,14 +302,14 @@ it('toDict supports nested models', function () {
 });
 
 it('nested models use their own aliasGenerator with useAlias: true', function () {
-    #[ModelConfigs(aliasGenerator: 'camel')]
+    #[Configs(aliasGenerator: 'camel')]
     class CamelAddress extends BaseModel
     {
         public string $postCode;
     }
 
     $model = new
-        #[ModelConfigs(aliasGenerator: 'snake')]
+        #[Configs(aliasGenerator: 'snake')]
         class extends BaseModel {
             public CamelAddress $address;
         };

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Fields;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\Intersection;
 use Attributes\Strictify\Fields\Sequence;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\CountableClass;
 use Attributes\Strictify\Tests\Models\Enums\EnumStrTwoValues;
 use Attributes\Strictify\Tests\Models\Interfaces\CountableInterface;
@@ -77,7 +77,7 @@ describe('Intersection constructor argument validation', function () {
 describe('Intersection arm count rule', function () {
     it('rejects a declaration naming a single type', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Intersection(CountableInterface::class)]
                 public array $items;
@@ -162,7 +162,7 @@ describe('native intersection type hints', function () {
 describe('Intersection attribute array data validation', function () {
     it('accepts an array of instances implementing every interface', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Intersection(CountableInterface::class, IterableInterface::class)]
                 public array $items;
@@ -175,7 +175,7 @@ describe('Intersection attribute array data validation', function () {
 
     it('rejects an instance implementing only one interface', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Intersection(CountableInterface::class, IterableInterface::class)]
                 public array $items;
@@ -196,7 +196,7 @@ describe('Intersection attribute array data validation', function () {
 
     it('rejects scalar elements', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Intersection(CountableInterface::class, IterableInterface::class)]
                 public array $items;
@@ -217,7 +217,7 @@ describe('Intersection attribute array data validation', function () {
 
     it('requires every arm to match, including a concrete class arm', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Intersection(CountableInterface::class, IterableInterface::class, IntersectionBothConcrete::class)]
                 public array $items;
@@ -242,7 +242,7 @@ describe('Intersection attribute array data validation', function () {
 
     it('accepts only instances of a concrete class arm', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Intersection(IntersectionBothConcrete::class, CountableInterface::class)]
                 public array $items;
@@ -266,7 +266,7 @@ describe('Intersection attribute array data validation', function () {
 
     it('accepts an empty array', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Intersection(CountableInterface::class, IterableInterface::class)]
                 public array $items;
@@ -278,7 +278,7 @@ describe('Intersection attribute array data validation', function () {
 
     it('validates every element of a Sequence through a composed Intersection', function () {
         $model = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Intersection(CountableInterface::class, IterableInterface::class))]
                 public array $items;

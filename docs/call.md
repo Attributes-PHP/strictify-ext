@@ -70,6 +70,27 @@ call('contact', ['form' => ['email' => 'a@b.c']]);
 
 A nullable hint still accepts `null`; it reports its missing class only once it is given a non-null value.
 
+## Strict and loose parameters
+
+The scalar parameters of the callable follow its own [`#[Configs]`](/configs/#functions-and-methods), exactly like a model follows its attribute: **strict by default**, so a value must already have the declared type.
+
+```php
+<?php
+use Attributes\Strictify\Configs;
+use function Attributes\Strictify\call;
+
+function withdraw(int $amount): int { return $amount; }
+
+call('withdraw', ['amount' => '100']);
+// ValidationException: ['amount' => ['Must be integer']]
+
+call(#[Configs(strict: false)] fn (int $amount): int => $amount, ['amount' => '100']); // 100
+```
+
+`strict: false` coerces like [loose mode](/guides/validating-payloads/#strict-and-loose-mode) does for a property: the integer, float and string arms take the engine's spellings, and a `bool` parameter takes `1`, `0`, `'1'`, `'0'`, `'yes'`, `'no'`, `'on'`, `'off'`, `'true'`, `'false'` and their one-letter forms. A failing parameter reports under its field name, the `#[Alias]` name when it declares one, and the value is coerced in place in `$params`.
+
+Only a scalar is checked here. An array, an object or a resource is left to the engine and to the model hydration, and a model parameter keeps its own `#[Configs]` — the attribute of the callable never reaches it. `#[Configs]` targets functions, methods and closures, and a method does not inherit the `Configs` of its class.
+
 ## Parameter constraints
 
 The [constraint attributes](/constraints/) a parameter declares run on the value it receives, exactly like the ones a property declares run on its value. Built-in and userland constraints alike run in declaration order, and each failing one reports its message under the parameter's field name — the `#[Alias]` name when the parameter declares one:

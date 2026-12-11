@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Field;
-use Attributes\Strictify\ModelConfigs;
 use ReflectionClass;
 use ReflectionFunction;
 
@@ -58,7 +58,7 @@ describe('Alias resolution rules', function () {
     it('rejects two properties that resolve to the same input key', function () {
         // snake_case maps both properties to "a_b"
         $snake = new
-            #[ModelConfigs(aliasGenerator: 'snake')]
+            #[Configs(aliasGenerator: 'snake')]
             class extends BaseModel {
                 public string $aB;
                 public string $a_b;
@@ -95,7 +95,7 @@ describe('Alias resolution rules', function () {
 
     it('detects the collision even when another field fails first', function () {
         $model = new
-            #[ModelConfigs(aliasGenerator: 'snake', stopAtFirstError: true)]
+            #[Configs(aliasGenerator: 'snake', stopAtFirstError: true)]
             class extends BaseModel {
                 public int $n;
                 public string $aB;
@@ -107,7 +107,7 @@ describe('Alias resolution rules', function () {
 
     it('hydrates distinct generated keys as before', function () {
         $model = new
-            #[ModelConfigs(aliasGenerator: 'snake', extra: 'forbid')]
+            #[Configs(aliasGenerator: 'snake', extra: 'forbid')]
             class extends BaseModel {
                 public string $aB;
                 public string $aC;

@@ -6,6 +6,7 @@
 namespace Attributes\Strictify\Tests\Integration\StrictTypes;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 
 use function Attributes\Strictify\call;
 use function Attributes\Strictify\validate;
@@ -20,10 +21,17 @@ function direct_bool_flag(): bool
     return $flag('yes');
 }
 
+// No #[Configs]: strict by default, like validate()
 function call_bool_flag(): bool
 {
     // @mago-ignore lint:no-boolean-flag-parameter
     return call(fn (bool $flag): bool => $flag, ['flag' => 'yes']);
+}
+
+function call_loose_bool_flag(): bool
+{
+    // @mago-ignore lint:no-boolean-flag-parameter
+    return call(#[Configs(strict: false)] fn (bool $flag): bool => $flag, ['flag' => 'yes']);
 }
 
 function validate_bool_flag(BaseModel $model): bool

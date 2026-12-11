@@ -23,7 +23,7 @@ class User extends BaseModel
 }
 ```
 
-Constraints compose: every constraint declared on a property runs, and each failing one reports its own error under the resolved field name (the `Alias` name, when one is declared). `ModelConfigs(stopAtFirstError: true)` aborts the run at the first error, as with type errors.
+Constraints compose: every constraint declared on a property runs, and each failing one reports its own error under the resolved field name (the `Alias` name, when one is declared). `Configs(stopAtFirstError: true)` aborts the run at the first error, as with type errors.
 
 The same attributes declared on a parameter of a [`call()`](/call/#parameter-constraints) target run on the value that parameter receives.
 

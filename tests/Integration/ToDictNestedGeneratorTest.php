@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Fields\Sequence;
-use Attributes\Strictify\ModelConfigs;
 
 use function Attributes\Strictify\validate;
 
 it('deeply nested models each use their own aliasGenerator', function () {
-    #[ModelConfigs(aliasGenerator: 'camel')]
+    #[Configs(aliasGenerator: 'camel')]
     class Inner extends BaseModel
     {
         public string $innerValue;
     }
 
-    #[ModelConfigs(aliasGenerator: 'snake')]
+    #[Configs(aliasGenerator: 'snake')]
     class Middle extends BaseModel
     {
         public Inner $innerModel;
@@ -25,7 +25,7 @@ it('deeply nested models each use their own aliasGenerator', function () {
     }
 
     $model = new
-        #[ModelConfigs(aliasGenerator: 'kebab')]
+        #[Configs(aliasGenerator: 'kebab')]
         class extends BaseModel {
             public Middle $middleModel;
         };
@@ -55,14 +55,14 @@ it('deeply nested models each use their own aliasGenerator', function () {
 });
 
 it('array of nested models with own aliasGenerator', function () {
-    #[ModelConfigs(aliasGenerator: 'camel')]
+    #[Configs(aliasGenerator: 'camel')]
     class Item extends BaseModel
     {
         public string $itemName;
     }
 
     $model = new
-        #[ModelConfigs(aliasGenerator: 'snake')]
+        #[Configs(aliasGenerator: 'snake')]
         class extends BaseModel {
             #[Sequence(Item::class)]
             public array $items;

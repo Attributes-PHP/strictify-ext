@@ -6,9 +6,9 @@ namespace Attributes\Strictify\Tests\Benchmark\Models;
 
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Alias;
-use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Configs;
 
-#[ModelConfigs(strict: false)]
+#[Configs(strict: false)]
 class BenchSignup extends BaseModel
 {
     #[Alias('user_name')]

@@ -3,7 +3,7 @@
 #include "as_globals.h"
 #include "as_exception.h"
 #include "as_base_model.h"
-#include "as_model_configs.h"
+#include "as_configs.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_portability.h"
@@ -12,9 +12,9 @@
 
 zend_result as_hydrate_model(zval *raw_data, zval *model, zend_string *parent_path)
 {
-    // The compiled plan carries the parsed ModelConfigs and the hook
+    // The compiled plan carries the parsed Configs and the hook
     // override check; only a model overriding a hook pays for the
-    // ModelConfigs object
+    // Configs object
     as_compiled_model *plan = as_get_root_compiled_model(model);
     if (UNEXPECTED(plan == NULL)) {
         return FAILURE;
@@ -24,8 +24,8 @@ zend_result as_hydrate_model(zval *raw_data, zval *model, zend_string *parent_pa
     ZVAL_UNDEF(&configs_obj);
 
     if (plan->hooks_overridden) {
-        as_model_configs_properties hook_properties;
-        as_get_model_configs(&configs_obj, model, &hook_properties, true);
+        as_configs_properties hook_properties;
+        as_get_configs(&configs_obj, model, &hook_properties, true);
         if (UNEXPECTED(EG(exception) != NULL)) {
             zval_ptr_dtor(&configs_obj);
             return FAILURE;

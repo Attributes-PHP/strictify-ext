@@ -73,7 +73,7 @@ typedef enum {
     AS_ERROR_SEQUENCE_KEYS,
     /* Duplicate elements in a #[Sequence]/#[Dict] declaring uniqueValues: true */
     AS_ERROR_UNIQUE_VALUES,
-    /* Unknown input key under ModelConfigs(extra: 'forbid'); reported
+    /* Unknown input key under Configs(extra: 'forbid'); reported
      * without a property context, so it bypasses the per-property cache
      * and is discarded from the #[ErrorMessage] keys */
     AS_ERROR_EXTRA,
@@ -120,7 +120,7 @@ void as_add_field_error_with_expected(as_error_type type, as_field *field, as_pr
 // Appends an already-rendered message under the field's dot path
 void as_add_field_message(zend_string *message, as_field *field, zval *errors);
 
-// Reports an unknown input key under ModelConfigs(extra: 'forbid'). The
+// Reports an unknown input key under Configs(extra: 'forbid'). The
 // template comes from the translator ("extra" key) or the default; there is
 // no owning property, so {expected} is substituted with an empty string.
 void as_add_extra_field_error(zend_string *name, zval *value, zend_string *parent_path, zval *errors);

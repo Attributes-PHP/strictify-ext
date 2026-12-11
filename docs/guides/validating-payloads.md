@@ -39,10 +39,10 @@ Validation is **strict by default**: a value must already have the declared type
 <?php
 // doctest: run
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Configs;
 use function Attributes\Strictify\validate;
 
-#[ModelConfigs(strict: false)]
+#[Configs(strict: false)]
 class User extends BaseModel
 {
     public int $age;
@@ -123,14 +123,14 @@ Models may override two protected hooks, called by `validate()` around the valid
 <?php
 // doctest: run
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Configs;
 use function Attributes\Strictify\validate;
 
 class Signup extends BaseModel
 {
     public string $email;
 
-    protected function beforeValidation(array $rawData, ModelConfigs $configs): array
+    protected function beforeValidation(array $rawData, Configs $configs): array
     {
         // normalize input before validation, e.g. lowercase the email
         if (isset($rawData['email']) && is_string($rawData['email'])) {
@@ -139,7 +139,7 @@ class Signup extends BaseModel
         return $rawData;
     }
 
-    protected function afterValidation(array $rawData, ModelConfigs $configs): void
+    protected function afterValidation(array $rawData, Configs $configs): void
     {
         // runs after a successful validation, e.g. audit logging
     }
@@ -149,7 +149,7 @@ $user = validate(['email' => 'JOHN@EXAMPLE.COM'], new Signup());
 echo $user->email, "\n"; // john@example.com
 ```
 
-`beforeValidation()` may return a modified copy of `$rawData`; `afterValidation()` runs only when validation succeeded. The resolved `ModelConfigs` object is passed to both — see [ModelConfigs](/model-configs/).
+`beforeValidation()` may return a modified copy of `$rawData`; `afterValidation()` runs only when validation succeeded. The resolved `Configs` object is passed to both — see [Configs](/configs/).
 
 ## See also
 

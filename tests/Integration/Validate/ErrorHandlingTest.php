@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Constraints\Min;
 use Attributes\Strictify\Fields\ErrorMessage;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\Fields\Union;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\Enums\EnumBasicOneValue;
 use Attributes\Strictify\Tests\Models\Enums\EnumBasicThreeValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumBasicTwentyValues;
@@ -664,7 +664,7 @@ describe('custom ErrorMessage attribute messages', function () {
 
     it('discards the extra key from ErrorMessage', function () {
         $model = new
-            #[ModelConfigs(extra: 'forbid')]
+            #[Configs(extra: 'forbid')]
             class extends BaseModel {
                 #[ErrorMessage(extra: 'NOPE')]
                 public string $name;

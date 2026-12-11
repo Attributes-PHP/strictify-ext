@@ -6,7 +6,7 @@
 #include "Zend/zend_compile.h"
 #include "Zend/zend_enum.h"
 #include "Zend/zend_exceptions.h"
-#include "../as_model_configs.h"
+#include "../as_configs.h"
 #include "../as_base_model.h"
 #include "../as_exception.h"
 #include "../fields/constraints/as_datetime.h"
@@ -60,7 +60,7 @@ void as_shutdown_typehint_validator(void)
 
 static zend_class_entry *resolve_single_class_type(zend_string *name, zend_class_entry *self_ce);
 static bool handle_intersection(as_field *field, as_property_info *prop_info, const zend_type *value_type);
-static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_model_configs_properties *properties, as_compiled_field *cf);
+static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_configs_properties *properties, as_compiled_field *cf);
 static bool coerce_enum(zval *value, zend_class_entry *ce);
 static bool is_datetime_class(zend_class_entry *ce);
 static bool is_basemodel_class_type_hint(as_property_info *prop_info, const zend_type *property_type);
@@ -131,7 +131,7 @@ static bool is_datetime_class(zend_class_entry *ce)
     return (ce == datetime_ce || ce == datetime_interface_ce || instanceof_function(ce, datetime_interface_ce));
 }
 
-static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_model_configs_properties *properties, as_compiled_field *cf)
+static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_configs_properties *properties, as_compiled_field *cf)
 {
     ZEND_ASSERT(Z_TYPE_P(value) == IS_STRING);
     ZEND_ASSERT(as_datetime_format != NULL && as_date_create_from_format_fn != NULL);
@@ -260,7 +260,7 @@ static bool coerce_enum(zval *value, zend_class_entry *ce)
  * Shared with the array type-hint validator, whose arms reuse the exact
  * class semantics.
  */
-bool as_handle_class_by_ce(as_field *field, as_property_info *prop_info, zend_class_entry *ce, as_model_configs_properties *properties, zval *errors, as_compiled_field *cf)
+bool as_handle_class_by_ce(as_field *field, as_property_info *prop_info, zend_class_entry *ce, as_configs_properties *properties, zval *errors, as_compiled_field *cf)
 {
     ZEND_ASSERT(ce != NULL);
 
@@ -290,12 +290,12 @@ bool as_handle_class_by_ce(as_field *field, as_property_info *prop_info, zend_cl
             nested_path = zend_string_copy(field->name);
         }
 
-        // A nested model always validates with its own class's ModelConfigs
+        // A nested model always validates with its own class's Configs
         // (which may be inherited from a parent class); the enclosing
         // model's configs never propagate into it
-        as_model_configs_properties nested_props;
+        as_configs_properties nested_props;
         zval nested_configs_obj;
-        as_get_model_configs(&nested_configs_obj, &model_obj, &nested_props, false);
+        as_get_configs(&nested_configs_obj, &model_obj, &nested_props, false);
         if (UNEXPECTED(EG(exception) != NULL)) {
             zval_ptr_dtor(&model_obj);
             zend_string_release(nested_path);
@@ -419,6 +419,31 @@ bool as_coerce_bool(as_field *field)
     return false;
 }
 
+/*
+ * Whether the scalar arms of one mask accept the value, coercing it in place
+ * when the mode is loose. A string-only arm takes a boolean as the word and a
+ * null as the empty string, where the engine would write "1"/"" or reject the
+ * null. The other scalars coerce in the loose-mode int, float, string, bool
+ * order: the engine takes the first three, and the boolean bit is kept out of
+ * its mask so its truthiness never stands in for as_coerce_bool()'s spellings.
+ *
+ * A null is the caller's business: the mask is expected without MAY_BE_NULL.
+ */
+bool as_coerce_scalar_mask(as_field *field, uint32_t mask, bool strict)
+{
+    if (!strict && (mask & MAY_BE_STRING) != 0 && (mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(field->value)) {
+        return true;
+    }
+
+    const uint32_t scalar_mask = mask & ~(uint32_t)MAY_BE_BOOL;
+
+    if (scalar_mask != 0 && zend_verify_scalar_type_hint(scalar_mask, field->value, strict, 0)) {
+        return true;
+    }
+
+    return !strict && (mask & MAY_BE_BOOL) != 0 && as_coerce_bool(field);
+}
+
 static bool is_basemodel_class_type_hint(as_property_info *prop_info, const zend_type *property_type)
 {
     uint32_t pure_mask = ZEND_TYPE_PURE_MASK(*property_type);
@@ -479,7 +504,7 @@ static void as_add_array_expected_error(as_field *field, as_property_info *prop_
     zend_string_release(expected);
 }
 
-bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_model_configs_properties *properties, zval *errors)
+bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_configs_properties *properties, zval *errors)
 {
     ZEND_ASSERT(field->value != NULL);
 
@@ -543,22 +568,7 @@ bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_p
             continue;
         }
 
-        if (!properties->strict && (arm->mask & MAY_BE_STRING) != 0 && (arm->mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(field->value)) {
-            // A string-only arm: a boolean becomes the word and null the empty
-            // string, where the engine would write "1"/"" or reject the null
-            return true;
-        }
-
-        // Scalars coerce in the loose-mode int, float, string, bool order. The
-        // engine takes the first three; the boolean bit is kept out of its
-        // mask so its truthiness never stands in for as_coerce_bool()'s
-        // spellings
-        const uint32_t scalar_mask = arm->mask & ~(uint32_t)MAY_BE_BOOL;
-
-        if (scalar_mask != 0 && zend_verify_scalar_type_hint(scalar_mask, field->value, properties->strict, 0))
-            return true;
-
-        if (!properties->strict && (arm->mask & MAY_BE_BOOL) != 0 && as_coerce_bool(field))
+        if (as_coerce_scalar_mask(field, arm->mask, properties->strict))
             return true;
     }
 

@@ -18,6 +18,15 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   $user->toDict(includeNulls: false); // ['name' => 'John']
   ```
 
+- `#[Configs]` targets a function, a method and a closure, where `call()` reads its `strict` option for the scalar parameters of that callable. A parameter now fails under its own field name instead of being coerced behind your back, and `strict: false` coerces it like a loose-mode property. The models a parameter hydrates keep their own `#[Configs]`.
+
+  ```php
+  #[Configs(strict: false)]
+  function withdraw(int $amount): int { return $amount; }
+
+  call('withdraw', ['amount' => '100']); // 100
+  ```
+
 - `#[Sensitive]` is accepted on a parameter of a `call()` target, where it redacts like `#[\SensitiveParameter]`: `{value}` renders as `***` in a constraint message, and a missing value is reported positionally. Only `#[\SensitiveParameter]` reaches the stack trace, since the engine alone substitutes a `SensitiveParameterValue`.
 
   ```php
@@ -243,6 +252,21 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   ```
 
 ### Changed
+
+- **BC note:** the `ModelConfigs` attribute is renamed to `Configs`, and its reference page now lives at `/configs/`. The class name, the attribute name and the messages that name it change with it; the options, the defaults and the inheritance rules do not.
+
+  ```php
+  #[ModelConfigs(strict: false)] // before
+  #[Configs(strict: false)]      // after
+  class User extends BaseModel {}
+  ```
+
+- **BC note:** a scalar parameter of a `call()` target is strict by default, like a model: `'30'` no longer reaches an `int` parameter as `30`. Declare `#[Configs(strict: false)]` on the callable to keep the coercion. The check covers `bool`, `int`, `float` and `string` hints, their unions included, and any payload the corresponding property could not take either.
+
+  ```php
+  call(fn (int $age) => $age, ['age' => '30']);
+  // ValidationException: ['age' => ['Must be integer']]
+  ```
 
 - **BC note:** a parameter of a `call()` target left without a value is a field error, not a `CallException`. `call()` throws a `ValidationException` carrying the parameter under its field name, so one handler and one response shape cover a parameter whichever way it fails. The error uses the `required` catalogue key, so an `ErrorTranslator` translates it like every other error. A parameter with a declared default keeps its default. A `#[\SensitiveParameter]` keeps the `CallException` with its positionally worded message (`No value provided for parameter 2 of f().`), since a field name would disclose the parameter.
 

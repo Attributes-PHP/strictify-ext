@@ -11,7 +11,7 @@
 #include "Zend/zend_API.h"
 
 ZEND_BEGIN_MODULE_GLOBALS(strictify)
-HashTable *as_model_configs_cache;
+HashTable *as_configs_cache;
 HashTable *as_field_name_cache;
 HashTable *as_plans_cache;
 HashTable *as_spec_cache;

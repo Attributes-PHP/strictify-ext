@@ -102,6 +102,24 @@ function greet(string $name, string $punctuation = '!'): string
 echo call('greet', [], ['name' => 'Andre']), "\n"; // Hello Andre!
 ```
 
+## Strict and loose parameters
+
+A scalar parameter is strict by default, like a model: the value must already have the declared type, and a mismatch reports under the parameter's field name. Declare [`#[Configs(strict: false)]`](/configs/#functions-and-methods) on the callable to coerce it instead.
+
+```php
+<?php
+use Attributes\Strictify\Configs;
+use function Attributes\Strictify\call;
+
+#[Configs(strict: false)]
+function withdraw(int $amount): int
+{
+    return $amount;
+}
+
+echo call('withdraw', ['amount' => '100']), "\n"; // 100
+```
+
 ## Parameter constraints
 
 [Constraint attributes](/constraints/) declared on a parameter run on the value it receives, whatever its source. A failure reports under the parameter's field name, the `#[Alias]` name included:

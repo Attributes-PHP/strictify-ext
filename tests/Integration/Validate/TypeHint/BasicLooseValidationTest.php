@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate\TypeHint;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Internal\Coercion;
 use Attributes\Strictify\Internal\Masks;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\Enums\EnumBasicTwoValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumIntTwoValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumStrTwoValues;
@@ -21,7 +21,7 @@ describe('type-hint validation (loose mode)', function () {
     describe('scalar types', function () {
         it('accepts valid string values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public string $value;
                 };
@@ -32,7 +32,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid string values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public string $value;
                 };
@@ -43,7 +43,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('accepts valid integer values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public int $value;
                 };
@@ -54,7 +54,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid integer values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public int $value;
                 };
@@ -65,7 +65,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('accepts valid float values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public float $value;
                 };
@@ -76,7 +76,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid float values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public float $value;
                 };
@@ -87,7 +87,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('accepts valid bool values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public bool $value;
                 };
@@ -98,7 +98,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid bool values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public bool $value;
                 };
@@ -109,7 +109,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('accepts valid array values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public array $value;
                 };
@@ -120,7 +120,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid array values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public array $value;
                 };
@@ -131,7 +131,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('accepts valid object values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public object $value;
                 };
@@ -142,7 +142,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid object values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public object $value;
                 };
@@ -158,7 +158,7 @@ describe('type-hint validation (loose mode)', function () {
             int $expected,
         ) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public int $value;
                 };
@@ -173,7 +173,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces ints and numeric strings to the exact float value', function (mixed $value, float $expected) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public float $value;
                 };
@@ -189,7 +189,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces scalars to the exact string value', function (mixed $value, string $expected) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public string $value;
                 };
@@ -206,7 +206,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces the engine boolean spellings to the exact bool value', function (mixed $value, bool $expected) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public bool $value;
                 };
@@ -237,7 +237,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects a non-numeric string for an int hint', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public int $value;
                 };
@@ -252,7 +252,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects values that cannot coerce to bool', function (mixed $value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public bool $value;
                 };
@@ -272,7 +272,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces a union of basic types in the fixed int, float, string, bool order', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public int|bool $code;
                 };
@@ -283,7 +283,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces an integral float to int within the engine int range only', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public int $value;
                 };
@@ -324,7 +324,7 @@ describe('type-hint validation (loose mode)', function () {
     describe('DateTime types', function () {
         it('accepts valid DateTime values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public DateTime $value;
                 };
@@ -335,7 +335,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid DateTime values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public DateTime $value;
                 };
@@ -346,7 +346,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('accepts valid DateTimeInterface values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public DateTimeInterface $value;
                 };
@@ -357,7 +357,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects invalid DateTimeInterface values', function ($value) {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public DateTimeInterface $value;
                 };
@@ -370,7 +370,7 @@ describe('type-hint validation (loose mode)', function () {
     describe('DateTime string conversion', function () {
         it('converts valid date strings to DateTime objects', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public DateTime $value;
                 };
@@ -382,7 +382,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('converts valid date strings to DateTimeInterface', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public DateTimeInterface $value;
                 };
@@ -395,7 +395,7 @@ describe('type-hint validation (loose mode)', function () {
         it('preserves DateTime objects as-is', function () {
             $date = new DateTime('2025-03-06T08:57:06+00:00');
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public DateTime $value;
                 };
@@ -408,7 +408,7 @@ describe('type-hint validation (loose mode)', function () {
     describe('mixed properties', function () {
         it('validates multiple properties with different type hints', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public string $name;
 
@@ -438,7 +438,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('fails when any property has invalid type', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public string $name;
 
@@ -455,7 +455,7 @@ describe('type-hint validation (loose mode)', function () {
     describe('enum types', function () {
         it('accepts enum case instances in loose mode', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -466,7 +466,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces a string backing value to the enum case in loose mode', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -477,7 +477,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces an int backing value to the enum case in loose mode', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public EnumIntTwoValues $value;
                 };
@@ -488,7 +488,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('coerces a case name to a pure enum case in loose mode', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public EnumBasicTwoValues $value;
                 };
@@ -499,7 +499,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects an unknown backing value in loose mode', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -509,7 +509,7 @@ describe('type-hint validation (loose mode)', function () {
 
         it('rejects a scalar of the wrong backing type in loose mode', function () {
             $model = new
-                #[ModelConfigs(strict: false)]
+                #[Configs(strict: false)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };

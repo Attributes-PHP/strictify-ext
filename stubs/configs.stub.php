@@ -2,9 +2,9 @@
 /** @generate-class-entries */
 
 namespace Attributes\Strictify {
-   // Attribute::TARGET_CLASS
+   // Attribute::TARGET_CLASS | Attribute::TARGET_FUNCTION | Attribute::TARGET_METHOD
    #[\Attribute]
-   abstract class ModelConfigs {
+   abstract class Configs {
       private ?string $aliasGenerator = null;
       private bool $strToLower = false;
       private bool $strToUpper = false;

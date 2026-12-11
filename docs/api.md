@@ -31,11 +31,11 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `protected function beforeValidation(array $rawData, ModelConfigs $configs): array` |
-| `protected function afterValidation(array $rawData, ModelConfigs $configs): void` |
+| `protected function beforeValidation(array $rawData, Configs $configs): array` |
+| `protected function afterValidation(array $rawData, Configs $configs): void` |
 | `public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true): array` |
 
-### `Attributes\Strictify\ModelConfigs` — abstract class
+### `Attributes\Strictify\Configs` — abstract class
 
 - Attribute: yes
 
@@ -161,7 +161,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `public function setModelConfigs(\Attributes\Strictify\ModelConfigs $configs): void` |
+| `public function setConfigs(\Attributes\Strictify\Configs $configs): void` |
 
 ### `Attributes\Strictify\Fields\Constraint` — interface extends `BaseConstraint`
 

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Fields;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\ErrorTranslator;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\Intersection;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\Fields\Union;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\Enums\EnumStrTwoValues;
 use Attributes\Strictify\Type;
 use DateTimeInterface;
@@ -113,13 +113,13 @@ describe('Sequence $sorted', function () {
 
     it('sorts the values after coercing them in loose mode', function () {
         $asc = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::int, sorted: 'ASC')]
                 public array $values;
             };
         $desc = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::int, sorted: 'desc')]
                 public array $values;
@@ -300,7 +300,7 @@ describe('Sequence error collection', function () {
 
     it('stops at the first element error with stopAtFirstError', function () {
         $model = new
-            #[ModelConfigs(stopAtFirstError: true)]
+            #[Configs(stopAtFirstError: true)]
             class extends BaseModel {
                 #[Sequence(of: Type::int)]
                 public array $values;
@@ -331,7 +331,7 @@ describe('Sequence error collection', function () {
         }
 
         $first = new
-            #[ModelConfigs(stopAtFirstError: true)]
+            #[Configs(stopAtFirstError: true)]
             class extends BaseModel {
                 #[Sequence(of: Type::int)]
                 public array $values;
@@ -387,7 +387,7 @@ describe('Sequence $uniqueValues', function () {
     it('compares strictly, like the other membership rules', function () {
         // loose-mode coercion runs before the check, so '1' and 1 collide
         $loose = new
-            #[ModelConfigs(strict: false)]
+            #[Configs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::int, uniqueValues: true)]
                 public array $values;

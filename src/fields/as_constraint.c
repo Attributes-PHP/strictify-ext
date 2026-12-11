@@ -15,7 +15,7 @@
 #include "constraints/as_size.h"
 #include "constraints/as_starts_with.h"
 #include "constraints/as_url.h"
-#include "../as_model_configs.h"
+#include "../as_configs.h"
 #include "../helpers/as_error_messages.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_exceptions.h"
@@ -34,16 +34,16 @@ void as_register_Constraint_interface(void)
     zend_class_implements(AS_Fields_Constraint_ce, 1, AS_Fields_BaseConstraint_ce);
 }
 
-static void as_set_model_configs_if_aware(zval *constraint, as_property_info *property);
+static void as_set_configs_if_aware(zval *constraint, as_property_info *property);
 static void add_invalid_custom_error_message(zval *constraint, as_field *field, as_property_info *property, zval *errors);
 
 /*
  * ConfigAwareConstraint constraints receive the owning model's resolved configs
  * before validate() runs (and thus before message()). Exceptions thrown
- * by setModelConfigs() propagate to the caller of validate() like model
+ * by setConfigs() propagate to the caller of validate() like model
  * hook errors. A call() parameter owns no model, so it carries no configs.
  */
-static void as_set_model_configs_if_aware(zval *constraint, as_property_info *property)
+static void as_set_configs_if_aware(zval *constraint, as_property_info *property)
 {
     zend_class_entry *ce = Z_OBJCE_P(constraint);
     if (property->model == NULL || !instanceof_function(ce, AS_Fields_ConfigAwareConstraint_ce)) {
@@ -51,16 +51,16 @@ static void as_set_model_configs_if_aware(zval *constraint, as_property_info *pr
     }
 
     zval configs;
-    as_model_configs_properties properties;
-    as_get_model_configs(&configs, property->model, &properties, true);
+    as_configs_properties properties;
+    as_get_configs(&configs, property->model, &properties, true);
     if (UNEXPECTED(EG(exception) != NULL)) {
         return;
     }
 
-    zend_function *set_model_configs = zend_hash_str_find_ptr(&ce->function_table, "setmodelconfigs", sizeof("setmodelconfigs") - 1);
-    ZEND_ASSERT(set_model_configs != NULL);
+    zend_function *set_configs = zend_hash_str_find_ptr(&ce->function_table, "setconfigs", sizeof("setconfigs") - 1);
+    ZEND_ASSERT(set_configs != NULL);
 
-    zend_call_known_instance_method_with_1_params(set_model_configs, Z_OBJ_P(constraint), NULL, &configs);
+    zend_call_known_instance_method_with_1_params(set_configs, Z_OBJ_P(constraint), NULL, &configs);
     zval_ptr_dtor(&configs);
 }
 
@@ -99,7 +99,7 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
 {
     zend_class_entry *ce = Z_OBJCE_P(constraint);
 
-    as_set_model_configs_if_aware(constraint, property);
+    as_set_configs_if_aware(constraint, property);
     if (UNEXPECTED(EG(exception) != NULL)) {
         return false;
     }

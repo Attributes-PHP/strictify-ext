@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
-use Attributes\Strictify\ModelConfigs;
 
 use function Attributes\Strictify\validate;
 
@@ -60,7 +60,7 @@ describe('validate function alias attribute handling', function () {
 
     it('Alias attribute takes precedence over aliasGenerator', function () {
         $model = new
-            #[ModelConfigs(aliasGenerator: 'snake')]
+            #[Configs(aliasGenerator: 'snake')]
             class extends BaseModel {
                 #[Alias('custom_alias')]
                 public string $firstName;
@@ -88,7 +88,7 @@ describe('validate function alias attribute handling', function () {
         }
 
         $model = new
-            #[ModelConfigs(aliasGenerator: 'snake')]
+            #[Configs(aliasGenerator: 'snake')]
             class extends BaseModel {
                 public User $user;
             };
@@ -113,7 +113,7 @@ describe('validate function alias attribute handling', function () {
         }
 
         $model = new
-            #[ModelConfigs(aliasGenerator: 'snake')]
+            #[Configs(aliasGenerator: 'snake')]
             class extends BaseModel {
                 public PlainAddress $addr;
             };

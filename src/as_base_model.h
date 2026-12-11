@@ -9,12 +9,12 @@ extern zend_class_entry *AS_BaseModel_ce;
 /* Argument info for BaseModel methods */
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_BaseModel_beforeValidation, 0, 2, IS_ARRAY, 0)
 ZEND_ARG_TYPE_INFO(0, rawData, IS_ARRAY, 0)
-ZEND_ARG_OBJ_INFO(0, configs, Attributes\\Strictify\\ModelConfigs, 0)
+ZEND_ARG_OBJ_INFO(0, configs, Attributes\\Strictify\\Configs, 0)
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_BaseModel_afterValidation, 0, 2, IS_VOID, 0)
 ZEND_ARG_TYPE_INFO(0, rawData, IS_ARRAY, 0)
-ZEND_ARG_OBJ_INFO(0, configs, Attributes\\Strictify\\ModelConfigs, 0)
+ZEND_ARG_OBJ_INFO(0, configs, Attributes\\Strictify\\Configs, 0)
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_BaseModel_toDict, 0, 0, IS_ARRAY, 0)

@@ -35,7 +35,7 @@
 #define AS_ARRAY_TYPEHINT_VALIDATOR_H
 
 #include "php.h"
-#include "../as_model_configs.h"
+#include "../as_configs.h"
 #include "../as_validate_function.h"
 #include "../as_compiled_model.h"
 #include "../helpers/as_structs.h"
@@ -50,7 +50,7 @@
  * attributes (a plain `array` keeps behaving as before) or when every
  * key and element validated.
  */
-bool as_validate_array_typehint_cached(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_model_configs_properties *properties, zval *errors);
+bool as_validate_array_typehint_cached(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_configs_properties *properties, zval *errors);
 void as_clear_array_spec_cache(void);
 
 #endif /* AS_ARRAY_TYPEHINT_VALIDATOR_H */

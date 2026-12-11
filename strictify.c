@@ -13,7 +13,7 @@
 #include "src/as_base_model.h"
 #include "src/as_compiled_model.h"
 #include "src/as_exception.h"
-#include "src/as_model_configs.h"
+#include "src/as_configs.h"
 #include "src/as_error_translator.h"
 #include "src/as_depends.h"
 #include "src/as_type.h"
@@ -83,7 +83,7 @@ static const zend_module_dep strictify_deps[] = {ZEND_MOD_REQUIRED("pcre") ZEND_
 
 static PHP_GINIT_FUNCTION(strictify)
 {
-    strictify_globals->as_model_configs_cache = NULL;
+    strictify_globals->as_configs_cache = NULL;
     strictify_globals->as_field_name_cache = NULL;
     strictify_globals->as_plans_cache = NULL;
     strictify_globals->as_spec_cache = NULL;
@@ -106,7 +106,7 @@ PHP_MINIT_FUNCTION(strictify)
 
     // Register main classes
     as_register_BaseModel_class();
-    as_register_ModelConfigs_class();
+    as_register_Configs_class();
     as_register_ErrorTranslator_class();
     as_register_Depends_class();
     as_register_all_exception_classes();
@@ -200,7 +200,7 @@ PHP_RSHUTDOWN_FUNCTION(strictify)
     // field name cache: clearing the plans first is the only ordering
     // that matters, as dtors never dereference borrowed pointers
     as_clear_compiled_model_cache();
-    as_clear_model_configs_cache();
+    as_clear_configs_cache();
     as_clear_array_spec_cache();
     as_clear_field_name_cache();
     as_clear_error_templates_cache();

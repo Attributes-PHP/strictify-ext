@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate\TypeHint;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\Fields\Union;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\Enums\EnumBasicTwoValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumIntTwoValues;
 use Attributes\Strictify\Tests\Models\Enums\EnumStrOneValue;
@@ -24,7 +24,7 @@ describe('type-hint validation (strict mode)', function () {
     describe('scalar types', function () {
         it('accepts valid string values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public string $value;
                 };
@@ -35,7 +35,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid string values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public string $value;
                 };
@@ -46,7 +46,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('accepts valid integer values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public int $value;
                 };
@@ -57,7 +57,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid integer values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public int $value;
                 };
@@ -68,7 +68,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('accepts valid float values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public float $value;
                 };
@@ -79,7 +79,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid float values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public float $value;
                 };
@@ -90,7 +90,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('accepts valid bool values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public bool $value;
                 };
@@ -101,7 +101,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid bool values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public bool $value;
                 };
@@ -112,7 +112,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('accepts valid array values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public array $value;
                 };
@@ -123,7 +123,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid array values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public array $value;
                 };
@@ -134,7 +134,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('accepts valid object values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public object $value;
                 };
@@ -145,7 +145,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid object values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public object $value;
                 };
@@ -158,7 +158,7 @@ describe('type-hint validation (strict mode)', function () {
     describe('DateTime types', function () {
         it('accepts valid DateTime values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public DateTime $value;
                 };
@@ -169,7 +169,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid DateTime values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public DateTime $value;
                 };
@@ -180,7 +180,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('accepts valid DateTimeInterface values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public DateTimeInterface $value;
                 };
@@ -191,7 +191,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects invalid DateTimeInterface values in strict mode', function ($value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public DateTimeInterface $value;
                 };
@@ -204,7 +204,7 @@ describe('type-hint validation (strict mode)', function () {
     describe('enum types', function () {
         it('accepts enum case instances in strict mode', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -215,7 +215,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('coerces a string backing value to the enum case in strict mode', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -226,7 +226,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('coerces an int backing value to the enum case in strict mode', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumIntTwoValues $value;
                 };
@@ -237,7 +237,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('coerces a case name to a pure enum case in strict mode', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumBasicTwoValues $value;
                 };
@@ -248,7 +248,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects an unknown backing value in strict mode', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -258,7 +258,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects a scalar of the wrong backing type in strict mode', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -268,7 +268,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects an unknown pure-enum case name with the case list', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumBasicTwoValues $value;
                 };
@@ -283,7 +283,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('renders the case list when a string-backed enum value is rejected', function (mixed $value) {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 };
@@ -301,7 +301,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('rejects a string for an int-backed enum', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumIntTwoValues $value;
                 };
@@ -316,7 +316,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('accepts null for a nullable enum property', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public ?EnumStrTwoValues $value;
                 };
@@ -326,7 +326,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('handles unions of multiple enums', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumStrOneValue|EnumStrTwoValues $value;
                 };
@@ -343,7 +343,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('coerces backing values of enum elements inside a Sequence', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     #[Sequence(of: EnumStrTwoValues::class)]
                     public array $items;
@@ -362,7 +362,7 @@ describe('type-hint validation (strict mode)', function () {
 
         it('coerces enum arms of a Sequence of union', function () {
             $model = new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     #[Sequence(of: new Union(Type::int, EnumStrTwoValues::class))]
                     public array $items;
@@ -387,42 +387,42 @@ describe('type-hint validation (strict mode)', function () {
             }
         })->with([
             'int' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public int $value;
                 }, 'x', 'Must be integer'],
             'nullable int' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public ?int $value;
                 }, [], 'Must be integer or null'],
             'string or int' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public string|int $value;
                 }, [], 'Must be integer or string'],
             'three basic types' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public string|int|bool $value;
                 }, [], 'Must be integer, string or boolean'],
             'class type' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public stdClass $value;
                 }, [], 'Must be stdClass'],
             'string-backed enum alone' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumStrTwoValues $value;
                 }, 'x', "Must be 'one' or 'two'"],
             'enum and class' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public EnumBasicTwoValues|stdClass $value;
                 }, 'x', "Must be 'One', 'Two' or stdClass"],
             'int or string-backed enum' => [new
-                #[ModelConfigs(strict: true)]
+                #[Configs(strict: true)]
                 class extends BaseModel {
                     public int|EnumStrTwoValues $value;
                 }, [], "Must be integer, 'one' or 'two'"],

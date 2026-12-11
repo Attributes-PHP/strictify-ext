@@ -15,11 +15,11 @@ The property's type hint can never hold a value the constraint checks, so the ru
 
 ## Why is my numeric string rejected?
 
-Validation is **strict by default**: a value must already have the declared type, so `validate(['age' => '30'], ...)` on an `int $age` property fails with `Must be integer`. Declare `#[ModelConfigs(strict: false)]` on the model to enable loose-mode coercion. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
+Validation is **strict by default**: a value must already have the declared type, so `validate(['age' => '30'], ...)` on an `int $age` property fails with `Must be integer`. Declare `#[Configs(strict: false)]` on the model to enable loose-mode coercion. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
 
 ## I get "Extra inputs are not permitted" — what does that mean?
 
-Your input contains a key that resolves to no property of the model. Control this with the `extra` option of [`#[ModelConfigs]`](/model-configs/#extra): `'ignore'` (default) silently drops unknown keys, `'allow'` stores them as dynamic properties, `'forbid'` reports them as errors.
+Your input contains a key that resolves to no property of the model. Control this with the `extra` option of [`#[Configs]`](/configs/#extra): `'ignore'` (default) silently drops unknown keys, `'allow'` stores them as dynamic properties, `'forbid'` reports them as errors.
 
 ## Why do error keys look like `address.street` or `users.0.email`?
 
@@ -27,7 +27,7 @@ Your input contains a key that resolves to no property of the model. Control thi
 
 ## Why does my `snake_case` payload not match my `camelCase` properties?
 
-Use `#[ModelConfigs(aliasGenerator: 'snake')]` on the model, or `#[Alias('...')]` on individual properties. See [Aliases and aliasGenerator](/guides/aliases/).
+Use `#[Configs(aliasGenerator: 'snake')]` on the model, or `#[Alias('...')]` on individual properties. See [Aliases and aliasGenerator](/guides/aliases/).
 
 ## Does toDict() output work as input to validate() again?
 

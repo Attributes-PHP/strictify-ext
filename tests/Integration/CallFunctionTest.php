@@ -7,6 +7,7 @@ namespace Attributes\Strictify\Tests\Integration;
 use ArrayAccess;
 use ArrayObject;
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Configs;
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\ErrorTranslator;
 use Attributes\Strictify\Exceptions\CallException;
@@ -15,7 +16,6 @@ use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Sensitive;
 use Attributes\Strictify\Fields\Sequence;
-use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\LazyHydrationModel;
 use Attributes\Strictify\Type;
 use Closure;
@@ -34,7 +34,7 @@ class CallFunctionUser extends BaseModel
     public string $name;
 }
 
-#[ModelConfigs(strict: false)]
+#[Configs(strict: false)]
 class CallFunctionLooseUser extends BaseModel
 {
     public int $age;
@@ -66,14 +66,14 @@ class CallFunctionHooksUser extends BaseModel
 {
     public string $name;
 
-    protected function beforeValidation(array $rawData, ModelConfigs $configs): array
+    protected function beforeValidation(array $rawData, Configs $configs): array
     {
         $rawData['name'] = 'hooked';
 
         return $rawData;
     }
 
-    protected function afterValidation(array $rawData, ModelConfigs $configs): void
+    protected function afterValidation(array $rawData, Configs $configs): void
     {
         $this->name .= '-validated';
     }
