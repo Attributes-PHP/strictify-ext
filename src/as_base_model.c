@@ -29,12 +29,14 @@ ZEND_METHOD(AS_BaseModel, toDict)
     bool include_sensitive = false;
     bool use_alias = false;
     zend_string *mode = NULL;
+    bool include_nulls = true;
 
-    ZEND_PARSE_PARAMETERS_START(0, 3)
+    ZEND_PARSE_PARAMETERS_START(0, 4)
     Z_PARAM_OPTIONAL
     Z_PARAM_BOOL(include_sensitive)
     Z_PARAM_BOOL(use_alias)
     Z_PARAM_STR(mode)
+    Z_PARAM_BOOL(include_nulls)
     ZEND_PARSE_PARAMETERS_END();
 
     // omitted $mode keeps the arginfo default 'json'
@@ -50,7 +52,7 @@ ZEND_METHOD(AS_BaseModel, toDict)
         }
     }
 
-    if (!as_compiled_model_to_dict(getThis(), include_sensitive, use_alias, mode_json, return_value)) {
+    if (!as_compiled_model_to_dict(getThis(), include_sensitive, include_nulls, use_alias, mode_json, return_value)) {
         RETURN_THROWS();
     }
 }
