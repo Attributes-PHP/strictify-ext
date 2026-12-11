@@ -14,6 +14,7 @@ use Attributes\Strictify\Fields\Constraints\In;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Strictify\Fields\Constraints\Size;
 use Attributes\Strictify\Fields\Sensitive;
+use ReflectionFunction;
 use RuntimeException;
 
 use function Attributes\Strictify\call;
@@ -158,14 +159,20 @@ describe('call function parameter constraints', function () {
     });
 
     it('rejects malformed constraint arguments naming the parameter', function () {
-        call(
-            fn (#[Between(99, 18)] int $age): int => $age,
-            ['age' => 30],
-        );
-    })->throws(
-        InvalidBaseModelException::class,
-        'Attribute "Attributes\Strictify\Fields\Constraints\Between" on parameter $age of Attributes\Strictify\Tests\Integration\{closure}(): $min (99) must be less than or equal to $max (18).',
-    );
+        $fn = fn (#[Between(99, 18)] int $age): int => $age;
+        $name = (new ReflectionFunction($fn))->getName();
+
+        try {
+            call($fn, ['age' => 30]);
+            expect(false)->toBeTrue('expected an InvalidBaseModelException');
+        } catch (InvalidBaseModelException $e) {
+            expect($e->getMessage())->toBe(
+                'Attribute "Attributes\Strictify\Fields\Constraints\Between" on parameter $age of '
+                .$name
+                .'(): $min (99) must be less than or equal to $max (18).',
+            );
+        }
+    });
 
     it('redacts a sensitive parameter value in a constraint message', function () {
         try {

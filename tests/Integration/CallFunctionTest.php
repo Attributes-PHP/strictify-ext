@@ -20,6 +20,7 @@ use Attributes\Strictify\Tests\Models\LazyHydrationModel;
 use Attributes\Strictify\Type;
 use Closure;
 use Error;
+use ReflectionFunction;
 use stdClass;
 use TypeError;
 
@@ -328,41 +329,56 @@ describe('call function parameter aliases', function () {
 
 describe('call function type hints', function () {
     it('reports a type-hint class that does not exist', function () {
+        $fn = fn (CallFunctionMissing $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(fn (CallFunctionMissing $notFound): string => 'unreachable', [
+            call($fn, [
                 'notFound' => ['x' => 1],
             ]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'notFound' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
     });
 
     it('reports a type-hint class that does not exist with no params at all', function () {
+        $fn = fn (CallFunctionMissing $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(fn (CallFunctionMissing $notFound): string => 'unreachable', []);
+            call($fn, []);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'notFound' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
     });
 
     it('keeps a sensitive parameter out of the missing class error', function () {
+        $fn = fn (#[\SensitiveParameter] CallFunctionMissing $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(fn (#[\SensitiveParameter] CallFunctionMissing $notFound): string => 'unreachable', []);
+            call($fn, []);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'notFound' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter 1 of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter 1 of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
@@ -384,67 +400,87 @@ describe('call function type hints', function () {
     });
 
     it('reports a nullable hint to a class that does not exist once a value is supplied', function () {
+        $fn = fn (?CallFunctionMissing $value = null): string => $value === null ? 'null' : 'set';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(fn (?CallFunctionMissing $value = null): string => $value === null ? 'null' : 'set', ['value' => [
+            call($fn, ['value' => [
                 'x' => 1,
             ]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'value' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $value of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $value of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
     });
 
     it('reports every class of a union hint that does not exist', function () {
+        $fn = fn (CallFunctionMissing|CallFunctionMissingUnion $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(fn (CallFunctionMissing|CallFunctionMissingUnion $notFound): string => 'unreachable', [['x' => 1]]);
+            call($fn, [['x' => 1]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             $messages = $e->getErrors()['notFound'];
             sort($messages);
 
             expect($messages)->toBe([
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
             ]);
         }
     });
 
     it('reports every class of an intersection hint that does not exist', function () {
+        $fn = fn (CallFunctionMissing&CallFunctionMissingUnion $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(
-                fn (CallFunctionMissing&CallFunctionMissingUnion $notFound): string => 'unreachable',
-                [['x' => 1]],
-            );
+            call($fn, [['x' => 1]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             $messages = $e->getErrors()['notFound'];
             sort($messages);
 
             expect($messages)->toBe([
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
             ]);
         }
     });
 
     it('reports every class of a DNF hint that does not exist', function () {
+        $fn = fn ((CallFunctionMissing&CallFunctionMissingUnion)|null $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(
-                fn ((CallFunctionMissing&CallFunctionMissingUnion)|null $notFound): string => 'unreachable',
-                [['x' => 1]],
-            );
+            call($fn, [['x' => 1]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             $messages = $e->getErrors()['notFound'];
             sort($messages);
 
             expect($messages)->toBe([
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of Attributes\Strictify\Tests\Integration\{closure}() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
             ]);
         }
     });
@@ -858,33 +894,31 @@ describe('call function sensitive parameters', function () {
     });
 
     it('reports a missing sensitive dependency positionally, without the parameter name', function () {
+        $fn = fn (string $user, #[\SensitiveParameter] string $password): string => $user;
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(
-                fn (string $user, #[\SensitiveParameter] string $password): string => $user,
-                [],
-                ['user' => 'andre'],
-            );
+            call($fn, [], ['user' => 'andre']);
             expect(false)->toBeTrue('CallException expected');
         } catch (CallException $e) {
             expect($e->getMessage())->toBe(
-                'No value provided for parameter 2 of Attributes\Strictify\Tests\Integration\{closure}().',
+                'No value provided for parameter 2 of '.$name.'().',
             );
             expect($e->getMessage())->not->toContain('password');
         }
     });
 
     it('reports a missing #[Sensitive] dependency positionally too', function () {
+        // @mago-ignore lint:sensitive-parameter
+        $fn = fn (string $user, #[Sensitive] string $password): string => $user;
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            // @mago-ignore lint:sensitive-parameter
-            call(
-                fn (string $user, #[Sensitive] string $password): string => $user,
-                [],
-                ['user' => 'andre'],
-            );
+            call($fn, [], ['user' => 'andre']);
             expect(false)->toBeTrue('CallException expected');
         } catch (CallException $e) {
             expect($e->getMessage())->toBe(
-                'No value provided for parameter 2 of Attributes\Strictify\Tests\Integration\{closure}().',
+                'No value provided for parameter 2 of '.$name.'().',
             );
             expect($e->getMessage())->not->toContain('password');
         }
