@@ -106,6 +106,18 @@ typedef struct {
 } as_class_plans;
 
 /*
+ * Instantiates every constraint attribute of $attributes, the table of a
+ * property or of a call() parameter, and fills the validator of each.
+ * $scope resolves the attribute arguments, and $target names the
+ * declaration in the malformed-argument error ("User::$age", "parameter $age
+ * of f()"). The caller owns the returned array and releases it with
+ * as_free_constraints(). Returns false with a pending exception, already
+ * converted into InvalidBaseModelException, when an argument is rejected.
+ */
+bool as_compile_constraints(HashTable *attributes, zend_class_entry *scope, zend_string *target, as_compiled_constraint **constraints, uint32_t *count);
+void as_free_constraints(as_compiled_constraint *constraints, uint32_t count);
+
+/*
  * Returns the root plan for the model's class, compiling the skeleton
  * and resolving ModelConfigs on first use. Returns NULL with a pending
  * exception when the configs cannot be parsed.

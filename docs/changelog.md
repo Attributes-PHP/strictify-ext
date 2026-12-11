@@ -11,6 +11,26 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `#[Sensitive]` is accepted on a parameter of a `call()` target, where it redacts like `#[\SensitiveParameter]`: `{value}` renders as `***` in a constraint message, and a missing value is reported positionally. Only `#[\SensitiveParameter]` reaches the stack trace, since the engine alone substitutes a `SensitiveParameterValue`.
+
+  ```php
+  function login(#[Sensitive] string $password): void {}
+
+  call('login', [], []);
+  // CallException: No value provided for parameter 1 of login().
+  ```
+
+- `call()` applies the constraint attributes declared on a parameter: built-in and userland constraints alike run on the value the parameter receives. A failure reports under the parameter's field name, the `#[Alias]` name included. The constraints reach every source of the value, and each leftover entry of a variadic parameter.
+
+  ```php
+  function withdraw(#[Positive] int $amount): int { return $amount; }
+
+  call('withdraw', ['amount' => -5]);
+  // ValidationException: ['amount' => ['Must be a positive number']]
+  ```
+
+- A constraint argument on a parameter that can never be satisfied throws `InvalidBaseModelException` naming the callable and the parameter, like the property of a model: `Attribute "..." on parameter $amount of withdraw(): ...`. A `#[\SensitiveParameter]` value renders as `***` in a constraint message.
+
 - A union, intersection or DNF type hint reports every class arm that does not exist. The parameter fails before the callable runs, instead of passing the raw payload and letting the engine raise a `TypeError` on a library line. A nullable hint still accepts `null` and reports the missing class only for a non-null value.
 
   ```php

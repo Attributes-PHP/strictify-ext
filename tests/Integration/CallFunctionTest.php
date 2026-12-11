@@ -13,12 +13,14 @@ use Attributes\Strictify\Exceptions\CallException;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Sensitive;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\LazyHydrationModel;
 use Attributes\Strictify\Type;
 use Closure;
 use Error;
+use ReflectionFunction;
 use stdClass;
 use TypeError;
 
@@ -101,87 +103,6 @@ class CallFunctionLazyContainer implements ArrayAccess
     public function offsetUnset(mixed $offset): void {}
 }
 
-function call_function_takes_model(CallFunctionUser $user): string
-{
-    return $user->name;
-}
-
-function call_function_returns_model(CallFunctionUser $user): CallFunctionUser
-{
-    return $user;
-}
-
-function call_function_takes_loose_user(CallFunctionLooseUser $user): int
-{
-    return $user->age;
-}
-
-function call_function_takes_strict_user(CallFunctionStrictUser $user): int
-{
-    return $user->age;
-}
-
-function call_function_takes_alias_user(CallFunctionAliasUser $user): string
-{
-    return $user->name;
-}
-
-function call_function_takes_tags_user(CallFunctionTagsUser $user): array
-{
-    return $user->tags;
-}
-
-function call_function_takes_hooks_user(CallFunctionHooksUser $user): string
-{
-    return $user->name;
-}
-
-function call_function_takes_model_and_dependency(CallFunctionUser $user, stdClass $service): string
-{
-    return $user->name.' from '.$service->name;
-}
-
-function call_function_takes_two_dependencies(stdClass $first, stdClass $second): string
-{
-    return $first->name.'+'.$second->name;
-}
-
-function call_function_takes_positional(string $first, int $second): string
-{
-    return $first.$second;
-}
-
-function call_function_takes_optional(string $first, string $second = 'default'): string
-{
-    return $first.$second;
-}
-
-function call_function_takes_optional_id(CallFunctionUser $user, int $id = 0): string
-{
-    return $id > 0 ? $user->name.'#'.$id : $user->name;
-}
-
-function call_function_takes_variadic(string ...$values): array
-{
-    return $values;
-}
-
-function call_function_takes_closure(Closure $factory): Closure
-{
-    return $factory;
-}
-
-#[Depends]
-function call_function_depends_factory(): int
-{
-    return 20;
-}
-
-function call_function_takes_service(stdClass $logger): string
-{
-    return $logger->name;
-}
-
 class CallFunctionGreeter
 {
     public static function hello(CallFunctionUser $user): string
@@ -203,106 +124,37 @@ class CallFunctionInvokable
     }
 }
 
-function call_function_takes_two_models(CallFunctionUser $user, CallFunctionAliasUser $aliasUser): string
-{
-    return $user->name.'/'.$aliasUser->name;
-}
-
-function call_function_takes_aliased_model(#[Alias('form')] CallFunctionUser $contactUsData): string
-{
-    return $contactUsData->name;
-}
-
-function call_function_takes_aliased_nested(#[Alias('payload')] CallFunctionNestedUser $data): string
-{
-    return $data->user->name;
-}
-
-function call_function_takes_aliased_dependency(#[Alias('logger')] stdClass $service): string
-{
-    return $service->name;
-}
-
 /*
  * CallFunctionMissing and CallFunctionMissingUnion are deliberately never
  * declared: a type hint naming a class that does not exist can never be
  * satisfied, so call() reports it.
  */
-function call_function_takes_missing_class(CallFunctionMissing $notFound): string
+#[Depends]
+function call_function_depends_factory(): int
 {
-    return 'unreachable';
+    return 20;
 }
 
-function call_function_takes_missing_union(CallFunctionMissing|CallFunctionMissingUnion $notFound): string
-{
-    return 'unreachable';
-}
-
-function call_function_takes_missing_intersection(CallFunctionMissing&CallFunctionMissingUnion $notFound): string
-{
-    return 'unreachable';
-}
-
-function call_function_takes_missing_dnf((CallFunctionMissing&CallFunctionMissingUnion)|null $notFound): string
-{
-    return 'unreachable';
-}
-
-function call_function_takes_model_union(CallFunctionUser|CallFunctionMissingUnion $value): string
-{
-    return $value->name;
-}
-
-function call_function_takes_missing_or_int(CallFunctionMissing|int $value): string
-{
-    return is_int($value) ? 'int:'.$value : 'set';
-}
-
-function call_function_takes_two_missing_or_int(CallFunctionMissing|CallFunctionMissingUnion|int $value): string
-{
-    return is_int($value) ? 'int:'.$value : 'set';
-}
-
-function call_function_takes_model_or_int(CallFunctionUser|int $value): string
-{
-    return is_int($value) ? 'int:'.$value : $value->name;
-}
-
-function call_function_takes_missing_class_sensitive(#[\SensitiveParameter] CallFunctionMissing $notFound): string
-{
-    return 'unreachable';
-}
-
-function call_function_takes_lazy_model(LazyHydrationModel $user): string
+function call_function_named(CallFunctionUser $user): string
 {
     return $user->name;
 }
 
-function call_function_takes_nullable_missing(?CallFunctionMissing $value = null): string
+function call_function_named_missing(CallFunctionMissing $notFound): string
 {
-    return $value === null ? 'null' : 'set';
-}
-
-function call_function_dependency_then_model(stdClass $service, CallFunctionUser $user): string
-{
-    return $service->name.'>'.$user->name;
-}
-
-function call_function_throws(): string
-{
-    throw new Error('callable failure');
+    return 'unreachable';
 }
 
 describe('call function model hydration', function () {
     it('hydrates a model parameter from a positional params entry', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_model', [
+        $result = call(fn (CallFunctionUser $user): string => $user->name, [
             ['name' => 'Andre', 'age' => 30],
         ]);
         expect($result)->toBe('Andre');
     });
 
     it('hydrates a model parameter from a params entry named after it', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_model', [
+        $result = call(fn (CallFunctionUser $user): string => $user->name, [
             'user' => ['name' => 'Andre', 'age' => 30],
         ]);
         expect($result)->toBe('Andre');
@@ -316,17 +168,9 @@ describe('call function model hydration', function () {
         expect(call(fn (CallFunctionUser $user): string => $user->name, ['user' => $user]))->toBe('Andre');
     });
 
-    it('accepts a closure as the callable', function () {
-        $result = call(fn (CallFunctionUser $user): string => $user->name, ['user' => [
-            'name' => 'Andre',
-            'age' => 30,
-        ]]);
-        expect($result)->toBe('Andre');
-    });
-
     it('returns the callable return value', function () {
         $rawData = ['name' => 'Andre', 'age' => 30];
-        expect(call('Attributes\Strictify\Tests\Integration\call_function_returns_model', ['user' => $rawData]))
+        expect(call(fn (CallFunctionUser $user): CallFunctionUser => $user, ['user' => $rawData]))
             ->toEqual(validate(
                 $rawData,
                 new CallFunctionUser,
@@ -334,19 +178,19 @@ describe('call function model hydration', function () {
     });
 
     it('coerces scalars in loose mode like validate', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_loose_user', ['user' => [
+        $result = call(fn (CallFunctionLooseUser $user): int => $user->age, ['user' => [
             'age' => '30',
         ]]);
         expect($result)->toBe(30);
     });
 
     it('is strict by default like validate', function () {
-        call('Attributes\Strictify\Tests\Integration\call_function_takes_strict_user', ['user' => ['age' => '30']]);
+        call(fn (CallFunctionStrictUser $user): int => $user->age, ['user' => ['age' => '30']]);
     })->throws(ValidationException::class);
 
     it('reports field errors through ValidationException like validate', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_strict_user', ['user' => ['age' => '30']]);
+            call(fn (CallFunctionStrictUser $user): int => $user->age, ['user' => ['age' => '30']]);
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -356,20 +200,20 @@ describe('call function model hydration', function () {
     });
 
     it('resolves the Alias attribute like validate', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_alias_user', [
+        $result = call(fn (CallFunctionAliasUser $user): string => $user->name, [
             'user' => ['user_name' => 'Andre'],
         ]);
         expect($result)->toBe('Andre');
     });
 
     it('validates array type hints like validate', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_tags_user', [
+        $result = call(fn (CallFunctionTagsUser $user): array => $user->tags, [
             'user' => ['tags' => ['a', 'b']],
         ]);
         expect($result)->toBe(['a', 'b']);
 
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_tags_user', [
+            call(fn (CallFunctionTagsUser $user): array => $user->tags, [
                 'user' => ['tags' => ['a', 1]],
             ]);
             expect(false)->toBeTrue();
@@ -381,7 +225,7 @@ describe('call function model hydration', function () {
     });
 
     it('runs the model hooks like validate', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_hooks_user', ['user' => [
+        $result = call(fn (CallFunctionHooksUser $user): string => $user->name, ['user' => [
             'name' => 'ignored',
         ]]);
         expect($result)->toBe('hooked-validated');
@@ -389,7 +233,7 @@ describe('call function model hydration', function () {
 
     it('reports a positional params entry that is neither an array nor a model', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_model', [
+            call(fn (CallFunctionUser $user): string => $user->name, [
                 30,
                 ['name' => 'Andre', 'age' => 30],
             ]);
@@ -404,17 +248,23 @@ describe('call function model hydration', function () {
 
 describe('call function parameter aliases', function () {
     it('hydrates a model parameter from the params entry its Alias names', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_aliased_model', [
-            'form' => ['name' => 'Andre', 'age' => 30],
-        ]);
+        $result = call(
+            fn (#[Alias('form')] CallFunctionUser $contactUsData): string => $contactUsData->name,
+            [
+                'form' => ['name' => 'Andre', 'age' => 30],
+            ],
+        );
         expect($result)->toBe('Andre');
     });
 
     it('reports model errors under the alias path', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_aliased_model', [
-                'form' => ['name' => 'Andre', 'age' => 'old'],
-            ]);
+            call(
+                fn (#[Alias('form')] CallFunctionUser $contactUsData): string => $contactUsData->name,
+                [
+                    'form' => ['name' => 'Andre', 'age' => 'old'],
+                ],
+            );
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -425,7 +275,7 @@ describe('call function parameter aliases', function () {
 
     it('reports a model parameter with no source under its alias', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_aliased_model', []);
+            call(fn (#[Alias('form')] CallFunctionUser $contactUsData): string => $contactUsData->name, []);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -436,7 +286,7 @@ describe('call function parameter aliases', function () {
 
     it('takes a dependency from the params entry its Alias names', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_aliased_dependency',
+            fn (#[Alias('logger')] stdClass $service): string => $service->name,
             ['logger' => service('aliased')],
         );
         expect($result)->toBe('aliased');
@@ -445,7 +295,7 @@ describe('call function parameter aliases', function () {
     it('composes the dot path of a nested model under the alias', function () {
         try {
             call(
-                'Attributes\Strictify\Tests\Integration\call_function_takes_aliased_nested',
+                fn (#[Alias('payload')] CallFunctionNestedUser $data): string => $data->user->name,
                 ['payload' => ['user' => ['name' => 'Andre', 'age' => 'old']]],
             );
             expect(false)->toBeTrue('expected a ValidationException');
@@ -457,18 +307,20 @@ describe('call function parameter aliases', function () {
     });
 
     it('rejects an empty alias name', function () {
-        $fn = fn (#[Alias('')] string $value): string => $value;
-
-        call($fn, ['value' => 'x']);
+        call(
+            fn (#[Alias('')] string $value): string => $value,
+            ['value' => 'x'],
+        );
     })->throws(
         InvalidBaseModelException::class,
         'The #[Alias] name of parameter $value of',
     );
 
     it('rejects an alias name that is not a string', function () {
-        $fn = fn (#[Alias(7)] string $value): string => $value;
-
-        call($fn, ['value' => 'x']);
+        call(
+            fn (#[Alias(7)] string $value): string => $value,
+            ['value' => 'x'],
+        );
     })->throws(
         InvalidBaseModelException::class,
         'The #[Alias] name of parameter $value of',
@@ -477,41 +329,56 @@ describe('call function parameter aliases', function () {
 
 describe('call function type hints', function () {
     it('reports a type-hint class that does not exist', function () {
+        $fn = fn (CallFunctionMissing $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_class', [
+            call($fn, [
                 'notFound' => ['x' => 1],
             ]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'notFound' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_class() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
     });
 
     it('reports a type-hint class that does not exist with no params at all', function () {
+        $fn = fn (CallFunctionMissing $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_class', []);
+            call($fn, []);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'notFound' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_class() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
     });
 
     it('keeps a sensitive parameter out of the missing class error', function () {
+        $fn = fn (#[\SensitiveParameter] CallFunctionMissing $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_class_sensitive', []);
+            call($fn, []);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'notFound' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter 1 of Attributes\Strictify\Tests\Integration\call_function_takes_missing_class_sensitive() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter 1 of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
@@ -520,79 +387,106 @@ describe('call function type hints', function () {
     it('hydrates a model class the run has not loaded yet', function () {
         expect(class_exists(LazyHydrationModel::class, false))->toBeFalse();
 
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_lazy_model', [
+        $result = call(fn (LazyHydrationModel $user): string => $user->name, [
             'user' => ['name' => 'Andre'],
         ]);
         expect($result)->toBe('Andre');
     });
 
     it('keeps null legal for a nullable hint to a class that does not exist', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_function_takes_nullable_missing', ['value' => null]))
-            ->toBe('null');
+        $fn = fn (?CallFunctionMissing $value = null): string => $value === null ? 'null' : 'set';
+
+        expect(call($fn, ['value' => null]))->toBe('null');
     });
 
     it('reports a nullable hint to a class that does not exist once a value is supplied', function () {
+        $fn = fn (?CallFunctionMissing $value = null): string => $value === null ? 'null' : 'set';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_nullable_missing', ['value' => [
+            call($fn, ['value' => [
                 'x' => 1,
             ]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
                 'value' => [
-                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $value of Attributes\Strictify\Tests\Integration\call_function_takes_nullable_missing() does not exist.',
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $value of '
+                        .$name
+                        .'() does not exist.',
                 ],
             ]);
         }
     });
 
     it('reports every class of a union hint that does not exist', function () {
+        $fn = fn (CallFunctionMissing|CallFunctionMissingUnion $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_union', [['x' => 1]]);
+            call($fn, [['x' => 1]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             $messages = $e->getErrors()['notFound'];
             sort($messages);
 
             expect($messages)->toBe([
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_union() does not exist.',
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_union() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
             ]);
         }
     });
 
     it('reports every class of an intersection hint that does not exist', function () {
+        $fn = fn (CallFunctionMissing&CallFunctionMissingUnion $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_intersection', [['x' => 1]]);
+            call($fn, [['x' => 1]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             $messages = $e->getErrors()['notFound'];
             sort($messages);
 
             expect($messages)->toBe([
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_intersection() does not exist.',
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_intersection() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
             ]);
         }
     });
 
     it('reports every class of a DNF hint that does not exist', function () {
+        $fn = fn ((CallFunctionMissing&CallFunctionMissingUnion)|null $notFound): string => 'unreachable';
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_dnf', [['x' => 1]]);
+            call($fn, [['x' => 1]]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             $messages = $e->getErrors()['notFound'];
             sort($messages);
 
             expect($messages)->toBe([
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_dnf() does not exist.',
-                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_takes_missing_dnf() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
+                'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissingUnion of parameter $notFound of '
+                    .$name
+                    .'() does not exist.',
             ]);
         }
     });
 
     it('hydrates the only model arm of a union hint', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_model_union', [
+        $result = call(fn (CallFunctionUser|CallFunctionMissingUnion $value): string => $value->name, [
             ['name' => 'Andre', 'age' => 30],
         ]);
 
@@ -600,23 +494,23 @@ describe('call function type hints', function () {
     });
 
     it('passes a value of another arm of a union hint through', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_function_takes_model_or_int', ['value' => 7]))->toBe(
-            'int:7',
-        );
+        $fn = fn (CallFunctionUser|int $value): string => is_int($value) ? 'int:'.$value : $value->name;
+
+        expect(call($fn, ['value' => 7]))->toBe('int:7');
     });
 
     it('keeps a missing class arm harmless when another arm accepts the value', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_function_takes_missing_or_int', ['value' => 5]))->toBe(
-            'int:5',
-        );
+        $fn = fn (CallFunctionMissing|int $value): string => is_int($value) ? 'int:'.$value : 'set';
+
+        expect(call($fn, ['value' => 5]))->toBe('int:5');
     });
 
     it('keeps missing class arms harmless when a builtin arm of the union accepts the value', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_function_takes_two_missing_or_int', [
-            'value' => 5,
-        ]))->toBe(
-            'int:5',
-        );
+        $fn = fn (CallFunctionMissing|CallFunctionMissingUnion|int $value): string => is_int($value)
+            ? 'int:'.$value
+            : 'set';
+
+        expect(call($fn, ['value' => 5]))->toBe('int:5');
     });
 });
 
@@ -628,7 +522,7 @@ describe('call function dependencies', function () {
         $second->name = 'two';
 
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_two_dependencies',
+            fn (stdClass $first, stdClass $second): string => $first->name.'+'.$second->name,
             [],
             [
                 'second' => $second,
@@ -639,8 +533,9 @@ describe('call function dependencies', function () {
     });
 
     it('falls back to positional dependencies in order', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_positional', [], ['x', 7]);
-        expect($result)->toBe('x7');
+        $fn = fn (string $first, int $second): string => $first.$second;
+
+        expect(call($fn, [], ['x', 7]))->toBe('x7');
     });
 
     it('feeds internal functions positionally', function () {
@@ -652,7 +547,7 @@ describe('call function dependencies', function () {
         $service->name = 'svc';
 
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_model_and_dependency',
+            fn (CallFunctionUser $user, stdClass $service): string => $user->name.' from '.$service->name,
             ['user' => ['name' => 'Andre', 'age' => 30]],
             [
                 'service' => $service,
@@ -662,14 +557,15 @@ describe('call function dependencies', function () {
     });
 
     it('applies the declared default when a dependency is missing', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_optional', [], ['first' => 'x']);
-        expect($result)->toBe('xdefault');
+        $fn = fn (string $first, string $second = 'default'): string => $first.$second;
+
+        expect(call($fn, [], ['first' => 'x']))->toBe('xdefault');
     });
 
     it('reports a required dependency missing from the call as a field error', function () {
         try {
             call(
-                'Attributes\Strictify\Tests\Integration\call_function_takes_two_dependencies',
+                fn (stdClass $first, stdClass $second): string => $first->name.'+'.$second->name,
                 [],
                 ['first' => new stdClass],
             );
@@ -689,6 +585,7 @@ describe('call function dependencies', function () {
     });
 
     it('translates the required error of a missing parameter through the catalogue', function () {
+        // @mago-ignore lint:prefer-arrow-function
         ErrorTranslator::set(function (?string $key, string $message): ?string {
             return $key === 'required' ? 'O campo é obrigatório' : null;
         });
@@ -704,8 +601,9 @@ describe('call function dependencies', function () {
     });
 
     it('passes the leftover positional dependencies to a variadic target', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_variadic', [], ['a', 'b', 'c']);
-        expect($result)->toBe(['a', 'b', 'c']);
+        $fn = fn (string ...$values): array => $values;
+
+        expect(call($fn, [], ['a', 'b', 'c']))->toBe(['a', 'b', 'c']);
     });
 
     it('honours a named dependency after an unfilled optional parameter', function () {
@@ -727,7 +625,7 @@ describe('call function dependencies', function () {
 describe('call function params and dependency resolution', function () {
     it('mixes a named params entry with a positional one', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
+            fn (CallFunctionUser $user, int $id = 0): string => $id > 0 ? $user->name.'#'.$id : $user->name,
             ['user' => ['name' => 'Andre', 'age' => 30], 1 => 30],
             ['unused' => true],
         );
@@ -736,7 +634,7 @@ describe('call function params and dependency resolution', function () {
 
     it('takes the raw data of a model from a named dependency', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
+            fn (CallFunctionUser $user, int $id = 0): string => $id > 0 ? $user->name.'#'.$id : $user->name,
             [],
             ['unused' => true, 'user' => ['name' => 'Andre', 'age' => 30]],
         );
@@ -745,7 +643,7 @@ describe('call function params and dependency resolution', function () {
 
     it('calls a closure dependency tagged with #[Depends] and injects the result', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
+            fn (CallFunctionUser $user, int $id = 0): string => $id > 0 ? $user->name.'#'.$id : $user->name,
             [['name' => 'Andre', 'age' => 30]],
             ['id' => #[Depends] static fn (): int => 20],
         );
@@ -754,7 +652,7 @@ describe('call function params and dependency resolution', function () {
 
     it('treats a closure built from a #[Depends] function as a factory', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
+            fn (CallFunctionUser $user, int $id = 0): string => $id > 0 ? $user->name.'#'.$id : $user->name,
             [['name' => 'Andre', 'age' => 30]],
             ['id' => call_function_depends_factory(...)],
         );
@@ -765,7 +663,7 @@ describe('call function params and dependency resolution', function () {
         $factory = static fn (): int => 20;
 
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_closure',
+            fn (Closure $factory): Closure => $factory,
             [],
             ['factory' => $factory],
         );
@@ -774,7 +672,7 @@ describe('call function params and dependency resolution', function () {
 
     it('injects a non-closure dependency value as it is', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
+            fn (CallFunctionUser $user, int $id = 0): string => $id > 0 ? $user->name.'#'.$id : $user->name,
             [['name' => 'Andre', 'age' => 30]],
             ['id' => 7],
         );
@@ -784,7 +682,7 @@ describe('call function params and dependency resolution', function () {
     it('reports the model type when a model parameter has no source', function () {
         try {
             call(
-                'Attributes\Strictify\Tests\Integration\call_function_takes_optional_id',
+                fn (CallFunctionUser $user, int $id = 0): string => $id > 0 ? $user->name.'#'.$id : $user->name,
                 [],
                 ['id' => 20],
             );
@@ -800,7 +698,7 @@ describe('call function params and dependency resolution', function () {
 describe('call function ArrayAccess dependencies', function () {
     it('matches dependencies by parameter name on an ArrayObject', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_two_dependencies',
+            fn (stdClass $first, stdClass $second): string => $first->name.'+'.$second->name,
             [],
             new ArrayObject([
                 'second' => service('two'),
@@ -812,7 +710,7 @@ describe('call function ArrayAccess dependencies', function () {
 
     it('falls back to positional entries of an ArrayObject', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_positional',
+            fn (string $first, int $second): string => $first.$second,
             [],
             new ArrayObject(['x', 7]),
         );
@@ -821,7 +719,7 @@ describe('call function ArrayAccess dependencies', function () {
 
     it('passes the leftover positional entries of an ArrayObject to a variadic target', function () {
         $result = call(
-            'Attributes\Strictify\Tests\Integration\call_function_takes_variadic',
+            fn (string ...$values): array => $values,
             [],
             new ArrayObject(['a', 'b', 'c']),
         );
@@ -831,7 +729,7 @@ describe('call function ArrayAccess dependencies', function () {
     it('constructs only the dependencies the call consumes', function () {
         $container = new CallFunctionLazyContainer;
 
-        $result = call('Attributes\Strictify\Tests\Integration\call_function_takes_service', [], $container);
+        $result = call(fn (stdClass $logger): string => $logger->name, [], $container);
         expect($result)->toBe('service-logger');
         expect($container->constructed)->toBe(['logger']);
     });
@@ -853,11 +751,11 @@ describe('call function ArrayAccess dependencies', function () {
             public function offsetUnset(mixed $offset): void {}
         };
 
-        call('Attributes\Strictify\Tests\Integration\call_function_takes_service', [], $container);
+        call(fn (stdClass $logger): string => $logger->name, [], $container);
     })->throws(Error::class, 'container failure');
 
     it('throws a TypeError when the dependencies are not an array or ArrayAccess', function ($dependencies) {
-        call('Attributes\Strictify\Tests\Integration\call_function_takes_positional', [], $dependencies);
+        call(fn (string $first, int $second): string => $first.$second, [], $dependencies);
     })->with([
         42,
         new stdClass,
@@ -866,6 +764,29 @@ describe('call function ArrayAccess dependencies', function () {
 });
 
 describe('call function callable variants', function () {
+    it('accepts a function name string', function () {
+        $result = call(
+            'Attributes\\Strictify\\Tests\\Integration\\call_function_named',
+            ['user' => ['name' => 'Andre', 'age' => 30]],
+        );
+        expect($result)->toBe('Andre');
+    });
+
+    it('names a non-anonymous callable in its errors', function () {
+        try {
+            call('Attributes\\Strictify\\Tests\\Integration\\call_function_named_missing', [
+                'notFound' => ['x' => 1],
+            ]);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'notFound' => [
+                    'The type hint class Attributes\Strictify\Tests\Integration\CallFunctionMissing of parameter $notFound of Attributes\Strictify\Tests\Integration\call_function_named_missing() does not exist.',
+                ],
+            ]);
+        }
+    });
+
     it('accepts a static method string', function () {
         $result = call(
             'Attributes\\Strictify\\Tests\\Integration\\CallFunctionGreeter::hello',
@@ -895,7 +816,7 @@ describe('call function callable variants', function () {
 describe('call function argument building', function () {
     it('hydrates each model parameter from its own params entry', function () {
         $result = call(
-            'Attributes\\Strictify\\Tests\\Integration\\call_function_takes_two_models',
+            fn (CallFunctionUser $user, CallFunctionAliasUser $aliasUser): string => $user->name.'/'.$aliasUser->name,
             [
                 'user' => ['name' => 'Andre', 'age' => 30],
                 'aliasUser' => ['user_name' => 'Gil'],
@@ -909,7 +830,7 @@ describe('call function argument building', function () {
         $service->name = 'svc';
 
         $result = call(
-            'Attributes\\Strictify\\Tests\\Integration\\call_function_dependency_then_model',
+            fn (stdClass $service, CallFunctionUser $user): string => $service->name.'>'.$user->name,
             ['user' => ['name' => 'Andre', 'age' => 30]],
             ['service' => $service],
         );
@@ -917,7 +838,7 @@ describe('call function argument building', function () {
     });
 
     it('propagates an exception thrown by the callable', function () {
-        call('Attributes\\Strictify\\Tests\\Integration\\call_function_throws', []);
+        call(fn (): string => throw new Error('callable failure'), []);
     })->throws(Error::class, 'callable failure');
 
     it('reports a missing argument of an internal function under the parameter name', function () {
@@ -935,7 +856,7 @@ describe('call function sensitive parameters', function () {
         $secret = str_repeat('s', 8);
 
         $result = call(
-            'Attributes\\Strictify\\Tests\\Integration\\call_function_sensitive_echo',
+            fn (string $user, #[\SensitiveParameter] string $password): string => $user.':'.strlen($password),
             [],
             ['user' => 'andre', 'password' => $secret],
         );
@@ -945,11 +866,15 @@ describe('call function sensitive parameters', function () {
 
     it('redacts #[SensitiveParameter] arguments in traces of callables invoked via call()', function () {
         $secret = str_repeat('s', 8);
-        SensitiveCallRecorder::$backtrace = null;
+        $trace = null;
 
         try {
             call(
-                'Attributes\\Strictify\\Tests\\Integration\\call_function_sensitive_throws',
+                function (string $user, #[\SensitiveParameter] string $password) use (&$trace): void {
+                    $trace = debug_backtrace();
+
+                    throw new Error('sensitive failure');
+                },
                 [],
                 ['user' => 'andre', 'password' => $secret],
             );
@@ -959,7 +884,7 @@ describe('call function sensitive parameters', function () {
 
             // Backtrace captured inside the callable: the sensitive arg is
             // replaced by SensitiveParameterValue, the other arg is intact
-            $args = SensitiveCallRecorder::$backtrace[0]['args'];
+            $args = $trace[0]['args'];
             expect($args[0])->toBe('andre');
             expect($args[1])->toBeInstanceOf(\SensitiveParameterValue::class);
 
@@ -969,16 +894,31 @@ describe('call function sensitive parameters', function () {
     });
 
     it('reports a missing sensitive dependency positionally, without the parameter name', function () {
+        $fn = fn (string $user, #[\SensitiveParameter] string $password): string => $user;
+        $name = (new ReflectionFunction($fn))->getName();
+
         try {
-            call(
-                'Attributes\\Strictify\\Tests\\Integration\\call_function_sensitive_required',
-                [],
-                ['user' => 'andre'],
-            );
+            call($fn, [], ['user' => 'andre']);
             expect(false)->toBeTrue('CallException expected');
         } catch (CallException $e) {
             expect($e->getMessage())->toBe(
-                'No value provided for parameter 2 of Attributes\\Strictify\\Tests\\Integration\\call_function_sensitive_required().',
+                'No value provided for parameter 2 of '.$name.'().',
+            );
+            expect($e->getMessage())->not->toContain('password');
+        }
+    });
+
+    it('reports a missing #[Sensitive] dependency positionally too', function () {
+        // @mago-ignore lint:sensitive-parameter
+        $fn = fn (string $user, #[Sensitive] string $password): string => $user;
+        $name = (new ReflectionFunction($fn))->getName();
+
+        try {
+            call($fn, [], ['user' => 'andre']);
+            expect(false)->toBeTrue('CallException expected');
+        } catch (CallException $e) {
+            expect($e->getMessage())->toBe(
+                'No value provided for parameter 2 of '.$name.'().',
             );
             expect($e->getMessage())->not->toContain('password');
         }
@@ -987,7 +927,7 @@ describe('call function sensitive parameters', function () {
     it('reports a missing non-sensitive dependency under the parameter name', function () {
         try {
             call(
-                'Attributes\\Strictify\\Tests\\Integration\\call_function_takes_two_dependencies',
+                fn (stdClass $first, stdClass $second): string => $first->name.'+'.$second->name,
                 [],
                 ['first' => new stdClass],
             );
@@ -997,28 +937,6 @@ describe('call function sensitive parameters', function () {
         }
     });
 });
-
-function call_function_sensitive_echo(string $user, #[\SensitiveParameter] string $password): string
-{
-    return $user.':'.strlen($password);
-}
-
-class SensitiveCallRecorder
-{
-    public static ?array $backtrace = null;
-}
-
-function call_function_sensitive_throws(string $user, #[\SensitiveParameter] string $password): void
-{
-    SensitiveCallRecorder::$backtrace = debug_backtrace();
-
-    throw new Error('sensitive failure');
-}
-
-function call_function_sensitive_required(string $user, #[\SensitiveParameter] string $password): string
-{
-    return $user;
-}
 
 function service(string $name): stdClass
 {

@@ -7,6 +7,18 @@
 - [Task](https://taskfile.dev)
 - [Reflex](https://github.com/cespare/reflex)
 
+## Building from source
+
+```bash
+task build      # phpize && ./configure --enable-attributes-strictify, then make
+```
+
+The extension lands in `modules/attributes_strictify.so`. Load it directly, without touching `php.ini`:
+
+```bash
+php -d extension=$PWD/modules/attributes_strictify.so -r 'var_dump(extension_loaded("attributes-strictify"));'
+```
+
 ## Building on Windows
 
 `config.w32` mirrors `config.m4` — keep both source lists in sync. Windows builds need the Visual Studio C++ workload and [php-sdk-binary-tools](https://github.com/php/php-sdk-binary-tools); in a `phpsdk-vs17-x64.bat` shell:

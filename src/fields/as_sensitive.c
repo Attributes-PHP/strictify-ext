@@ -17,6 +17,7 @@ void as_register_Sensitive_class(void)
     ZEND_ASSERT(AS_Fields_Field_ce != NULL);
     zend_class_implements(AS_Fields_Sensitive_ce, 1, AS_Fields_Field_ce);
 
-    /* Register as an internal attribute that can be used on properties */
-    zend_internal_attribute_register(AS_Fields_Sensitive_ce, ZEND_ATTRIBUTE_TARGET_PROPERTY);
+    /* Register as an internal attribute that can be used on properties and on
+     * the parameters of a call() target */
+    zend_internal_attribute_register(AS_Fields_Sensitive_ce, ZEND_ATTRIBUTE_TARGET_PROPERTY | ZEND_ATTRIBUTE_TARGET_PARAMETER);
 }

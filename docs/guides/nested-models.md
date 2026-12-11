@@ -39,11 +39,13 @@ try {
 }
 ```
 
-Each nested model resolves its own [`#[ModelConfigs]`](/model-configs/) (for example its own `aliasGenerator`) — configs are inherited only from parent *classes*, never from the enclosing model. See [Aliases](/guides/aliases/).
+Each nested model resolves its own [`#[ModelConfigs]`](/model-configs/) — inherited from parent classes only, never from the enclosing model.
 
 ## Typed arrays: Sequence, Union, Intersection, Dict
 
-Typed `array` properties declare their element shape with attributes from `Attributes\Strictify\Fields`:
+Typed `array` properties declare their element shape with attributes from `Attributes\Strictify\Fields`. Those attributes belong on an array-like property only — an `array` hint (alone or inside a union), `mixed`, or untyped. Anywhere else they throw an `InvalidBaseModelException` naming the property, whether the hint is scalar (`string`, `int`), the `object` class type, or an intersection type without `array`. On `mixed` or untyped properties a non-array value fails with `Must be array`.
+
+One model declaring three of them:
 
 ```php
 <?php
@@ -77,12 +79,50 @@ $blog = validate([
 ], new Blog());
 ```
 
-- `Sequence` validates every element against one element type. Keys must always be integers — a string key reports `Must be integer` under that key's path (e.g. `tags.x`). By default the array must additionally be a **list** with keys `0, 1, 2, ...` in order; a gap or out-of-order key reports a `sequenceKeys` error. Pass `sequential: false` to allow any integer keys. Pass `sorted: 'asc'` (or `'ASC'` / `'desc'` / `'DESC'`) to sort the validated values and renumber the keys `0, 1, 2, ...`; the default `null` keeps the input order, and any other value throws an `InvalidBaseModelException` instead of being ignored. Pass `uniqueValues: true` to reject repeated elements (`uniqueValues` error on the property).
-- `Union` accepts an element matching any declared arm — but only nested inside `Sequence(of: new Union(...))` or `Dict(of: new Union(...))`. Declared directly on an `array` property it throws an `InvalidBaseModelException`; on a non-array property it checks the whole value instead (below).
-- `Intersection` requires an element to match every declared class or interface. Its arms must name classes or interfaces only — enums are rejected, mirroring PHP intersection type hints — and at least two are required, since one constrains nothing its own type does not. The rule holds for the nested form too, whether declared as `#[Intersection(...)]` or as `Sequence(of: new Intersection(...))` / `Dict(of: new Intersection(...))`, and reports the same `at least two types are required` reason as `Union`. The element spec is built once per property and cached, so checking it adds nothing per element.
-- `Dict` validates keys against `$key` and values against `$of`. The key spec accepts every PHP-castable key type — integer, string, float, boolean and null ([language.types.array](https://www.php.net/manual/en/language.types.array.php)). The engine casts float and bool keys to int and null to the empty string, so those arms match the post-cast key: a `T_FLOAT` or `T_BOOL` arm accepts integer keys, a `T_NULL` arm accepts the `""` key (`[null => ...]`). E.g. `#[Dict(key: T_INT | T_STRING | T_NULL, of: ...)]`. Pass `uniqueValues: true` to reject repeated values (`uniqueValues` error on the property).
+### Sequence
 
-`Sequence`, `Dict` and `Intersection` may only be declared on array-like properties — an `array` hint (alone or inside a union), `mixed`, or untyped. On anything else they throw an `InvalidBaseModelException` naming the property, whether the hint is scalar (`string`, `int`), the `object` class type, or an intersection type without `array`. On `mixed` or untyped properties a non-array value fails with `Must be array`.
+Every element is validated against one element type. Keys are always integers — a string key reports `Must be integer` under that key's path (`tags.x`).
+
+| Option | Effect |
+| ------ | ------ |
+| *(default)* | The array must be a **list**, keys `0, 1, 2, ...` in order; a gap or an out-of-order key reports a `sequenceKeys` error |
+| `sequential: false` | Any integer keys are accepted |
+| `sorted: 'asc'` (`'ASC'`, `'desc'`, `'DESC'`) | Sorts the validated values and renumbers the keys `0, 1, 2, ...`; the default `null` keeps the input order, and any other value throws an `InvalidBaseModelException` instead of being ignored |
+| `uniqueValues: true` | Rejects repeated elements with a `uniqueValues` error on the property |
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Sequence;
+use function Attributes\Strictify\validate;
+
+use const Attributes\Strictify\T_STRING;
+
+class Tags extends BaseModel
+{
+    #[Sequence(T_STRING)]                    // list only: keys 0, 1, 2, ...
+    public array $list;
+
+    #[Sequence(T_STRING, sequential: false)] // any integer keys allowed
+    public array $map;
+}
+
+$model = validate(['list' => ['a', 'b'], 'map' => [7 => 'a']], new Tags());
+echo count($model->list), ' ', count($model->map), "\n"; // 2 1
+```
+
+### Union
+
+Matches an element against any declared arm. On an array property it is legal only nested inside `Sequence(of: new Union(...))` or `Dict(of: new Union(...))`. On a non-array property it checks the whole value instead — see [Union on non-array properties](#union-on-non-array-properties).
+
+### Intersection
+
+Requires an element to match every declared class or interface. Its arms must name classes or interfaces only — enums are rejected, mirroring PHP intersection type hints — and at least two are required, since one constrains nothing its own type does not. The rule holds for the nested form too, whether declared as `#[Intersection(...)]` or as `Sequence(of: new Intersection(...))` / `Dict(of: new Intersection(...))`, and reports the same `at least two types are required` reason as `Union`.
+
+### Dict
+
+Keys are validated against `$key` and values against `$of`. The key spec accepts every PHP-castable key type — integer, string, float, boolean and null ([language.types.array](https://www.php.net/manual/en/language.types.array.php)). The engine casts float and bool keys to int and null to the empty string, so those arms match the post-cast key: a `T_FLOAT` or `T_BOOL` arm accepts integer keys, and a `T_NULL` arm accepts the `""` key (`[null => ...]`). Pass `uniqueValues: true` to reject repeated values with a `uniqueValues` error on the property.
 
 ## Union on non-array properties
 
@@ -130,7 +170,7 @@ An array value under a directly declared `Union` throws an `InvalidBaseModelExce
 
 Element types are named by the namespace constants `T_INT`, `T_STRING`, `T_BOOL`, `T_FLOAT`, `T_NULL`, `T_SEQUENCE`, `T_OBJECT`, `T_DICT` — the `T_` prefix keeps them clear of PHP's reserved type-hint keywords — which hold the same values as the `Attributes\Strictify\Type` enum cases (`Type::int`, `Type::string`, ..., `Type::null`). Constants may combine with the bitwise OR operator (`T_BOOL | T_INT`). Class, interface and enum names are accepted as strings (`DateTime::class`) and autoload on use.
 
-When the declaration order of the arms is irrelevant, the `Union` wrapper can be dropped and the combined type mask passed directly to `of:` — or to `key:`, which accepts any PHP-castable key-type mask (integer, string, float, boolean, null):
+When the declaration order of the arms does not matter, the `Union` wrapper can be dropped and the combined type mask passed directly to `of:` — or to `key:`, which accepts any PHP-castable key-type mask (integer, string, float, boolean, null):
 
 ```php
 <?php
@@ -138,53 +178,32 @@ When the declaration order of the arms is irrelevant, the `Union` wrapper can be
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\Sequence;
+use Attributes\Strictify\Fields\Union;
 use function Attributes\Strictify\validate;
 
 use const Attributes\Strictify\T_INT;
-use const Attributes\Strictify\T_SEQUENCE;
 use const Attributes\Strictify\T_STRING;
 
-class Shapes extends BaseModel
+class Payload extends BaseModel
 {
-    #[Sequence(of: T_INT | T_STRING | T_SEQUENCE)]
-    public array $mixed;
+    #[Sequence(of: new Union(T_INT, T_STRING))] // coerces in this order
+    public array $ordered;
+
+    #[Sequence(of: T_INT | T_STRING)]           // bitmask: coerces int, float, string, bool
+    public array $masked;
 
     #[Dict(key: T_INT | T_STRING, of: T_INT | T_STRING)]
     public array $lookup;
 }
 
 validate([
-    'mixed' => [1, 'two', [3]],
+    'ordered' => ['a', 1],
+    'masked' => ['a', 1],
     'lookup' => [1 => 'a', 'k' => 2],
-], new Shapes());
+], new Payload());
 ```
-
-(Masks are built from the `T_*` constants — enum cases don't support `|`, so `Type::int | Type::string` is not valid PHP; write `T_INT | T_STRING`.)
 
 The bitmask form loses the declaration order that a `new Union(...)` argument list keeps: values that already match an arm are still accepted as-is, but in loose mode coercions then run in the fixed order described there (int, float, string, bool) instead of declaration order — see [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
-
-```php
-<?php
-// doctest: run
-use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Fields\Sequence;
-use function Attributes\Strictify\validate;
-
-use const Attributes\Strictify\T_STRING;
-
-class Tags extends BaseModel
-{
-    #[Sequence(T_STRING)]                    // list only: keys 0, 1, 2, ...
-    public array $list;
-
-    #[Sequence(T_STRING, sequential: false)] // any integer keys allowed
-    public array $map;
-}
-
-$model = validate(['list' => ['a', 'b'], 'map' => [7 => 'a']], new Tags());
-echo count($model->list), ' ', count($model->map), "\n"; // 2 1
-```
-
 Arguments of a composed `new` expression, such as the `Sequence(of: new Union(...))` above, are validated at construction: an unsupported argument type and a string that names no loadable class, interface or enum both throw an `InvalidBaseModelException`.
 
 ## Recursion and the depth limit

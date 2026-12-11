@@ -5,9 +5,9 @@ description: "Strictify brings data validation via type-hinting to PHP — as a 
 
 # Strictify
 
-![Strictify](assets/images/strictify-wallpaper.png)
+**Strictify** validates your data against the type hints of a model class. Your models are the schema — no configuration files, no YAML.
 
-**Strictify** validates data via type-hinting at lightning speed. Your model types are the schema: no configuration files, no YAML.
+![Strictify](assets/images/strictify-wallpaper.png)
 
 The same `Attributes\Strictify` API ships as two interchangeable packages, and this documentation covers both:
 
@@ -16,11 +16,11 @@ The same `Attributes\Strictify` API ships as two interchangeable packages, and t
 | **Strictify** (pure PHP) | [`attributes-php/strictify`](https://github.com/Attributes-PHP/strictify) | `composer require attributes-php/strictify` |
 | **Strictify Extension** | [`attributes-php/strictify-ext`](https://github.com/Attributes-PHP/strictify-ext) | `pie install attributes-php/strictify-ext` |
 
-Same models, same functions, same behavior. The library offers the widest compatibility: it runs anywhere Composer runs — shared hosting, managed platforms, serverless. The extension offers maximum performance for those who control the host and can install a PHP extension — on average roughly an order of magnitude faster, up to ~96x on nested payloads (see [Benchmarks](/benchmarks/)).
+The library runs wherever Composer runs — shared hosting, managed platforms, serverless. The extension is for hosts where you can install a PHP extension: on average ~47x faster than the library, up to ~148x on nested payloads ([Benchmarks](/benchmarks/)).
 
 ```php
 <?php
-
+// doctest: run
 use function Attributes\Strictify\validate;
 use Attributes\Strictify\BaseModel;
 
@@ -49,10 +49,6 @@ $rawData ──▶ validate($rawData, new User())
                ├─ valid ───▶ hydrated User model (typed properties)
                └─ invalid ─▶ ValidationException ─▶ getErrors(): ['field.path' => ['message', ...]]
 ```
-
-## Requirements
-
-- PHP 8.3 or later
 
 ## What's next
 

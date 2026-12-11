@@ -500,14 +500,23 @@ static zend_attribute *get_error_message_attribute(as_property_info *property)
 }
 
 /*
- * Whether the property carries the #[Sensitive] attribute: its value must
- * be redacted wherever it is rendered (the {value} placeholder here;
- * toDict() in as_compiled_model.c), like #[\SensitiveParameter] redacts
- * parameter values in stack traces.
+ * Whether the value carries the #[Sensitive] attribute, or the
+ * #[\SensitiveParameter] marker of a call() parameter: it must be redacted
+ * wherever it is rendered (the {value} placeholder here; toDict() in
+ * as_compiled_model.c), like #[\SensitiveParameter] redacts parameter values
+ * in stack traces.
  */
 static bool property_is_sensitive(as_property_info *property)
 {
-    if (property == NULL || property->property == NULL || property->property->attributes == NULL) {
+    if (property == NULL) {
+        return false;
+    }
+
+    if (property->sensitive) {
+        return true;
+    }
+
+    if (property->property == NULL || property->property->attributes == NULL) {
         return false;
     }
 
@@ -936,6 +945,11 @@ static zend_string *replace_placeholders(const char *template, size_t length, as
             } else if (i == 2) { // {expected}
                 if (expected_override != NULL) {
                     table[i].replace = as_string_copy((zend_string *)expected_override);
+                } else if (prop_info != NULL && prop_info->property == NULL) {
+                    // A call() parameter: its hint is not cached, as there is
+                    // no property to key the cache on
+                    const zend_type *type = prop_info->type;
+                    table[i].replace = type != NULL && ZEND_TYPE_IS_SET(*type) ? build_union_type_string(*type) : as_string_init("mixed", sizeof("mixed") - 1, 0);
                 } else {
                     ZEND_ASSERT(prop_info != NULL && prop_info->property != NULL);
                     // The native hint never changes within a request:

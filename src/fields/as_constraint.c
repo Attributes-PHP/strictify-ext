@@ -41,12 +41,12 @@ static void add_invalid_custom_error_message(zval *constraint, as_field *field, 
  * ConfigAwareConstraint constraints receive the owning model's resolved configs
  * before validate() runs (and thus before message()). Exceptions thrown
  * by setModelConfigs() propagate to the caller of validate() like model
- * hook errors.
+ * hook errors. A call() parameter owns no model, so it carries no configs.
  */
 static void as_set_model_configs_if_aware(zval *constraint, as_property_info *property)
 {
     zend_class_entry *ce = Z_OBJCE_P(constraint);
-    if (!instanceof_function(ce, AS_Fields_ConfigAwareConstraint_ce)) {
+    if (property->model == NULL || !instanceof_function(ce, AS_Fields_ConfigAwareConstraint_ce)) {
         return;
     }
 
@@ -194,7 +194,7 @@ zend_string *as_constraint_arg_error(zval *constraint)
  * no-op); userland constraints and the constraints
  * whose arguments are always meaningful return true.
  */
-bool as_validate_constraint_attribute_args(zval *constraint, as_property_info *property)
+bool as_validate_constraint_attribute_args(zval *constraint, zend_string *target)
 {
     zend_string *reason = as_constraint_arg_error(constraint);
 
@@ -202,7 +202,7 @@ bool as_validate_constraint_attribute_args(zval *constraint, as_property_info *p
         return true;
     }
 
-    zend_throw_exception_ex(zend_ce_value_error, 0, "Attribute \"%s\" on %s::$%s: %s", ZSTR_VAL(Z_OBJCE_P(constraint)->name), ZSTR_VAL(property->model_ce->name), ZSTR_VAL(property->property->name), ZSTR_VAL(reason));
+    zend_throw_exception_ex(zend_ce_value_error, 0, "Attribute \"%s\" on %s: %s", ZSTR_VAL(Z_OBJCE_P(constraint)->name), ZSTR_VAL(target), ZSTR_VAL(reason));
     zend_string_release(reason);
 
     return false;

@@ -41,6 +41,17 @@ Returns the passed `$model` instance with every property populated from `$rawDat
 - Enum-typed properties accept cases of that enum and coerce backing values (backed enums) or case names (pure enums) to the matching case in both modes — see [Enums](/guides/validating-payloads/#enums).
 - Union-typed properties keep the raw value's type when it already matches one of the arms; otherwise the engine coerces them in its fixed order (`int` → `float` → `string` → `bool`), never in declaration order — see [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
 
+## Coercion in loose mode
+
+Loose mode (`#[ModelConfigs(strict: false)]`) coerces a scalar to the declared type. An exact type match always wins first, whatever the declaration order. A PHP type hint carries no arm order, so the arms it falls back to are tried in the fixed order `int` → `float` → `string` → `bool`:
+
+- `int|bool` and `bool|int` both read `'1'` as `int(1)`; only a value no earlier arm can take falls through, so `'true'` becomes `bool(true)`. Error messages list the arms in that same order.
+- An `int|float` union is the exception: a numeric string keeps its natural type — `'1'` becomes `int(1)`, `'1.5'` becomes `float(1.5)`.
+- A boolean or a null coerced to a string becomes the word it names, or the empty string: `true` → `'true'`, `false` → `'false'`, `null` → `''`. A nullable hint keeps its null as it is.
+- An arm that also accepts an integer or a float prefers the number for a boolean, so `int|string` reads `true` as `int(1)`; a null has no numeric form and takes the string arm.
+
+The same holds for string elements of `Sequence`, `Dict` and `Union` specs. A `#[Union(...)]` attribute coerces in its declaration order instead, and a bitmask passed to `of:` or `key:` falls back to the fixed order — see [Nested models and arrays](/guides/nested-models/#union-on-non-array-properties).
+
 ## Exceptions
 
 | Exception | Thrown when |
