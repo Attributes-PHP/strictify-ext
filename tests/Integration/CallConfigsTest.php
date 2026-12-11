@@ -41,80 +41,22 @@ class CallConfigsAnnotatedClass
     }
 }
 
-#[Configs(strict: false)]
-function call_configs_loose_bool(bool $flag): bool
-{
-    return $flag;
-}
-
-#[Configs(strict: false)]
-function call_configs_loose_int(int $age): int
-{
-    return $age;
-}
-
-#[Configs(strict: false, strToLower: true)]
-function call_configs_loose_normalized(string $name): string
-{
-    return $name;
-}
-
-function call_configs_strict_int(int $age): int
-{
-    return $age;
-}
-
-#[Configs(strict: true)]
-function call_configs_explicit_strict_int(int $age): int
-{
-    return $age;
-}
-
-#[Configs(strict: false)]
-function call_configs_loose_model(CallConfigsStrictModel $user): int
-{
-    return $user->age;
-}
-
-#[Configs(strict: false)]
-function call_configs_nullable(?int $age): ?int
-{
-    return $age;
-}
-
-#[Configs(strict: false)]
-function call_configs_aliased(#[Alias('form')] int $age): int
-{
-    return $age;
-}
-
-#[Configs(strict: false)]
-function call_configs_variadic(int ...$numbers): array
-{
-    return $numbers;
-}
-
-#[Configs(strict: 1)]
-function call_configs_malformed(int $age): int
-{
-    return $age;
-}
-
 describe('call() follows the #[Configs] of the callable', function () {
     it('coerces a scalar parameter in loose mode', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_configs_loose_int', ['age' => '30']))->toBe(30);
-        expect(call('Attributes\Strictify\Tests\Integration\call_configs_loose_bool', ['flag' => 'yes']))->toBeTrue();
+        expect(call(#[Configs(strict: false)] fn (int $age): int => $age, ['age' => '30']))->toBe(30);
+        // @mago-ignore lint:no-boolean-flag-parameter
+        expect(call(#[Configs(strict: false)] fn (bool $flag): bool => $flag, ['flag' => 'yes']))->toBeTrue();
     });
 
     it('applies only strict to the parameters, leaving the other options to the models', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_configs_loose_normalized', ['name' => 'ANDRE']))->toBe(
-            'ANDRE',
-        );
+        $normalized = #[Configs(strict: false, strToLower: true)] fn (string $name): string => $name;
+
+        expect(call($normalized, ['name' => 'ANDRE']))->toBe('ANDRE');
     });
 
     it('is strict by default, like validate()', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_configs_strict_int', ['age' => '30']);
+            call(fn (int $age): int => $age, ['age' => '30']);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe(['age' => ['Must be integer']]);
@@ -122,15 +64,13 @@ describe('call() follows the #[Configs] of the callable', function () {
     });
 
     it('rejects a loose value under an explicit strict: true', function () {
-        expect(fn () => call('Attributes\Strictify\Tests\Integration\call_configs_explicit_strict_int', [
-            'age' => '30',
-        ]))
+        expect(fn () => call(#[Configs(strict: true)] fn (int $age): int => $age, ['age' => '30']))
             ->toThrow(ValidationException::class);
     });
 
     it('reports the error under the parameter alias', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_configs_aliased', ['form' => 'oops']);
+            call(#[Configs(strict: false)] fn (#[Alias('form')] int $age): int => $age, ['form' => 'oops']);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe(['form' => ['Must be integer']]);
@@ -142,17 +82,17 @@ describe('call() follows the #[Configs] of the callable', function () {
     });
 
     it('coerces the leftover entries of a variadic parameter', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_configs_variadic', ['1', '2']))->toBe([1, 2]);
+        expect(call(#[Configs(strict: false)] fn (int ...$numbers): array => $numbers, ['1', '2']))->toBe([1, 2]);
     });
 
     it('accepts null for a nullable hint in loose mode', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_configs_nullable', ['age' => null]))->toBeNull();
+        expect(call(#[Configs(strict: false)] fn (?int $age): ?int => $age, ['age' => null]))->toBeNull();
     });
 
     it('keeps the model parameters on their own Configs', function () {
-        expect(fn () => call('Attributes\Strictify\Tests\Integration\call_configs_loose_model', ['user' => [
-            'age' => '30',
-        ]]))
+        expect(fn () => call(#[Configs(strict: false)] fn (CallConfigsStrictModel $user): int => $user->age, [
+            'user' => ['age' => '30'],
+        ]))
             ->toThrow(ValidationException::class);
     });
 
@@ -171,7 +111,7 @@ describe('call() follows the #[Configs] of the callable', function () {
     });
 
     it('reports a malformed option of a callable attribute', function () {
-        expect(fn () => call('Attributes\Strictify\Tests\Integration\call_configs_malformed', ['age' => 30]))
+        expect(fn () => call(#[Configs(strict: 1)] fn (int $age): int => $age, ['age' => 30]))
             ->toThrow(InvalidBaseModelException::class);
     });
 });
