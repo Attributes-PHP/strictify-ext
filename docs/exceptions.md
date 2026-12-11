@@ -9,10 +9,10 @@ description: "Reference for the exceptions Strictify throws: ValidationException
 
 | Exception | Extends | Raised when |
 | --------- | ------- | ----------- |
-| `ValidationException` | `\Exception` | a field fails validation: missing key, wrong type, failing constraint, `Sequence`/`Dict` shape errors, unknown keys under `extra: 'forbid'`. Carries `getErrors()` |
+| `ValidationException` | `\Exception` | a field fails validation: missing key, wrong type, failing constraint, `Sequence`/`Dict` shape errors, unknown keys under `extra: 'forbid'`, a `call()` parameter left without a value. Carries `getErrors()` |
 | `InvalidBaseModelException` | `\Error` | the model declaration is malformed: any attribute argument the declaration rejects — a wrong argument type (`#[Union(1.5)]`), an unresolvable class arm, an unsupported `Type` value, a `Dict` key type outside the permitted ones, empty `Sequence`/`Dict` arguments, an invalid `Sequence(sorted:)`, a timezone or `Ip`/`DateTime` argument, a constraint argument that is unsatisfiable (inverted/`NAN` bounds, empty lists, a pattern that does not compile) — plus `Union` on an `array` property or with arms that differ from its hint, `Sequence`/`Dict`/`Intersection` on a non-array-like property, an empty `#[Alias]`, two properties resolving to the same key, and a `#[ModelConfigs]` option with an unknown value or the wrong type |
 | `MaxDepthException` | `\Error` | the payload nests models deeper than the limit (512 by default, or `$maxDepth`) |
-| `CallException` | `\ArgumentCountError` | `call()` cannot build the argument list: a required parameter has no dependency (`No value provided for parameter $x of f().`) |
+| `CallException` | `\ArgumentCountError` | `call()` cannot name the parameter that has no value because it is a `#[\SensitiveParameter]` (`No value provided for parameter 2 of f().`) |
 | `StrictifyThrowable` | `\Throwable` | an interface, not a class: the four above implement it, so one catch covers every extension error |
 | `ValueError` | `\ValueError` | a call argument is unusable (`$maxDepth` below 1), or a constraint constructor called directly in userland rejects an argument as a value |
 | `TypeError` | `\TypeError` | `call()` receives a `$dependencies` value that is neither `array` nor `ArrayAccess`, registering a non-callable translator, an `ErrorTranslator` callable that returns something other than `?string`, a non-string `#[ErrorMessage]` value, or an attribute object constructed directly in userland with a wrong argument type |
@@ -20,7 +20,7 @@ description: "Reference for the exceptions Strictify throws: ValidationException
 
 `catch (StrictifyThrowable $e)` covers every error the extension raises on purpose; `ValueError`, `TypeError` and `Error` stay outside it.
 
-The four classes split like PHP's own: a failed validation extends `\Exception` (a data error, like `JsonException`), while a malformed model, an exceeded nesting limit and an unbuildable argument list extend the `\Error` family (programming errors, like `TypeError`). `catch (\Exception $e)` therefore no longer swallows a malformed model.
+The four classes split like PHP's own: a failed validation extends `\Exception` (a data error, like `JsonException`), while a malformed model, an exceeded nesting limit and a parameter whose name cannot be reported extend the `\Error` family (programming errors, like `TypeError`). `catch (\Exception $e)` therefore no longer swallows a malformed model.
 
 ## ValidationException
 
@@ -116,15 +116,15 @@ The default limit is 512; [`validate()`](/validate/) and [`call()`](/call/) take
 
 ## CallException
 
-`Attributes\Strictify\Exceptions\CallException` extends `\ArgumentCountError` and is thrown by [`call()`](/call/) when the argument list cannot be built — a required parameter has neither a dependency nor a model value:
+`Attributes\Strictify\Exceptions\CallException` extends `\ArgumentCountError` and is thrown by [`call()`](/call/) for a required parameter that has no value and whose name cannot appear in the error — a `#[\SensitiveParameter]`:
 
 ```php
 <?php
-call(registerUser(...), ['name' => 'John']);
-// CallException: No value provided for parameter $email of registerUser().
+call(login(...), ['user' => 'andre']);
+// CallException: No value provided for parameter 2 of login().
 ```
 
-Optional parameters never reach it: the engine applies their declared defaults. A `#[\SensitiveParameter]` parameter is reported positionally (`parameter 2`), so the message does not disclose its name. Exceptions thrown inside the callable or inside a dependency container propagate as-is — they are not wrapped.
+Every other missing parameter of a call is a field error: `ValidationException` with the parameter under its field name, `['email' => ['Field is required']]`. Optional parameters never reach either exception, since the engine applies their declared defaults. Exceptions thrown inside the callable or inside a dependency container propagate as-is — they are not wrapped.
 
 ## StrictifyThrowable
 

@@ -680,20 +680,17 @@ void as_add_field_message(zend_string *message, as_field *field, zval *errors)
 }
 
 /*
- * Reports an unknown input key (ModelConfigs extra: 'forbid'). Unlike
- * property errors there is no owning property, so the template is not read
- * from the per-property cache: the translator is asked with the "extra" key
- * and the built-in default as message. {expected} is substituted with
- * an empty string because a raw input key has no native type hint.
+ * Reports an error under a field that has no owning property: unlike property
+ * errors the template is not read from the per-property cache, so the
+ * translator is asked with the catalog key and the built-in default as
+ * message. {expected} is substituted with an empty string because such a
+ * field has no native type hint.
  */
-void as_add_extra_field_error(zend_string *name, zval *value, zend_string *parent_path, zval *errors)
+static void add_catalog_field_error(as_error_type type, as_field *field, zval *errors)
 {
     ZEND_ASSERT(Z_TYPE_P(errors) == IS_ARRAY);
 
-    as_field field = {.parent = parent_path, .name = name, .value = value};
-
-    zend_string *template =
-        as_translate_error(as_error_type_names[AS_ERROR_EXTRA], strlen(as_error_type_names[AS_ERROR_EXTRA]), as_default_error_type_messages[AS_ERROR_EXTRA], strlen(as_default_error_type_messages[AS_ERROR_EXTRA]));
+    zend_string *template = as_translate_error(as_error_type_names[type], strlen(as_error_type_names[type]), as_default_error_type_messages[type], strlen(as_default_error_type_messages[type]));
     if (UNEXPECTED(as_has_exception())) {
         if (template != NULL) {
             zend_string_release(template);
@@ -702,12 +699,12 @@ void as_add_extra_field_error(zend_string *name, zval *value, zend_string *paren
     }
 
     if (template == NULL) {
-        const char *default_template = as_default_error_type_messages[AS_ERROR_EXTRA];
+        const char *default_template = as_default_error_type_messages[type];
         template = as_string_init(default_template, strlen(default_template), 0);
     }
 
     zend_string *empty = as_string_init("", 0, 0);
-    zend_string *message = replace_placeholders(ZSTR_VAL(template), ZSTR_LEN(template), &field, NULL, empty);
+    zend_string *message = replace_placeholders(ZSTR_VAL(template), ZSTR_LEN(template), field, NULL, empty);
     as_string_release(empty);
     as_string_release(template);
 
@@ -715,8 +712,28 @@ void as_add_extra_field_error(zend_string *name, zval *value, zend_string *paren
         return;
     }
 
-    as_add_field_message(message, &field, errors);
+    as_add_field_message(message, field, errors);
     as_string_release(message);
+}
+
+/*
+ * Reports an unknown input key (ModelConfigs extra: 'forbid').
+ */
+void as_add_extra_field_error(zend_string *name, zval *value, zend_string *parent_path, zval *errors)
+{
+    as_field field = {.parent = parent_path, .name = name, .value = value};
+    add_catalog_field_error(AS_ERROR_EXTRA, &field, errors);
+}
+
+/*
+ * Reports a declared parameter that no value was provided for (call()).
+ */
+void as_add_required_field_error(zend_string *name, zval *errors)
+{
+    ZEND_ASSERT(name != NULL);
+
+    as_field field = {.parent = NULL, .name = name, .value = NULL};
+    add_catalog_field_error(AS_ERROR_REQUIRED, &field, errors);
 }
 
 /*

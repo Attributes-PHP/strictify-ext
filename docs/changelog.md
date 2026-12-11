@@ -217,6 +217,13 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- **BC note:** a parameter of a `call()` target left without a value is a field error, not a `CallException`. `call()` throws a `ValidationException` carrying the parameter under its field name, so one handler and one response shape cover a parameter whichever way it fails. The error uses the `required` catalogue key, so an `ErrorTranslator` translates it like every other error. A parameter with a declared default keeps its default. A `#[\SensitiveParameter]` keeps the `CallException` with its positionally worded message (`No value provided for parameter 2 of f().`), since a field name would disclose the parameter.
+
+  ```php
+  call(fn (int $id) => $id, []);
+  // ValidationException: ['id' => ['Field is required']]
+  ```
+
 - **BC note:** a constraint now applies only to the type hints whose values it can check, else the model throws an `InvalidBaseModelException`: a pair that cannot overlap fails every input. String constraints take `string`, numeric constraints take `int`/`float`, `PrimeNumber` takes `int`, `Size`/`Contains`/`ContainsAny` take `string`/`array`, `DateTime` takes `string`/`array`/`object`, and `#[In(...)]` takes the types of its declared values. A hint only has to be able to produce an accepted type, so a union stays legal; `mixed`, untyped properties and userland constraints stay unchecked.
 
   ```php

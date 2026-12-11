@@ -4,6 +4,7 @@
 #include "as_exception.h"
 #include "as_validate_function.h"
 #include "as_globals.h"
+#include "helpers/as_error_messages.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_closures.h"
@@ -57,6 +58,7 @@ static void hint_init(as_parameter_hint *hint);
 static void hint_release(as_parameter_hint *hint);
 static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_entry *scope, as_parameter_hint *hint);
 static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zval *class_names, const char *raw_name, const char *callable_name);
+static bool report_missing_argument_error(const zend_function *function, uint32_t index, zend_string *field_name, const char *raw_name, size_t raw_name_len, const char *callable_name);
 static void as_dependency_release(as_dependency *dependency);
 static bool array_access_offset_call(as_dependencies *dependencies, const char *method, zval *offset, zval *retval);
 static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, as_dependency *dependency);
@@ -390,6 +392,40 @@ static bool report_missing_class_error(const zend_function *function, uint32_t i
     }
 
     as_throw_validation_exception(&errors);
+    zval_ptr_dtor(&errors);
+
+    return false;
+}
+
+/*
+ * Reports a declared parameter that was given no value: a field error under the
+ * parameter's field name, like every other failure of that parameter. A
+ * #[\SensitiveParameter] has no field name that does not disclose it, so it
+ * keeps the positionally worded CallException.
+ */
+static bool report_missing_argument_error(const zend_function *function, uint32_t index, zend_string *field_name, const char *raw_name, size_t raw_name_len, const char *callable_name)
+{
+    if (raw_name == NULL || parameter_is_sensitive(function, index)) {
+        zend_throw_exception_ex(class_AS_Exceptions_CallException, 0, "No value provided for parameter %u of %s().", (unsigned)(index + 1), callable_name);
+        return false;
+    }
+
+    /* An internal function keeps its parameter names as char*, not
+     * zend_string: the field key only materializes on this error path. */
+    zend_string *key = field_name != NULL ? field_name : zend_string_init(raw_name, raw_name_len, 0);
+
+    zval errors;
+    array_init(&errors);
+    as_add_required_field_error(key, &errors);
+
+    if (key != field_name) {
+        zend_string_release(key);
+    }
+
+    if (UNEXPECTED(EG(exception) == NULL)) {
+        as_throw_validation_exception(&errors);
+    }
+
     zval_ptr_dtor(&errors);
 
     return false;
@@ -914,14 +950,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             continue;
         }
 
-        /* A #[\SensitiveParameter] parameter is reported positionally: the
-         * named message would disclose the parameter name in the error. */
-        if (raw_name != NULL && !parameter_is_sensitive(function, i)) {
-            zend_throw_exception_ex(class_AS_Exceptions_CallException, 0, "No value provided for parameter $%s of %s().", raw_name, callable_name);
-        } else {
-            zend_throw_exception_ex(class_AS_Exceptions_CallException, 0, "No value provided for parameter %u of %s().", (unsigned)(i + 1), callable_name);
-        }
-        result = false;
+        result = report_missing_argument_error(function, i, field_name, raw_name, raw_name_len, callable_name);
         break;
     }
 
