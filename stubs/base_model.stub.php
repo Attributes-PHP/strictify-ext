@@ -7,6 +7,6 @@ namespace Attributes\Strictify {
 
       protected function beforeValidation(array $rawData, ModelConfigs $configs): array {}
       protected function afterValidation(array $rawData, ModelConfigs $configs): void {}
-      public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json'): array {}
+      public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true): array {}
    }
 }

@@ -52,6 +52,37 @@ print_r($user->toDict(useAlias: true)); // Array ( [user_name] => John [first_na
 validate($user->toDict(useAlias: true), new User()); // round-trips
 ```
 
+## Null values
+
+Null fields are kept by default. Pass `includeNulls: false` to omit them, nested models included:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\BaseModel;
+use function Attributes\Strictify\validate;
+
+class Address extends BaseModel
+{
+    public ?string $line2 = null;
+    public string $street;
+}
+
+class User extends BaseModel
+{
+    public ?string $nickname = null;
+    public string $name;
+    public Address $address;
+}
+
+$user = validate(['name' => 'John', 'address' => ['street' => 'Main St']], new User());
+
+print_r($user->toDict());                    // Array ( [nickname] => [name] => John [address] => Array ( [line2] => [street] => Main St ) )
+print_r($user->toDict(includeNulls: false)); // Array ( [name] => John [address] => Array ( [street] => Main St ) )
+```
+
+Null elements of an array are always kept, so a list never changes shape.
+
 ## Value serialization
 
 The [toDict() reference](/toDict/#value-serialization) lists what each value type becomes. The example below shows nesting, recursion and a `#[DateTime]` format together:

@@ -21,6 +21,7 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_BaseModel_toDict, 0, 0,
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, includeSensitive, _IS_BOOL, 0, "false")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, useAlias, _IS_BOOL, 0, "false")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, mode, IS_STRING, 0, "\'json\'")
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, includeNulls, _IS_BOOL, 0, "true")
 ZEND_END_ARG_INFO()
 
 ZEND_METHOD(AS_BaseModel, beforeValidation);
