@@ -9,7 +9,8 @@ workspace = "."
 paths = ["tests/Integration/"]
 includes = ["vendor"]
 # Uses PHP 8.4 property-hook syntax while the project targets 8.3+
-excludes = ["tests/Integration/PropertyHooks/hooks.php"]
+# strict_types is deliberately undeclared in the loose caller fixture
+excludes = ["tests/Integration/PropertyHooks/hooks.php", "tests/Integration/StrictTypes/loose_caller.php"]
 
 [source.glob]
 literal-separator = true
