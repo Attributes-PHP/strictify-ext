@@ -30,7 +30,7 @@ function registerUser(User $user): string
 echo call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']]), "\n"; // registered Andre
 ```
 
-A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under its field name. Errors raised while hydrating a parameter carry that field name as a dot-notation prefix, so a client sees the key it sent: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`. The [call() reference](/call/) shows a type hint that names a class which does not exist being reported the same way.
+Errors raised while hydrating a parameter carry its field name as a dot-notation prefix, so a client sees the key it sent: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`. A parameter with no usable source, and a type hint naming a class that does not exist, are on the [call() reference](/call/#model-hydration).
 
 Aliases work for every parameter, models and dependencies alike:
 
@@ -57,13 +57,9 @@ echo call('signup', ['form' => ['email' => 'a@b.c']], ['mailer' => $mailer]), "\
 
 ## Dependencies
 
-Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or any `ArrayAccess` container), then the next positional dependency:
+Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or any `ArrayAccess` container), then the next positional dependency. The [call() reference](/call/#dependencies) lists the rules for internal functions, optional and required parameters, and variadic targets.
 
-- Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
-- A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
-- A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
-- A missing value for a required parameter is a field error: `call(fn (int $id) => $id, [])` throws a `ValidationException` with `['id' => ['Field is required']]`.
-- Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
+A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
 
 The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
 
@@ -90,6 +86,8 @@ echo call('registerUser', ['name' => 'Andre'], ['id' => #[Depends] fn (): int =>
 $strategy = fn (): int => 20;
 echo call('chooseStrategy', [], ['strategy' => $strategy]) === $strategy ? 'same closure' : 'not the closure', "\n"; // same closure
 ```
+
+A missing value for an optional parameter lets the engine apply its default:
 
 ```php
 <?php
@@ -160,18 +158,7 @@ Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-i
 
 ## Sensitive parameters
 
-When the target's parameter is marked `#[\SensitiveParameter]`, `call()` reports a missing dependency as a `CallException` worded positionally (`No value provided for parameter 2 of login().`) instead of naming the parameter, and the engine replaces the argument with a `\SensitiveParameterValue` object in `getTrace()`/`getTraceAsString()` of any exception the callable throws — while the callable still receives the real value:
-
-```php
-<?php
-function login(string $user, #[\SensitiveParameter] string $password): void
-{
-    throw new RuntimeException('failed');
-}
-
-call('login', [], ['user' => 'andre', 'password' => $secret]);
-// RuntimeException trace frame: login('andre', Object(SensitiveParameterValue))
-```
+A parameter marked `#[\SensitiveParameter]` stays out of the errors `call()` raises itself, and the engine replaces the argument with a `\SensitiveParameterValue` object in the stack trace of anything the callable throws — while the callable still receives the real value. See the [call() reference](/call/#sensitive-parameters) and [Sensitive data](/guides/sensitive-data/#sensitive-parameters-in-call).
 
 ## See also
 

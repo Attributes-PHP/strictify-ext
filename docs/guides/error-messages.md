@@ -54,7 +54,7 @@ Override any of a property's templates with the `ErrorMessage` attribute — one
 #[ErrorMessage(required: 'Name is mandatory', min: 'Too small, at least {expected}')]
 ```
 
-The catalog keys, the `#[ErrorMessage]` arguments and the keys handed to the translator are the same strings, so `#[ErrorMessage(sequenceKeys: ...)]` overrides the message reported under `sequenceKeys`.
+The catalog keys, the `#[ErrorMessage]` arguments and the keys handed to the translator are the same strings.
 
 The `extra` key is discarded: extra inputs have no owning property, so that error always uses the translator or its default.
 
@@ -122,57 +122,9 @@ try {
 }
 ```
 
-Multiple languages — a catalog keyed by locale; switch locale by re-registering the translator (takes effect immediately, the per-property template cache is cleared):
+## Translator details
 
-```php
-<?php
-// doctest: run
-use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Exceptions\ValidationException;
-use Attributes\Strictify\Fields\Constraints\Min;
-use Attributes\Strictify\ErrorTranslator;
-use function Attributes\Strictify\validate;
-
-final class Catalog
-{
-    private const MESSAGES = [
-        'en' => [
-            'required' => 'Field is required',
-            'type' => 'Must be {expected}',
-            'min' => 'Must be at least {expected}',
-        ],
-        'pt_BR' => [
-            'required' => 'Campo obrigatório',
-            'type' => 'Deve ser {expected}',
-            'min' => 'Deve ser no mínimo {expected}',
-        ],
-    ];
-
-    public static function useLocale(string $locale): void
-    {
-        ErrorTranslator::set(
-            fn (?string $key, string $message): ?string => $key === null ? null : (self::MESSAGES[$locale][$key] ?? null)
-        );
-    }
-}
-
-class User extends BaseModel
-{
-    #[Min(18)]
-    public int $age;
-}
-
-Catalog::useLocale('pt_BR');
-try {
-    validate(['age' => 5], new User());
-} catch (ValidationException $e) {
-    print_r($e->getErrors()); // Array ( [age] => Array ( [0] => Deve ser no mínimo 18 ) )
-}
-```
-
-Notes:
-
-- `ErrorMessage` attribute values have no stable key: the translator receives `null` as `$key` and the attribute value as `$message`. Since attribute arguments must be constant expressions (no callables), use a key string or a class constant there; when the translator returns `null`, the literal attribute string is used as-is, so existing attributes keep working unchanged:
+An `ErrorMessage` attribute value has no stable key: the translator receives `null` as `$key` and the attribute value as `$message`. Attribute arguments must be constant expressions, so use a key string or a class constant there. When the translator returns `null`, the literal attribute string is used as-is, so existing attributes keep working unchanged:
 
 ```php
 <?php
@@ -190,7 +142,7 @@ class User extends BaseModel
 ```
 
 - Re-registering the translator (e.g. switching locale) takes effect immediately: resolved templates are cached per property per request, and the setter clears that cache.
-- The translator must return `?string`; any other type throws a `ValueError`, and exceptions thrown inside it propagate to the caller of `validate()`. Declare the first parameter as `?string $key` — it is `null` for custom `#[ErrorMessage]` values.
+- The translator must return `?string`; any other type throws a `ValueError`, and exceptions thrown inside it propagate to the caller of `validate()`.
 - Userland constraints (`Attributes\Strictify\Fields\Constraint`) produce their `message()` in PHP, so the engine does not translate it — call your catalog from `message()` directly.
 
 ## See also

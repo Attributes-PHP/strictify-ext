@@ -5,19 +5,21 @@ description: "Install Strictify, define your first model and validate data in un
 
 # Quickstart
 
+Strictify turns a plain array into a typed model, and reports every problem at once when it cannot.
+
 ## Installation
 
 Strictify ships as two interchangeable packages with the same `Attributes\Strictify` API. Pick one:
 
 ```bash
-# Pure-PHP library — runs anywhere Composer runs, no compiled extension needed
+# Pure-PHP library — no compiled extension needed
 composer require attributes-php/strictify
 
-# C extension — same API and behavior, roughly an order of magnitude faster (see Benchmarks)
+# C extension — same API and behavior, much faster
 pie install attributes-php/strictify-ext
 ```
 
-Requires PHP 8.3 or later.
+Both require PHP 8.3 or later.
 
 ## Your first model
 
@@ -29,22 +31,22 @@ A model is a class extending `BaseModel`. Its public property type hints **are**
 use Attributes\Strictify\BaseModel;
 use function Attributes\Strictify\validate;
 
-class User extends BaseModel
+class Member extends BaseModel
 {
     public string $name;
     public int $age;
     public ?DateTime $birthday = null;
 }
 
-$user = validate([
+$member = validate([
     'name' => 'John',
     'age' => 30,
     'birthday' => '1994-01-01T09:00:00+00:00',
-], new User());
+], new Member());
 
-echo $user->name, "\n";                    // John
-echo $user->age, "\n";                     // 30
-echo $user->birthday->format('Y-m-d'), "\n"; // 1994-01-01
+echo $member->name, "\n";                    // John
+echo $member->age, "\n";                     // 30
+echo $member->birthday->format('Y-m-d'), "\n"; // 1994-01-01
 ```
 
 `validate()` returns the same model instance with every property hydrated to its declared type: `DateTimeInterface` properties hydrate from date strings, nested models hydrate recursively.
@@ -80,32 +82,4 @@ try {
 
 Nested structures report dot-notation paths (`address.street`, `users.0.email`).
 
-## Serialize back to an array
-
-Once hydrated, a model serializes back to a plain array with `toDict()`:
-
-```php
-<?php
-// doctest: run
-use Attributes\Strictify\BaseModel;
-use function Attributes\Strictify\validate;
-
-class User extends BaseModel
-{
-    public string $name;
-    public int $age;
-}
-
-$user = validate(['name' => 'John', 'age' => 30], new User());
-
-print_r($user->toDict());
-// Array ( [name] => John [age] => 30 )
-```
-
-## What's next
-
-- [Validating payloads](/guides/validating-payloads/) — required fields, strict vs loose mode, hooks.
-- [Nested models and arrays](/guides/nested-models/) — `Sequence`, `Union`, `Dict`, nested models.
-- [Aliases and aliasGenerator](/guides/aliases/) — accept `snake_case` payloads for `camelCase` properties.
-- [Error messages](/guides/error-messages/) — custom and translated messages.
-- [Reference: validate()](/validate/), [toDict()](/toDict/), [call()](/call/), [Constraints](/constraints/).
+Next: [Validating payloads](/guides/validating-payloads/) — required fields, strict and loose mode, hooks.

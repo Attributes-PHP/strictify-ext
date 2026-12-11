@@ -106,33 +106,11 @@ try {
 
 ## Serializing back: toDict(useAlias: true)
 
-`toDict()` is keyed by the raw property names by default. Pass `useAlias: true` to get the resolved names, so the output round-trips through `validate()`:
-
-```php
-<?php
-// doctest: run
-use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\ModelConfigs;
-use function Attributes\Strictify\validate;
-
-#[ModelConfigs(aliasGenerator: 'snake')]
-class User extends BaseModel
-{
-    public string $firstName;
-    public string $lastName;
-}
-
-$user = validate(['first_name' => 'John', 'last_name' => 'Doe'], new User());
-
-print_r($user->toDict());               // Array ( [firstName] => John [lastName] => Doe )
-print_r($user->toDict(useAlias: true)); // Array ( [first_name] => John [last_name] => Doe )
-
-validate($user->toDict(useAlias: true), new User()); // works
-```
+`toDict()` is keyed by the raw property names by default; `useAlias: true` keys it by the resolved names instead, so the output round-trips through `validate()`. See [Serializing models](/guides/serializing-models/) for the example.
 
 ## Nested models
 
-A nested model uses **only its own** `aliasGenerator` (inherited at most from its parent class) — both when validating and when serializing with `useAlias: true`. It never inherits the enclosing model's generator: without one, it expects the raw property names. See [Nested models](/guides/nested-models/) and the [ModelConfigs reference](/model-configs/).
+A nested model uses **only its own** `aliasGenerator`, inherited at most from its parent class — never the enclosing model's. Without one, it expects the raw property names, when validating and when serializing with `useAlias: true` alike. See [ModelConfigs](/model-configs/).
 
 ## See also
 
