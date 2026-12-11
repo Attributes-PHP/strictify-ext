@@ -11,7 +11,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `BaseModel::toDict()` gains a `$includeNulls` parameter: `toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true): array`. Nulls are kept by default. Set it to `false` to drop every null field from the output. The flag propagates into nested models, and never into array elements, so a list keeps its shape.
+- `BaseModel::toDict()` gains a `$includeNulls` parameter: `toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true): array`. Nulls are kept by default. Set it to `false` to drop every null field from the output. The flag propagates into nested models. Null array elements are always kept, so a list keeps its shape.
 
   ```php
   $user->toDict();                    // ['name' => 'John', 'nickname' => null]

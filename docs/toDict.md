@@ -38,21 +38,7 @@ By default the output is keyed by the raw PHP property names. Pass `useAlias: tr
 - Nested `BaseModel` properties are serialized recursively, with the same `$mode`.
 - Properties marked with [`#[Sensitive]`](/guides/sensitive-data/) are omitted from the output. Pass `includeSensitive: true` to `toDict()` to serialize their real values (the flag propagates into nested models and arrays). The key is the property name by default and the resolved alias with `useAlias: true`.
 - Uninitialized typed properties are omitted from the output.
-- `null` values are kept by default. Pass `includeNulls: false` to drop every null field from the output, which propagates into [nested models](/guides/nested-models/). Array elements are never dropped, so a list keeps its shape and its keys.
-
-```php
-<?php
-class User extends BaseModel
-{
-    public string $name;
-    public ?string $nickname = null;
-}
-
-$user = validate(['name' => 'John'], new User());
-
-$user->toDict();                             // ['name' => 'John', 'nickname' => null]
-$user->toDict(includeNulls: false);          // ['name' => 'John']
-```
+- `null` values are kept by default. Pass `includeNulls: false` to omit them, which reaches nested models. Null array elements are always kept, so a list never changes shape.
 
 ```php
 <?php
@@ -64,12 +50,16 @@ class Address extends BaseModel
 class User extends BaseModel
 {
     public string $name;
+    public ?string $nickname = null;
     public Address $address;
 }
 
 $user = validate(['name' => 'John', 'address' => ['street' => 'Main St']], new User());
 
 $user->toDict();
+// ['name' => 'John', 'nickname' => null, 'address' => ['street' => 'Main St']]
+
+$user->toDict(includeNulls: false);
 // ['name' => 'John', 'address' => ['street' => 'Main St']]
 ```
 
