@@ -158,7 +158,7 @@ Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-i
 
 ## Sensitive parameters
 
-A parameter marked `#[\SensitiveParameter]` stays out of the errors `call()` raises itself, and the engine replaces the argument with a `\SensitiveParameterValue` object in the stack trace of anything the callable throws — while the callable still receives the real value. See the [call() reference](/call/#sensitive-parameters) and [Sensitive data](/guides/sensitive-data/#sensitive-parameters-in-call).
+A parameter marked `#[\SensitiveParameter]` or `#[Sensitive]` stays out of the errors `call()` raises itself; the engine's stack-trace redaction follows `#[\SensitiveParameter]` only, and the callable always receives the real value. See the [call() reference](/call/#sensitive-parameters) and [Sensitive data](/guides/sensitive-data/#sensitive-parameters-in-call).
 
 ## See also
 

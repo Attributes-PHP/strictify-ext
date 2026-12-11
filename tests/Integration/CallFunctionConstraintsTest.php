@@ -13,6 +13,7 @@ use Attributes\Strictify\Fields\Constraints\Between;
 use Attributes\Strictify\Fields\Constraints\In;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Strictify\Fields\Constraints\Size;
+use Attributes\Strictify\Fields\Sensitive;
 use RuntimeException;
 
 use function Attributes\Strictify\call;
@@ -171,6 +172,22 @@ describe('call function parameter constraints', function () {
             // @mago-ignore lint:no-literal-password
             call(
                 fn (#[\SensitiveParameter, RejectsWord] string $password): string => $password,
+                ['password' => 'word'],
+            );
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'password' => ['Must not be ***'],
+            ]);
+        }
+    });
+
+    it('redacts a #[Sensitive] parameter value in a constraint message', function () {
+        try {
+            // @mago-ignore lint:no-literal-password
+            // @mago-ignore lint:sensitive-parameter
+            call(
+                fn (#[Sensitive, RejectsWord] string $password): string => $password,
                 ['password' => 'word'],
             );
             expect(false)->toBeTrue('expected a ValidationException');
