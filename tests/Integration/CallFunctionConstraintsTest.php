@@ -67,7 +67,10 @@ class CallFunctionConstraintUser extends BaseModel
 describe('call function parameter constraints', function () {
     it('rejects a value that fails the constraint of the parameter', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_constraint_positive', ['n' => -5]);
+            call(
+                fn (#[Positive] int $n): int => $n,
+                ['n' => -5],
+            );
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -77,14 +80,20 @@ describe('call function parameter constraints', function () {
     });
 
     it('passes a value that satisfies the constraints of the parameter', function () {
-        $result = call('Attributes\Strictify\Tests\Integration\call_constraint_between', ['age' => 30]);
+        $result = call(
+            fn (#[Between(18, 99)] int $age): int => $age,
+            ['age' => 30],
+        );
 
         expect($result)->toBe(30);
     });
 
     it('reports every failing constraint under the alias of the parameter', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_constraint_aliased', ['input' => 'AB']);
+            call(
+                fn (#[Alias('input'), Size(min: 5), In('a', 'b')] string $name): string => $name,
+                ['input' => 'AB'],
+            );
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -95,7 +104,7 @@ describe('call function parameter constraints', function () {
 
     it('validates a value taken from the dependencies', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_constraint_positive', [], ['n' => -5]);
+            call(fn (#[Positive] int $n): int => $n, [], ['n' => -5]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -105,10 +114,12 @@ describe('call function parameter constraints', function () {
     });
 
     it('validates every leftover entry of a variadic parameter', function () {
-        expect(call('Attributes\Strictify\Tests\Integration\call_constraint_variadic', [1, 2]))->toBe([1, 2]);
+        $fn = fn (#[In(1, 2)] int ...$nums): array => $nums;
+
+        expect(call($fn, [1, 2]))->toBe([1, 2]);
 
         try {
-            call('Attributes\Strictify\Tests\Integration\call_constraint_variadic', [1, 2, 3]);
+            call($fn, [1, 2, 3]);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -119,7 +130,10 @@ describe('call function parameter constraints', function () {
 
     it('applies a userland constraint', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_constraint_userland', ['value' => 'word']);
+            call(
+                fn (#[RejectsWord] string $value): string => $value,
+                ['value' => 'word'],
+            );
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -130,7 +144,10 @@ describe('call function parameter constraints', function () {
 
     it('applies the constraint of the parameter to the hydrated model', function () {
         try {
-            call('Attributes\Strictify\Tests\Integration\call_constraint_model', ['user' => ['age' => 15]]);
+            call(
+                fn (#[RejectsMinor] CallFunctionConstraintUser $user): int => $user->age,
+                ['user' => ['age' => 15]],
+            );
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -140,16 +157,22 @@ describe('call function parameter constraints', function () {
     });
 
     it('rejects malformed constraint arguments naming the parameter', function () {
-        call('Attributes\Strictify\Tests\Integration\call_constraint_malformed', ['age' => 30]);
+        call(
+            fn (#[Between(99, 18)] int $age): int => $age,
+            ['age' => 30],
+        );
     })->throws(
         InvalidBaseModelException::class,
-        'on parameter $age of Attributes\Strictify\Tests\Integration\call_constraint_malformed(): $min (99) must be less than or equal to $max (18).',
+        'Attribute "Attributes\Strictify\Fields\Constraints\Between" on parameter $age of Attributes\Strictify\Tests\Integration\{closure}(): $min (99) must be less than or equal to $max (18).',
     );
 
     it('redacts a sensitive parameter value in a constraint message', function () {
         try {
             // @mago-ignore lint:no-literal-password
-            call('Attributes\Strictify\Tests\Integration\call_constraint_sensitive', ['password' => 'word']);
+            call(
+                fn (#[\SensitiveParameter, RejectsWord] string $password): string => $password,
+                ['password' => 'word'],
+            );
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
@@ -159,51 +182,9 @@ describe('call function parameter constraints', function () {
     });
 
     it('propagates an exception thrown by a constraint', function () {
-        call('Attributes\Strictify\Tests\Integration\call_constraint_throwing', ['value' => 'anything']);
+        call(
+            fn (#[RejectsEveryValue] string $value): string => $value,
+            ['value' => 'anything'],
+        );
     })->throws(RuntimeException::class, 'constraint failure');
 });
-
-function call_constraint_positive(#[Positive] int $n): int
-{
-    return $n;
-}
-
-function call_constraint_between(#[Between(18, 99)] int $age): int
-{
-    return $age;
-}
-
-function call_constraint_aliased(#[Alias('input'), Size(min: 5), In('a', 'b')] string $name): string
-{
-    return $name;
-}
-
-function call_constraint_variadic(#[In(1, 2)] int ...$nums): array
-{
-    return $nums;
-}
-
-function call_constraint_userland(#[RejectsWord] string $value): string
-{
-    return $value;
-}
-
-function call_constraint_model(#[RejectsMinor] CallFunctionConstraintUser $user): int
-{
-    return $user->age;
-}
-
-function call_constraint_malformed(#[Between(99, 18)] int $age): int
-{
-    return $age;
-}
-
-function call_constraint_sensitive(#[\SensitiveParameter, RejectsWord] string $password): string
-{
-    return $password;
-}
-
-function call_constraint_throwing(#[RejectsEveryValue] string $value): string
-{
-    return $value;
-}
