@@ -13,6 +13,7 @@ use Attributes\Strictify\Exceptions\CallException;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Sensitive;
 use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Tests\Models\LazyHydrationModel;
@@ -860,6 +861,23 @@ describe('call function sensitive parameters', function () {
         try {
             call(
                 fn (string $user, #[\SensitiveParameter] string $password): string => $user,
+                [],
+                ['user' => 'andre'],
+            );
+            expect(false)->toBeTrue('CallException expected');
+        } catch (CallException $e) {
+            expect($e->getMessage())->toBe(
+                'No value provided for parameter 2 of Attributes\Strictify\Tests\Integration\{closure}().',
+            );
+            expect($e->getMessage())->not->toContain('password');
+        }
+    });
+
+    it('reports a missing #[Sensitive] dependency positionally too', function () {
+        try {
+            // @mago-ignore lint:sensitive-parameter
+            call(
+                fn (string $user, #[Sensitive] string $password): string => $user,
                 [],
                 ['user' => 'andre'],
             );

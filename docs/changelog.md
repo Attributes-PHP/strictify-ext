@@ -11,6 +11,15 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `#[Sensitive]` is accepted on a parameter of a `call()` target, where it redacts like `#[\SensitiveParameter]`: `{value}` renders as `***` in a constraint message, and a missing value is reported positionally. Only `#[\SensitiveParameter]` reaches the stack trace, since the engine alone substitutes a `SensitiveParameterValue`.
+
+  ```php
+  function login(#[Sensitive] string $password): void {}
+
+  call('login', [], []);
+  // CallException: No value provided for parameter 1 of login().
+  ```
+
 - `call()` applies the constraint attributes declared on a parameter: built-in and userland constraints alike run on the value the parameter receives. A failure reports under the parameter's field name, the `#[Alias]` name included. The constraints reach every source of the value, and each leftover entry of a variadic parameter.
 
   ```php

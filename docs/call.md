@@ -108,7 +108,7 @@ call('withdraw', ['amount' => 30]);
 //   parameter $amount of withdraw(): $min (99) must be less than or equal to $max (18).
 ```
 
-A `#[\SensitiveParameter]` parameter keeps its value out of the messages: `{value}` renders as `***`, like a `#[Sensitive]` property.
+A `#[\SensitiveParameter]` or `#[Sensitive]` parameter keeps its value out of the messages: `{value}` renders as `***`, like a `#[Sensitive]` property.
 
 ## Dependencies
 
@@ -143,7 +143,9 @@ Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-i
 
 ## Sensitive parameters
 
-When the target's parameter is marked `#[\SensitiveParameter]`, `call()` keeps it out of the errors it raises itself: a missing required dependency is a `CallException` reported positionally (`No value provided for parameter 2 of login().`) instead of naming the parameter, and so is a type-hint class that does not exist. A field name would disclose the parameter, so it keeps its own exception. Stack-trace redaction is unchanged — the engine replaces the argument with a `\SensitiveParameterValue` object in `getTrace()`/`getTraceAsString()` of any exception the callable throws, while the callable still receives the real value. The [calling functions guide](/guides/calling-functions/) shows the resulting trace frame.
+When the target's parameter is marked `#[\SensitiveParameter]` or `#[Sensitive]`, `call()` keeps it out of the errors it raises itself: a missing required dependency is a `CallException` reported positionally (`No value provided for parameter 2 of login().`) instead of naming the parameter, and so is a type-hint class that does not exist. A field name would disclose the parameter, so it keeps its own exception.
+
+Stack-trace redaction is the engine's job, and only `#[\SensitiveParameter]` reaches it: the engine replaces the argument with a `\SensitiveParameterValue` object in `getTrace()`/`getTraceAsString()` of any exception the callable throws, while the callable still receives the real value. `#[Sensitive]` covers the messages `call()` and the constraints render, nothing else. The [calling functions guide](/guides/calling-functions/) shows the resulting trace frame.
 
 ## Return value
 

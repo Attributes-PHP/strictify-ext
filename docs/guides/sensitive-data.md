@@ -41,7 +41,7 @@ Only the debug view changes: property access, `foreach`, `(array)` casts, `get_o
 
 ## Sensitive parameters in call()
 
-When the target's parameter is marked `#[\SensitiveParameter]`, [call()](/call/) keeps it out of the errors it raises itself and the engine redacts it in stack traces. See [Calling functions](/guides/calling-functions/).
+When the target's parameter is marked `#[\SensitiveParameter]` or `#[Sensitive]`, [call()](/call/) keeps it out of the errors it raises itself. The engine's stack-trace redaction follows `#[\SensitiveParameter]` only. See [Calling functions](/guides/calling-functions/).
 
 ## See also
 
