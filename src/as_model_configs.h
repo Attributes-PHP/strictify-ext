@@ -3,6 +3,7 @@
 
 #include "php.h"
 #include "Zend/zend_attributes.h"
+#include "helpers/as_configs.h"
 
 /* Class entry */
 extern zend_class_entry *AS_ModelConfigs_ce;
@@ -54,30 +55,6 @@ static const zend_function_entry class_AS_ModelConfigs_methods[] = {
                 ZEND_ME(AS_ModelConfigs, isStrict, arginfo_class_AS_ModelConfigs_isStrict, ZEND_ACC_PUBLIC) ZEND_ME(AS_ModelConfigs, isStopAtFirstError, arginfo_class_AS_ModelConfigs_isStopAtFirstError, ZEND_ACC_PUBLIC)
                     ZEND_FE_END
 };
-
-// Alias
-#define AS_PASCAL_CASE 'p'
-#define AS_CAMEL_CASE  'c'
-#define AS_SNAKE_CASE  's'
-#define AS_KEBAB_CASE  'k'
-
-// Extra
-#define AS_IGNORE 'i'
-#define AS_FORBID 'f'
-#define AS_ALLOW  'a'
-
-/* Buffer size of a resolved option name ("pascal", "forbid", ...) */
-#define AS_PRETTY_NAME_SIZE 8
-
-typedef struct {
-    char alias_generator;
-    bool str_to_lower;
-    bool str_to_upper;
-    bool strip_whitespace;
-    char extra;
-    bool strict;
-    bool stop_first_error;
-} as_model_configs_properties;
 
 /* Registration function */
 void as_register_ModelConfigs_class(void);

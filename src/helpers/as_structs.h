@@ -2,7 +2,7 @@
 #define AS_STRUCTS_H
 
 #include "php.h"
-#include "../as_model_configs.h"
+#include "as_configs.h"
 
 /*
  * Placeholder rendered instead of the real value of a #[Sensitive] field

@@ -3,58 +3,41 @@
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_exceptions.h"
-#include "helpers/as_error_messages.h"
-#include "helpers/as_options.h"
-#include <ctype.h>
 #include "Zend/zend_types.h"
+#include "helpers/as_configs.h"
+#include "helpers/as_error_messages.h"
 
 zend_class_entry *AS_CallConfigs_ce;
 
-static bool parse_call_configs_attribute(zend_attribute *configs_attr, zend_class_entry *scope, as_model_configs_properties *properties);
-static bool parse_bool_option(zval *arg_val, int argument_number, const char *name, bool *target);
-static bool parse_alias_generator(zval *arg_val, char *pretty_alias_generator);
-static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce);
-static const char *pretty_alias_generator_name(char alias_generator);
-static zend_always_inline void set_default_properties(as_model_configs_properties *properties);
-static zend_always_inline void normalize_option(char *option);
-static zend_always_inline void declare_typed_property_bool(const char *name, size_t length, bool default_value);
-static zend_always_inline void declare_typed_property_string(const char *name, size_t length, char *default_value, size_t default_length, bool allow_null);
-static zend_always_inline void declare_typed_property(const char *name, size_t length, zval *default_value, int type, int visibility);
-static int get_argument_index_by_name(zend_string *name);
+#define AS_CALL_CONFIGS_CLASS_NAME "Attributes\\Strictify\\CallConfigs"
 
-/**
- * Reads a property from the current object and returns it.
- * Used by all getter methods in this class.
- */
-#define AS_GET_PROPERTY_AND_RETURN(prop_name)                                                                    \
-    ZEND_PARSE_PARAMETERS_NONE();                                                                                \
-    zval rv, *value;                                                                                             \
-    value = zend_read_property(AS_CallConfigs_ce, Z_OBJ_P(getThis()), prop_name, sizeof(prop_name) - 1, 1, &rv); \
-    RETURN_COPY_DEREF(value)
+static bool parse_call_configs_attribute(zend_attribute *configs_attr, zend_class_entry *scope, as_model_configs_properties *properties);
+static const char *pretty_alias_generator_name(char alias_generator);
+static int get_argument_index_by_name(zend_string *name);
 
 ZEND_METHOD(AS_CallConfigs, getAliasGenerator)
 {
-    AS_GET_PROPERTY_AND_RETURN("aliasGenerator");
+    AS_GET_CONFIGS_PROPERTY_AND_RETURN(AS_CallConfigs_ce, "aliasGenerator");
 }
 
 ZEND_METHOD(AS_CallConfigs, isStrToLower)
 {
-    AS_GET_PROPERTY_AND_RETURN("strToLower");
+    AS_GET_CONFIGS_PROPERTY_AND_RETURN(AS_CallConfigs_ce, "strToLower");
 }
 
 ZEND_METHOD(AS_CallConfigs, isStrToUpper)
 {
-    AS_GET_PROPERTY_AND_RETURN("strToUpper");
+    AS_GET_CONFIGS_PROPERTY_AND_RETURN(AS_CallConfigs_ce, "strToUpper");
 }
 
 ZEND_METHOD(AS_CallConfigs, isStripWhitespace)
 {
-    AS_GET_PROPERTY_AND_RETURN("stripWhitespace");
+    AS_GET_CONFIGS_PROPERTY_AND_RETURN(AS_CallConfigs_ce, "stripWhitespace");
 }
 
 ZEND_METHOD(AS_CallConfigs, isStrict)
 {
-    AS_GET_PROPERTY_AND_RETURN("strict");
+    AS_GET_CONFIGS_PROPERTY_AND_RETURN(AS_CallConfigs_ce, "strict");
 }
 
 /* Registration function */
@@ -67,11 +50,11 @@ void as_register_CallConfigs_class(void)
     AS_CallConfigs_ce->ce_flags |= ZEND_ACC_FINAL;
 
     /* Declare properties */
-    declare_typed_property_string("aliasGenerator", sizeof("aliasGenerator") - 1, NULL, 0, true);
-    declare_typed_property_bool("strToLower", sizeof("strToLower") - 1, false);
-    declare_typed_property_bool("strToUpper", sizeof("strToUpper") - 1, false);
-    declare_typed_property_bool("stripWhitespace", sizeof("stripWhitespace") - 1, false);
-    declare_typed_property_bool("strict", sizeof("strict") - 1, true);
+    as_declare_configs_string_property(AS_CallConfigs_ce, "aliasGenerator", sizeof("aliasGenerator") - 1, NULL, 0, true);
+    as_declare_configs_bool_property(AS_CallConfigs_ce, "strToLower", sizeof("strToLower") - 1, false);
+    as_declare_configs_bool_property(AS_CallConfigs_ce, "strToUpper", sizeof("strToUpper") - 1, false);
+    as_declare_configs_bool_property(AS_CallConfigs_ce, "stripWhitespace", sizeof("stripWhitespace") - 1, false);
+    as_declare_configs_bool_property(AS_CallConfigs_ce, "strict", sizeof("strict") - 1, true);
 
     /* Register as an internal attribute that targets a callable */
     zend_internal_attribute_register(AS_CallConfigs_ce, ZEND_ATTRIBUTE_TARGET_FUNCTION | ZEND_ATTRIBUTE_TARGET_METHOD);
@@ -83,7 +66,7 @@ void as_register_CallConfigs_class(void)
  */
 bool as_get_call_configs(zend_function *function, as_model_configs_properties *properties)
 {
-    set_default_properties(properties);
+    as_set_configs_defaults(properties);
 
     if (function->common.attributes == NULL) {
         return true;
@@ -146,35 +129,40 @@ static bool parse_call_configs_attribute(zend_attribute *configs_attr, zend_clas
 
         switch (index) {
             case 0: /* aliasGenerator */
-                if (!parse_alias_generator(&arg_val, alias_generator_name)) {
+                if (!as_parse_configs_string_option(&arg_val, 1, "aliasGenerator", AS_CALL_CONFIGS_CLASS_NAME, alias_generator_name, AS_PRETTY_NAME_SIZE)) {
                     zval_ptr_dtor(&arg_val);
                     return false;
                 }
                 if (alias_generator_name[0] != '\0') {
-                    normalize_option(alias_generator_name);
+                    if (!as_validate_configs_alias_generator(alias_generator_name, AS_CALL_CONFIGS_CLASS_NAME, 1, class_AS_Exceptions_InvalidBaseModelException)) {
+                        zval_ptr_dtor(&arg_val);
+                        return false;
+                    }
+
+                    as_normalize_configs_option(alias_generator_name);
                     properties->alias_generator = alias_generator_name[0];
                 }
                 break;
             case 1: /* strToLower */
-                if (!parse_bool_option(&arg_val, 2, "strToLower", &properties->str_to_lower)) {
+                if (!as_parse_configs_bool_option(&arg_val, 2, "strToLower", AS_CALL_CONFIGS_CLASS_NAME, &properties->str_to_lower)) {
                     zval_ptr_dtor(&arg_val);
                     return false;
                 }
                 break;
             case 2: /* strToUpper */
-                if (!parse_bool_option(&arg_val, 3, "strToUpper", &properties->str_to_upper)) {
+                if (!as_parse_configs_bool_option(&arg_val, 3, "strToUpper", AS_CALL_CONFIGS_CLASS_NAME, &properties->str_to_upper)) {
                     zval_ptr_dtor(&arg_val);
                     return false;
                 }
                 break;
             case 3: /* stripWhitespace */
-                if (!parse_bool_option(&arg_val, 4, "stripWhitespace", &properties->strip_whitespace)) {
+                if (!as_parse_configs_bool_option(&arg_val, 4, "stripWhitespace", AS_CALL_CONFIGS_CLASS_NAME, &properties->strip_whitespace)) {
                     zval_ptr_dtor(&arg_val);
                     return false;
                 }
                 break;
             case 4: /* strict */
-                if (!parse_bool_option(&arg_val, 5, "strict", &properties->strict)) {
+                if (!as_parse_configs_bool_option(&arg_val, 5, "strict", AS_CALL_CONFIGS_CLASS_NAME, &properties->strict)) {
                     zval_ptr_dtor(&arg_val);
                     return false;
                 }
@@ -186,78 +174,6 @@ static bool parse_call_configs_attribute(zend_attribute *configs_attr, zend_clas
         zval_ptr_dtor(&arg_val);
     }
     return true;
-}
-
-static zend_always_inline void set_default_properties(as_model_configs_properties *properties)
-{
-    properties->alias_generator = false;
-    properties->str_to_lower = false;
-    properties->str_to_upper = false;
-    properties->strip_whitespace = false;
-    properties->extra = '\0';
-    properties->strict = true;
-    properties->stop_first_error = false;
-}
-
-/*
- * Lowercases an option value in place: the option tables, the resolved
- * property flags and the getters all use the normalized spelling, so
- * 'SNAKE' and 'snake' behave (and report) the same.
- */
-static zend_always_inline void normalize_option(char *option)
-{
-    for (char *c = option; *c != '\0'; c++) {
-        *c = (char)tolower((unsigned char)*c);
-    }
-}
-
-/*
- * Reads a bool option. Attribute arguments bypass the engine's parameter type
- * checks, so a truthy string would silently flip a flag: only real booleans are
- * accepted, like the option table documents.
- */
-static bool parse_bool_option(zval *arg_val, int argument_number, const char *name, bool *target)
-{
-    if (Z_TYPE_P(arg_val) != IS_TRUE && Z_TYPE_P(arg_val) != IS_FALSE) {
-        zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #%d ($%s) must be of type bool, %s given", argument_number, name, as_value_type_name(arg_val)
-        );
-        return false;
-    }
-
-    *target = Z_TYPE_P(arg_val) == IS_TRUE;
-    return true;
-}
-
-/*
- * Reads the ?string aliasGenerator option: null leaves it unset (empty pretty
- * name), anything else must name one of the generators.
- */
-static bool parse_alias_generator(zval *arg_val, char *pretty_alias_generator)
-{
-    pretty_alias_generator[0] = '\0';
-
-    if (Z_TYPE_P(arg_val) == IS_NULL) {
-        return true;
-    }
-
-    if (Z_TYPE_P(arg_val) != IS_STRING) {
-        zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #1 ($aliasGenerator) must be of type ?string, %s given", as_value_type_name(arg_val)
-        );
-        return false;
-    }
-
-    if (Z_STRLEN_P(arg_val) >= AS_PRETTY_NAME_SIZE) {
-        zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #1 ($aliasGenerator) must not be longer than %zu characters", AS_PRETTY_NAME_SIZE - 1
-        );
-        return false;
-    }
-
-    strcpy(pretty_alias_generator, Z_STRVAL_P(arg_val));
-
-    return validate_alias_generator(pretty_alias_generator, class_AS_Exceptions_InvalidBaseModelException);
 }
 
 static const char *pretty_alias_generator_name(char alias_generator)
@@ -274,13 +190,6 @@ static const char *pretty_alias_generator_name(char alias_generator)
         default:
             return NULL;
     }
-}
-
-static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce)
-{
-    char *all_pretty_alias[] = {"pascal", "camel", "snake", "kebab"};
-    as_invalid_method_parameter invalid_parameter_error = {.class_name = "Attributes\\Strictify\\CallConfigs", .method_name = "__construct()", .parameter_number = 1};
-    return as_validate_method_parameter(pretty_alias_generator, all_pretty_alias, 4, &invalid_parameter_error, exception_ce);
 }
 
 /*
@@ -311,7 +220,7 @@ ZEND_METHOD(AS_CallConfigs, __construct)
         zend_update_property_null(AS_CallConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1);
     } else {
         zend_string *normalized = zend_string_tolower(alias_generator);
-        if (!validate_alias_generator(ZSTR_VAL(normalized), zend_ce_value_error)) {
+        if (!as_validate_configs_alias_generator(ZSTR_VAL(normalized), AS_CALL_CONFIGS_CLASS_NAME, 1, zend_ce_value_error)) {
             zend_string_release(normalized);
             RETURN_THROWS();
         }
@@ -323,35 +232,6 @@ ZEND_METHOD(AS_CallConfigs, __construct)
     zend_update_property_bool(AS_CallConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
     zend_update_property_bool(AS_CallConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
     zend_update_property_bool(AS_CallConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
-}
-
-static zend_always_inline void declare_typed_property_bool(const char *name, size_t length, bool default_value)
-{
-    zval z_default_value;
-    ZVAL_BOOL(&z_default_value, default_value);
-    declare_typed_property(name, length, &z_default_value, MAY_BE_BOOL, ZEND_ACC_PRIVATE);
-}
-
-static zend_always_inline void declare_typed_property_string(const char *name, size_t length, char *default_value, size_t default_length, bool allow_null)
-{
-    zval z_default_value;
-    if (default_value == NULL)
-        ZVAL_NULL(&z_default_value);
-    else {
-        zend_string *default_string = zend_string_init(default_value, default_length, 1);
-        ZVAL_STR(&z_default_value, default_string);
-    }
-
-    zend_uchar type = allow_null ? MAY_BE_STRING | MAY_BE_NULL : MAY_BE_STRING;
-    declare_typed_property(name, length, &z_default_value, type, ZEND_ACC_PRIVATE);
-}
-
-static zend_always_inline void declare_typed_property(const char *name, size_t length, zval *default_value, int type, int visibility)
-{
-    zend_type property_type = (zend_type)ZEND_TYPE_INIT_MASK(type);
-    zend_string *property_name = zend_string_init(name, length, 1);
-    zend_declare_typed_property(AS_CallConfigs_ce, property_name, default_value, visibility, NULL, property_type);
-    zend_string_release(property_name);
 }
 
 static int get_argument_index_by_name(zend_string *name)
@@ -375,5 +255,3 @@ static int get_argument_index_by_name(zend_string *name)
     zend_throw_exception_ex(zend_ce_error, 0, "Unknown named parameter $%s", ZSTR_VAL(name));
     return -1;
 }
-
-#undef AS_GET_PROPERTY_AND_RETURN

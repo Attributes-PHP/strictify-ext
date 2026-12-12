@@ -3,7 +3,7 @@
 
 #include "php.h"
 #include "Zend/zend_attributes.h"
-#include "as_model_configs.h"
+#include "helpers/as_configs.h"
 
 /* Class entry */
 extern zend_class_entry *AS_CallConfigs_ce;
