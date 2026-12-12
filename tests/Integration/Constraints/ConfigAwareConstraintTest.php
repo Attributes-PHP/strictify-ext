@@ -5,21 +5,23 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Constraints;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\ConfigAwareConstraint;
 use RuntimeException;
 
+use function Attributes\Strictify\call;
 use function Attributes\Strictify\validate;
 
-#[Attribute(Attribute::TARGET_PROPERTY)]
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 final class TracksCalls implements ConfigAwareConstraint
 {
     /** @var list<string> */
     public static array $calls = [];
-    public static ?ModelConfigs $configs = null;
+    public static ModelConfigs|CallConfigs|null $configs = null;
 
-    public function setConfigs(ModelConfigs $configs): void
+    public function setConfigs(ModelConfigs|CallConfigs $configs): void
     {
         self::$calls[] = 'setConfigs';
         self::$configs = $configs;
@@ -40,10 +42,10 @@ final class TracksCalls implements ConfigAwareConstraint
     }
 }
 
-#[Attribute(Attribute::TARGET_PROPERTY)]
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 final class RejectingConfigs implements ConfigAwareConstraint
 {
-    public function setConfigs(ModelConfigs $configs): void
+    public function setConfigs(ModelConfigs|CallConfigs $configs): void
     {
         throw new RuntimeException('configs rejected');
     }
@@ -105,5 +107,45 @@ describe('ConfigAwareConstraint constraints', function () {
         };
 
         expect(fn () => validate(['value' => 'ok'], $model))->toThrow(RuntimeException::class, 'configs rejected');
+    });
+});
+
+describe('ConfigAwareConstraint constraints of a parameter', function () {
+    beforeEach(function () {
+        TracksCalls::$calls = [];
+        TracksCalls::$configs = null;
+    });
+
+    it('calls setConfigs with the CallConfigs of the callable', function () {
+        $greet = #[CallConfigs(strict: false, aliasGenerator: 'snake', strToLower: true)]
+            fn (#[TracksCalls] string $value): string => $value;
+
+        expect(call($greet, ['value' => 'OK']))->toBe('ok');
+
+        expect(TracksCalls::$calls)->toBe(['setConfigs', 'validate']);
+        expect(TracksCalls::$configs)->toBeInstanceOf(CallConfigs::class);
+        expect(TracksCalls::$configs->getAliasGenerator())->toBe('snake');
+        expect(TracksCalls::$configs->isStrToLower())->toBeTrue();
+        expect(TracksCalls::$configs->isStrict())->toBeFalse();
+    });
+
+    it('calls setConfigs with the CallConfigs before message() on the failure path', function () {
+        $greet = #[CallConfigs] fn (#[TracksCalls] string $value): string => $value;
+
+        try {
+            call($greet, ['value' => 'nope']);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect(TracksCalls::$calls)->toBe(['setConfigs', 'validate', 'message']);
+            expect(TracksCalls::$configs)->toBeInstanceOf(CallConfigs::class);
+            expect(TracksCalls::$configs->isStrict())->toBeTrue();
+            expect($e->getErrors())->toBe(['value' => ['value rejected by strict validation']]);
+        }
+    });
+
+    it('propagates exceptions thrown by setConfigs of a parameter', function () {
+        $greet = #[CallConfigs] fn (#[RejectingConfigs] string $value): string => $value;
+
+        expect(fn () => call($greet, ['value' => 'ok']))->toThrow(RuntimeException::class, 'configs rejected');
     });
 });

@@ -15,6 +15,7 @@
 #include "constraints/as_size.h"
 #include "constraints/as_starts_with.h"
 #include "constraints/as_url.h"
+#include "../as_call_configs.h"
 #include "../as_model_configs.h"
 #include "../helpers/as_error_messages.h"
 #include "Zend/zend_API.h"
@@ -38,21 +39,30 @@ static void as_set_configs_if_aware(zval *constraint, as_property_info *property
 static void add_invalid_custom_error_message(zval *constraint, as_field *field, as_property_info *property, zval *errors);
 
 /*
- * ConfigAwareConstraint constraints receive the owning model's resolved configs
- * before validate() runs (and thus before message()). Exceptions thrown
- * by setConfigs() propagate to the caller of validate() like model
- * hook errors. A call() parameter owns no model, so it carries no configs.
+ * ConfigAwareConstraint constraints receive the resolved configs of what they
+ * constrain before validate() runs (and thus before message()): the owning
+ * ModelConfigs for a property, and the CallConfigs of the callable for a
+ * call() parameter. Exceptions thrown by setConfigs() propagate to the caller
+ * like model hook errors.
  */
 static void as_set_configs_if_aware(zval *constraint, as_property_info *property)
 {
     zend_class_entry *ce = Z_OBJCE_P(constraint);
-    if (property->model == NULL || !instanceof_function(ce, AS_Fields_ConfigAwareConstraint_ce)) {
+    if (!instanceof_function(ce, AS_Fields_ConfigAwareConstraint_ce)) {
         return;
     }
 
     zval configs;
-    as_model_configs_properties properties;
-    as_get_model_configs(&configs, property->model, &properties, true);
+
+    if (property->model != NULL) {
+        as_model_configs_properties properties;
+        as_get_model_configs(&configs, property->model, &properties, true);
+    } else if (property->configs != NULL) {
+        as_build_call_configs(&configs, property->configs);
+    } else {
+        return;
+    }
+
     if (UNEXPECTED(EG(exception) != NULL)) {
         return;
     }

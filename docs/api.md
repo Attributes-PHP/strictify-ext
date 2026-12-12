@@ -186,7 +186,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `public function setConfigs(\Attributes\Strictify\ModelConfigs $configs): void` |
+| `public function setConfigs(\Attributes\Strictify\ModelConfigs|\Attributes\Strictify\CallConfigs $configs): void` |
 
 ### `Attributes\Strictify\Fields\Constraint` — interface extends `BaseConstraint`
 

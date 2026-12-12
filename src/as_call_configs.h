@@ -64,4 +64,11 @@ void as_register_CallConfigs_class(void);
  */
 bool as_get_call_configs(zend_function *function, as_model_configs_properties *properties);
 
+/*
+ * Builds the CallConfigs object handed to a config-aware constraint of a
+ * parameter, the way validate() hands the model's ModelConfigs instance to the
+ * constraints of a property. The caller owns $configs.
+ */
+void as_build_call_configs(zval *configs, const as_model_configs_properties *properties);
+
 #endif /* AS_CALL_CONFIGS_H */

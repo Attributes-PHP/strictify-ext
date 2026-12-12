@@ -14,6 +14,7 @@ static bool parse_call_configs_attribute(zend_attribute *configs_attr, zend_clas
 static bool parse_bool_option(zval *arg_val, int argument_number, const char *name, bool *target);
 static bool parse_alias_generator(zval *arg_val, char *pretty_alias_generator);
 static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce);
+static const char *pretty_alias_generator_name(char alias_generator);
 static zend_always_inline void set_default_properties(as_model_configs_properties *properties);
 static zend_always_inline void normalize_option(char *option);
 static zend_always_inline void declare_typed_property_bool(const char *name, size_t length, bool default_value);
@@ -95,6 +96,29 @@ bool as_get_call_configs(zend_function *function, as_model_configs_properties *p
     }
 
     return parse_call_configs_attribute(configs_attr, function->common.scope, properties);
+}
+
+/*
+ * The options of a callable, materialized for the config-aware constraints of
+ * its parameters: they read the same values the attribute declares.
+ */
+void as_build_call_configs(zval *configs, const as_model_configs_properties *properties)
+{
+    object_init_ex(configs, AS_CallConfigs_ce);
+
+    zend_object *this = Z_OBJ_P(configs);
+    const char *alias_generator = pretty_alias_generator_name(properties->alias_generator);
+
+    if (alias_generator == NULL) {
+        zend_update_property_null(AS_CallConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1);
+    } else {
+        zend_update_property_string(AS_CallConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1, alias_generator);
+    }
+
+    zend_update_property_bool(AS_CallConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, properties->str_to_lower);
+    zend_update_property_bool(AS_CallConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, properties->str_to_upper);
+    zend_update_property_bool(AS_CallConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, properties->strip_whitespace);
+    zend_update_property_bool(AS_CallConfigs_ce, this, "strict", sizeof("strict") - 1, properties->strict);
 }
 
 /*
@@ -234,6 +258,22 @@ static bool parse_alias_generator(zval *arg_val, char *pretty_alias_generator)
     strcpy(pretty_alias_generator, Z_STRVAL_P(arg_val));
 
     return validate_alias_generator(pretty_alias_generator, class_AS_Exceptions_InvalidBaseModelException);
+}
+
+static const char *pretty_alias_generator_name(char alias_generator)
+{
+    switch (alias_generator) {
+        case AS_PASCAL_CASE:
+            return "pascal";
+        case AS_CAMEL_CASE:
+            return "camel";
+        case AS_SNAKE_CASE:
+            return "snake";
+        case AS_KEBAB_CASE:
+            return "kebab";
+        default:
+            return NULL;
+    }
 }
 
 static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce)

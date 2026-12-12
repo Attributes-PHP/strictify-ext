@@ -830,6 +830,40 @@ A constraint error of one property can be overridden with `#[ErrorMessage]` unde
 
 Every default message has a stable translation key (`between`, `min`, `regex`, ...) — see the [error catalog](/guides/error-messages/#default-error-messages) and [translating error messages](/guides/error-messages/). Userland `message()` output is used verbatim and is not passed through the translator; translate inside `message()` yourself.
 
+### Config-aware constraints
+
+Implement `Attributes\Strictify\Fields\ConfigAwareConstraint` instead of `Constraint` to read the resolved configs of what the constraint is declared on. `setConfigs()` runs before `validate()` and `message()`, and it receives the [`ModelConfigs`](/model-configs/) of the model for a property and the [`CallConfigs`](/call-configs/) of the callable for a `call()` parameter:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Fields\ConfigAwareConstraint;
+use Attributes\Strictify\ModelConfigs;
+
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
+final class Accepted implements ConfigAwareConstraint
+{
+    private ModelConfigs|CallConfigs $configs;
+
+    public function setConfigs(ModelConfigs|CallConfigs $configs): void
+    {
+        $this->configs = $configs;
+    }
+
+    public function validate(mixed $value): bool
+    {
+        return $this->configs->isStrict() || is_string($value);
+    }
+
+    public function message(): string
+    {
+        return 'Must be a string';
+    }
+}
+```
+
+The parameter is typed `ModelConfigs|CallConfigs`, so an implementation that declares one of the two alone does not satisfy the interface.
+
 ## Custom constraints
 
 Write a constraint in PHP userland by implementing `Attributes\Strictify\Fields\Constraint`. Any attribute class implementing it is applied during `validate()` exactly like the built-ins — the same run order, error collection and `stopFirstError` handling. PHP enforces the interface methods and their signatures at class declaration time.

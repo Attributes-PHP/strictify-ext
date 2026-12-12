@@ -148,7 +148,7 @@ Case conversion is byte-wise ASCII: `'ÄNDRE'` lowercases to `'Ändre'`, not `'�
 
 ## Resolved-config getters
 
-All options are also exposed through getters on the resolved `ModelConfigs` object — `getExtra()`, `isStrToLower()`, `isStrToUpper()`, `isStripWhitespace()` (plus `getAliasGenerator()`, `isStrict()`, `isStopAtFirstError()`) — which `validate()` passes to the model hooks (`beforeValidation()`/`afterValidation()`, see [Hooks](/guides/validating-payloads/#hooks)) and to `ConfigAwareConstraint::setConfigs()`.
+All options are also exposed through getters on the resolved `ModelConfigs` object — `getExtra()`, `isStrToLower()`, `isStrToUpper()`, `isStripWhitespace()` (plus `getAliasGenerator()`, `isStrict()`, `isStopAtFirstError()`) — which `validate()` passes to the model hooks (`beforeValidation()`/`afterValidation()`, see [Hooks](/guides/validating-payloads/#hooks)) and to `ConfigAwareConstraint::setConfigs()`. The constraints of a `call()` parameter receive the [`CallConfigs`](/call-configs/) of the callable instead.
 
 ## See also
 

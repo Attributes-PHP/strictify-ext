@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration\Fields;
 
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Fields\ConfigAwareConstraint;
 use Attributes\Strictify\Fields\Constraint;
@@ -20,7 +21,7 @@ describe('ConfigAwareConstraint interface', function () {
         expect(is_subclass_of(ConfigAwareConstraint::class, Constraint::class))->toBeTrue();
     });
 
-    it('declares setConfigs(ModelConfigs): void', function () {
+    it('declares setConfigs(ModelConfigs|CallConfigs): void', function () {
         $method = new ReflectionMethod(ConfigAwareConstraint::class, 'setConfigs');
 
         expect($method->isPublic())->toBeTrue();
@@ -30,12 +31,12 @@ describe('ConfigAwareConstraint interface', function () {
 
         $parameter = $method->getParameters()[0];
         expect($parameter->getName())->toBe('configs');
-        expect($parameter->getType()->__toString())->toBe(ModelConfigs::class);
+        expect($parameter->getType()->__toString())->toBe(ModelConfigs::class.'|'.CallConfigs::class);
     });
 
     it('forces implementing classes to define all contract methods', function () {
         $class = new class implements ConfigAwareConstraint {
-            public function setConfigs(ModelConfigs $configs): void {}
+            public function setConfigs(ModelConfigs|CallConfigs $configs): void {}
 
             public function validate(mixed $value): bool
             {
@@ -52,12 +53,13 @@ describe('ConfigAwareConstraint interface', function () {
         expect($class)->toBeInstanceOf(Constraint::class);
 
         $class->setConfigs(new ModelConfigs);
+        $class->setConfigs(new CallConfigs);
         expect($class->validate(null))->toBeTrue();
     });
 
-    it('rejects a non-ModelConfigs argument to setConfigs', function () {
+    it('rejects an argument that is neither ModelConfigs nor CallConfigs', function () {
         $class = new class implements ConfigAwareConstraint {
-            public function setConfigs(ModelConfigs $configs): void {}
+            public function setConfigs(ModelConfigs|CallConfigs $configs): void {}
 
             public function validate(mixed $value): bool
             {

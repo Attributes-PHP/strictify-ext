@@ -265,6 +265,7 @@ static bool validate_parameter(zend_function *function, uint32_t index, zend_str
         .property = NULL,
         .type = &arg_info->type,
         .sensitive = parameter_is_sensitive(function, index),
+        .configs = configs,
     };
 
     zval errors;

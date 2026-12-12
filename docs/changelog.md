@@ -262,6 +262,10 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- **BC note:** `ConfigAwareConstraint::setConfigs()` declares `ModelConfigs|CallConfigs $configs`. An implementation typed `ModelConfigs` alone no longer satisfies the interface.
+
+- `ConfigAwareConstraint::setConfigs()` receives the configs of what the constraint is declared on: the `ModelConfigs` of the model for a property, and the `CallConfigs` of the callable for a `call()` parameter, so both paths read the options the same way.
+
 - **BC note:** a scalar parameter of a `call()` target is strict by default, like a model: `'30'` no longer reaches an `int` parameter as `30`. Declare `#[CallConfigs(strict: false)]` on the callable to keep the coercion. The check covers `bool`, `int`, `float` and `string` hints, their unions included, and any payload the corresponding property could not take either.
 
   ```php
