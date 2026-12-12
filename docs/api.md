@@ -31,11 +31,11 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `protected function beforeValidation(array $rawData, Configs $configs): array` |
-| `protected function afterValidation(array $rawData, Configs $configs): void` |
+| `protected function beforeValidation(array $rawData, ModelConfigs $configs): array` |
+| `protected function afterValidation(array $rawData, ModelConfigs $configs): void` |
 | `public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true): array` |
 
-### `Attributes\Strictify\Configs` — abstract class
+### `Attributes\Strictify\ModelConfigs` — abstract class
 
 - Attribute: yes
 
@@ -63,6 +63,31 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public function getExtra(): ?string` |
 | `public function isStrict(): bool` |
 | `public function isStopAtFirstError(): bool` |
+
+### `Attributes\Strictify\CallConfigs` — abstract class
+
+- Attribute: yes
+
+**Properties**
+
+| Property | Default |
+| -------- | ------- |
+| `private ?string $aliasGenerator` | `null` |
+| `private bool $strToLower` | `false` |
+| `private bool $strToUpper` | `false` |
+| `private bool $stripWhitespace` | `false` |
+| `private bool $strict` | `true` |
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, bool $strict = true)` |
+| `public function getAliasGenerator(): ?string` |
+| `public function isStrToLower(): bool` |
+| `public function isStrToUpper(): bool` |
+| `public function isStripWhitespace(): bool` |
+| `public function isStrict(): bool` |
 
 ### `Attributes\Strictify\ErrorTranslator` — final class
 
@@ -161,7 +186,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `public function setConfigs(\Attributes\Strictify\Configs $configs): void` |
+| `public function setConfigs(\Attributes\Strictify\ModelConfigs $configs): void` |
 
 ### `Attributes\Strictify\Fields\Constraint` — interface extends `BaseConstraint`
 

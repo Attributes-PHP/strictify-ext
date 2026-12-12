@@ -726,7 +726,7 @@ static void add_catalog_field_error(as_error_type type, as_field *field, zval *e
 }
 
 /*
- * Reports an unknown input key (Configs extra: 'forbid').
+ * Reports an unknown input key (ModelConfigs extra: 'forbid').
  */
 void as_add_extra_field_error(zend_string *name, zval *value, zend_string *parent_path, zval *errors)
 {

@@ -15,7 +15,7 @@
 #include "constraints/as_size.h"
 #include "constraints/as_starts_with.h"
 #include "constraints/as_url.h"
-#include "../as_configs.h"
+#include "../as_model_configs.h"
 #include "../helpers/as_error_messages.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_exceptions.h"
@@ -51,8 +51,8 @@ static void as_set_configs_if_aware(zval *constraint, as_property_info *property
     }
 
     zval configs;
-    as_configs_properties properties;
-    as_get_configs(&configs, property->model, &properties, true);
+    as_model_configs_properties properties;
+    as_get_model_configs(&configs, property->model, &properties, true);
     if (UNEXPECTED(EG(exception) != NULL)) {
         return;
     }

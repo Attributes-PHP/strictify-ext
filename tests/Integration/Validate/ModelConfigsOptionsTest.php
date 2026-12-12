@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\ErrorTranslator;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
@@ -19,13 +19,13 @@ class OptionsInnerModel extends BaseModel
     public string $street;
 }
 
-#[Configs(extra: 'forbid')]
+#[ModelConfigs(extra: 'forbid')]
 class OptionsForbidInnerModel extends BaseModel
 {
     public string $street;
 }
 
-#[Configs(extra: 'allow')]
+#[ModelConfigs(extra: 'allow')]
 class OptionsAllowParentModel extends BaseModel
 {
     public int $count;
@@ -40,7 +40,7 @@ class OptionsPlainInnerModel extends BaseModel
     public string $firstName;
 }
 
-#[Configs(strict: false, strToLower: true, aliasGenerator: 'snake')]
+#[ModelConfigs(strict: false, strToLower: true, aliasGenerator: 'snake')]
 class OptionsConfigParentModel extends BaseModel
 {
     public int $count;
@@ -50,7 +50,7 @@ class OptionsConfigParentModel extends BaseModel
 
 class OptionsConfigChildModel extends OptionsConfigParentModel {}
 
-#[Configs(strict: true)]
+#[ModelConfigs(strict: true)]
 class OptionsStrictChildModel extends OptionsConfigParentModel {}
 
 #[\AllowDynamicProperties]
@@ -63,7 +63,7 @@ afterEach(function () {
     ErrorTranslator::set(fn (?string $key, string $message): ?string => null);
 });
 
-describe('Configs extra option', function () {
+describe('ModelConfigs extra option', function () {
     it('ignores unknown keys by default (null extra resolves to ignore without #[AllowDynamicProperties])', function () {
         $model = new class extends BaseModel {
             public string $name;
@@ -93,7 +93,7 @@ describe('Configs extra option', function () {
     it('lets an explicit extra=ignore win over #[AllowDynamicProperties]', function () {
         $model = new
             #[\AllowDynamicProperties]
-            #[Configs(extra: 'ignore')]
+            #[ModelConfigs(extra: 'ignore')]
             class extends BaseModel {
                 public string $name;
             };
@@ -107,7 +107,7 @@ describe('Configs extra option', function () {
     it('stores unknown keys as dynamic properties with extra=allow', function () {
         $model = new
             #[\AllowDynamicProperties]
-            #[Configs(extra: 'allow')]
+            #[ModelConfigs(extra: 'allow')]
             class extends BaseModel {
                 public string $name;
             };
@@ -123,7 +123,7 @@ describe('Configs extra option', function () {
     it('does not store integer keys or declared property names with extra=allow', function () {
         $model = new
             #[\AllowDynamicProperties]
-            #[Configs(extra: 'allow', aliasGenerator: 'snake')]
+            #[ModelConfigs(extra: 'allow', aliasGenerator: 'snake')]
             class extends BaseModel {
                 public string $firstName;
             };
@@ -147,7 +147,7 @@ describe('Configs extra option', function () {
 
                 public ?string $seenExtra = null;
 
-                protected function beforeValidation(array $rawData, Configs $configs): array
+                protected function beforeValidation(array $rawData, ModelConfigs $configs): array
                 {
                     $this->seenExtra = $configs->getExtra();
 
@@ -163,7 +163,7 @@ describe('Configs extra option', function () {
 
             public ?string $seenExtra = null;
 
-            protected function beforeValidation(array $rawData, Configs $configs): array
+            protected function beforeValidation(array $rawData, ModelConfigs $configs): array
             {
                 $this->seenExtra = $configs->getExtra();
 
@@ -208,7 +208,7 @@ describe('Configs extra option', function () {
 
     it('reports every unknown key with extra=forbid', function () {
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 public string $name;
             };
@@ -226,7 +226,7 @@ describe('Configs extra option', function () {
 
     it('reports integer keys with extra=forbid', function () {
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 public string $name;
             };
@@ -246,7 +246,7 @@ describe('Configs extra option', function () {
 
     it('treats generated alias keys as known with extra=forbid', function () {
         $model = new
-            #[Configs(extra: 'forbid', aliasGenerator: 'snake')]
+            #[ModelConfigs(extra: 'forbid', aliasGenerator: 'snake')]
             class extends BaseModel {
                 public string $firstName;
             };
@@ -264,7 +264,7 @@ describe('Configs extra option', function () {
 
     it('reports nested unknown keys under dot paths when the nested model forbids extra too', function () {
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 public string $name;
 
@@ -284,7 +284,7 @@ describe('Configs extra option', function () {
 
     it('does not report nested unknown keys when only the root sets extra=forbid', function () {
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 public string $name;
 
@@ -302,7 +302,7 @@ describe('Configs extra option', function () {
 
     it('reports only the first unknown key with extra=forbid and stopAtFirstError', function () {
         $model = new
-            #[Configs(extra: 'forbid', stopAtFirstError: true)]
+            #[ModelConfigs(extra: 'forbid', stopAtFirstError: true)]
             class extends BaseModel {
                 public string $name;
             };
@@ -317,7 +317,7 @@ describe('Configs extra option', function () {
 
     it('treats #[Alias] names as known and the property name as extra with extra=forbid', function () {
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 #[\Attributes\Strictify\Fields\Alias('user_name')]
                 public string $name;
@@ -336,7 +336,7 @@ describe('Configs extra option', function () {
 
     it('does not report missing keys of default-valued properties with extra=forbid', function () {
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 public string $name = 'anon';
             };
@@ -354,7 +354,7 @@ describe('Configs extra option', function () {
 
     it('throws InvalidBaseModelException for an invalid extra value', function () {
         $model = new
-            #[Configs(extra: 'invalid')]
+            #[ModelConfigs(extra: 'invalid')]
             class extends BaseModel {
                 public string $name;
             };
@@ -370,7 +370,7 @@ describe('Configs extra option', function () {
         );
 
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 public string $name;
             };
@@ -384,10 +384,10 @@ describe('Configs extra option', function () {
     });
 });
 
-describe('Configs string normalization options', function () {
+describe('ModelConfigs string normalization options', function () {
     it('lowercases string values with strToLower', function () {
         $model = new
-            #[Configs(strToLower: true)]
+            #[ModelConfigs(strToLower: true)]
             class extends BaseModel {
                 public string $name;
             };
@@ -397,7 +397,7 @@ describe('Configs string normalization options', function () {
 
     it('uppercases string values with strToUpper, winning over strToLower', function () {
         $model = new
-            #[Configs(strToUpper: true)]
+            #[ModelConfigs(strToUpper: true)]
             class extends BaseModel {
                 public string $name;
             };
@@ -405,7 +405,7 @@ describe('Configs string normalization options', function () {
         expect(validate(['name' => 'john'], $model)->name)->toBe('JOHN');
 
         $both = new
-            #[Configs(strToLower: true, strToUpper: true)]
+            #[ModelConfigs(strToLower: true, strToUpper: true)]
             class extends BaseModel {
                 public string $name;
             };
@@ -415,7 +415,7 @@ describe('Configs string normalization options', function () {
 
     it('trims string values with stripWhitespace', function () {
         $model = new
-            #[Configs(stripWhitespace: true)]
+            #[ModelConfigs(stripWhitespace: true)]
             class extends BaseModel {
                 public string $name;
             };
@@ -425,7 +425,7 @@ describe('Configs string normalization options', function () {
 
     it('combines stripWhitespace and strToLower', function () {
         $model = new
-            #[Configs(stripWhitespace: true, strToLower: true)]
+            #[ModelConfigs(stripWhitespace: true, strToLower: true)]
             class extends BaseModel {
                 public string $name;
 
@@ -438,7 +438,7 @@ describe('Configs string normalization options', function () {
 
     it('normalizes before constraints run', function () {
         $model = new
-            #[Configs(strToLower: true)]
+            #[ModelConfigs(strToLower: true)]
             class extends BaseModel {
                 #[Regex('/^[a-z ]+$/')]
                 public string $slug;
@@ -449,7 +449,7 @@ describe('Configs string normalization options', function () {
 
     it('does not touch non-string values', function () {
         $model = new
-            #[Configs(strToLower: true, strToUpper: true, stripWhitespace: true)]
+            #[ModelConfigs(strToLower: true, strToUpper: true, stripWhitespace: true)]
             class extends BaseModel {
                 public int $age;
 
@@ -462,7 +462,7 @@ describe('Configs string normalization options', function () {
 
     it('does not transform strings bound for non-string hints like DateTime', function () {
         $model = new
-            #[Configs(strToLower: true)]
+            #[ModelConfigs(strToLower: true)]
             class extends BaseModel {
                 public ?DateTime $birthday;
             };
@@ -473,7 +473,7 @@ describe('Configs string normalization options', function () {
 
     it('transforms string arms of union types only', function () {
         $model = new
-            #[Configs(strToLower: true)]
+            #[ModelConfigs(strToLower: true)]
             class extends BaseModel {
                 public string|int $value;
             };
@@ -485,7 +485,7 @@ describe('Configs string normalization options', function () {
 
     it('transforms strings of untyped properties', function () {
         $model = new
-            #[Configs(strToUpper: true)]
+            #[ModelConfigs(strToUpper: true)]
             class extends BaseModel {
                 public mixed $value;
             };
@@ -495,7 +495,7 @@ describe('Configs string normalization options', function () {
 
     it('applies in loose mode as well', function () {
         $model = new
-            #[Configs(strict: false, stripWhitespace: true, strToLower: true)]
+            #[ModelConfigs(strict: false, stripWhitespace: true, strToLower: true)]
             class extends BaseModel {
                 public string $name;
             };
@@ -504,8 +504,8 @@ describe('Configs string normalization options', function () {
     });
 });
 
-describe('Configs inheritance', function () {
-    it('inherits Configs from a parent class', function () {
+describe('ModelConfigs inheritance', function () {
+    it('inherits ModelConfigs from a parent class', function () {
         // strict: false, strToLower and aliasGenerator: 'snake' come from the parent class
         $result = validate(['count' => '5', 'label' => 'ABC', 'first_name' => 'John'], new OptionsConfigChildModel);
         expect($result->count)->toBe(5)
@@ -515,7 +515,7 @@ describe('Configs inheritance', function () {
             ->toBe('john'); // strToLower is inherited too
     });
 
-    it('lets a child class override the parent Configs entirely', function () {
+    it('lets a child class override the parent ModelConfigs entirely', function () {
         // the child's own attribute wins: strict mode back on, no generator, no strToLower
         $result = validate(['count' => 5, 'label' => 'ABC', 'firstName' => 'John'], new OptionsStrictChildModel);
         expect($result->label)->toBe('ABC');
@@ -528,9 +528,9 @@ describe('Configs inheritance', function () {
         }
     });
 
-    it('never inherits the enclosing model Configs into a nested model', function () {
+    it('never inherits the enclosing model ModelConfigs into a nested model', function () {
         $model = new
-            #[Configs(strict: false, strToLower: true, aliasGenerator: 'snake')]
+            #[ModelConfigs(strict: false, strToLower: true, aliasGenerator: 'snake')]
             class extends BaseModel {
                 public string $title;
 
@@ -564,10 +564,10 @@ describe('Configs inheritance', function () {
     });
 });
 
-describe('Configs option types', function () {
+describe('ModelConfigs option types', function () {
     it('rejects a non-boolean value for strict', function () {
         $model = new
-            #[Configs(strict: 1)]
+            #[ModelConfigs(strict: 1)]
             class extends BaseModel {
                 public string $value = '';
             };
@@ -578,7 +578,7 @@ describe('Configs option types', function () {
 
     it('rejects a truthy string for strToLower', function () {
         $model = new
-            #[Configs(strToLower: 'yes')]
+            #[ModelConfigs(strToLower: 'yes')]
             class extends BaseModel {
                 public string $value = '';
             };
@@ -589,7 +589,7 @@ describe('Configs option types', function () {
 
     it('rejects a falsy integer for stopAtFirstError', function () {
         $model = new
-            #[Configs(stopAtFirstError: 0)]
+            #[ModelConfigs(stopAtFirstError: 0)]
             class extends BaseModel {
                 public string $value = '';
             };
@@ -603,7 +603,7 @@ describe('Configs option types', function () {
 
     it('rejects a non-string value for aliasGenerator', function () {
         $model = new
-            #[Configs(aliasGenerator: 1)]
+            #[ModelConfigs(aliasGenerator: 1)]
             class extends BaseModel {
                 public string $value = '';
             };
@@ -617,7 +617,7 @@ describe('Configs option types', function () {
 
     it('rejects a boolean for extra', function () {
         $model = new
-            #[Configs(extra: true)]
+            #[ModelConfigs(extra: true)]
             class extends BaseModel {
                 public string $value = '';
             };
@@ -628,7 +628,7 @@ describe('Configs option types', function () {
 
     it('keeps failing on a bad option instead of caching a partial parse', function () {
         $model = new
-            #[Configs(strict: 'false')]
+            #[ModelConfigs(strict: 'false')]
             class extends BaseModel {
                 public string $value = '';
             };
@@ -639,12 +639,12 @@ describe('Configs option types', function () {
     });
 });
 
-describe('Configs inheritance scope', function () {
+describe('ModelConfigs inheritance scope', function () {
     it('does not merge the options a child omits from its own declaration', function () {
         // the child declares extra only: strict/lowercase/snake keys of the
         // parent are not carried over, the defaults apply
         $child = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends OptionsConfigParentModel {
                 public string $label2;
             };
@@ -668,7 +668,7 @@ describe('Configs inheritance scope', function () {
                 protected mixed &$captured,
             ) {}
 
-            protected function beforeValidation(array $rawData, Configs $configs): array
+            protected function beforeValidation(array $rawData, ModelConfigs $configs): array
             {
                 $this->captured = $configs->getExtra();
 
@@ -690,7 +690,7 @@ describe('Configs inheritance scope', function () {
                     protected mixed &$captured,
                 ) {}
 
-                protected function beforeValidation(array $rawData, Configs $configs): array
+                protected function beforeValidation(array $rawData, ModelConfigs $configs): array
                 {
                     $this->captured = $configs->getExtra();
 
@@ -710,7 +710,7 @@ describe('Configs inheritance scope', function () {
                 protected mixed &$captured,
             ) {}
 
-            protected function beforeValidation(array $rawData, Configs $configs): array
+            protected function beforeValidation(array $rawData, ModelConfigs $configs): array
             {
                 $this->captured = $configs->getExtra();
 
@@ -724,10 +724,10 @@ describe('Configs inheritance scope', function () {
     });
 });
 
-describe('Configs extra: allow', function () {
+describe('ModelConfigs extra: allow', function () {
     it('writes unknown keys through the engine property path', function () {
         $model = new
-            #[Configs(extra: 'allow')]
+            #[ModelConfigs(extra: 'allow')]
             class extends BaseModel {
                 public string $name;
             };
@@ -753,10 +753,10 @@ describe('Configs extra: allow', function () {
     });
 });
 
-describe('Configs option casing', function () {
+describe('ModelConfigs option casing', function () {
     it('accepts an uppercase alias generator', function () {
         $model = new
-            #[Configs(aliasGenerator: 'SNAKE')]
+            #[ModelConfigs(aliasGenerator: 'SNAKE')]
             class extends BaseModel {
                 public string $firstName;
             };
@@ -766,7 +766,7 @@ describe('Configs option casing', function () {
 
     it('accepts an uppercase extra mode', function () {
         $model = new
-            #[Configs(extra: 'FORBID')]
+            #[ModelConfigs(extra: 'FORBID')]
             class extends BaseModel {
                 public int $x;
             };

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use ValueError;
@@ -23,7 +23,7 @@ describe('validate function model configs handling', function () {
 
     it('allows opting out of strict mode', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 public int $age;
             };
@@ -34,7 +34,7 @@ describe('validate function model configs handling', function () {
 
     it('stopAtFirstError=true', function () {
         $model = new
-            #[Configs(stopAtFirstError: true)]
+            #[ModelConfigs(stopAtFirstError: true)]
             class extends BaseModel {
                 public string $name;
 
@@ -70,7 +70,7 @@ describe('validate function model configs handling', function () {
 
     it('aliasGenerator=pascal transforms property names to PascalCase', function () {
         $model = new
-            #[Configs(aliasGenerator: 'pascal')]
+            #[ModelConfigs(aliasGenerator: 'pascal')]
             class extends BaseModel {
                 public string $firstName;
 
@@ -87,7 +87,7 @@ describe('validate function model configs handling', function () {
 
     it('aliasGenerator=camel transforms property names to camelCase', function () {
         $model = new
-            #[Configs(aliasGenerator: 'camel')]
+            #[ModelConfigs(aliasGenerator: 'camel')]
             class extends BaseModel {
                 public string $firstName;
 
@@ -104,7 +104,7 @@ describe('validate function model configs handling', function () {
 
     it('aliasGenerator=snake transforms property names to snake_case', function () {
         $model = new
-            #[Configs(aliasGenerator: 'snake')]
+            #[ModelConfigs(aliasGenerator: 'snake')]
             class extends BaseModel {
                 public string $firstName;
 
@@ -121,7 +121,7 @@ describe('validate function model configs handling', function () {
 
     it('aliasGenerator=kebab transforms property names to kebab-case', function () {
         $model = new
-            #[Configs(aliasGenerator: 'kebab')]
+            #[ModelConfigs(aliasGenerator: 'kebab')]
             class extends BaseModel {
                 public string $firstName;
 
@@ -138,7 +138,7 @@ describe('validate function model configs handling', function () {
 
     it('aliasGenerator throws error when using wrong property name', function () {
         $model = new
-            #[Configs(aliasGenerator: 'snake')]
+            #[ModelConfigs(aliasGenerator: 'snake')]
             class extends BaseModel {
                 public string $firstName;
             };
@@ -148,7 +148,7 @@ describe('validate function model configs handling', function () {
 
     it('aliasGenerator throws error when passing invalid option', function () {
         $model = new
-            #[Configs(aliasGenerator: 'invalid')]
+            #[ModelConfigs(aliasGenerator: 'invalid')]
             class extends BaseModel {
                 public string $name;
             };
@@ -156,23 +156,23 @@ describe('validate function model configs handling', function () {
         validate(['name' => 'test'], $model);
     })->throws(
         InvalidBaseModelException::class,
-        'Attributes\Strictify\Configs::__construct(): Argument #1 must be of one of the following options: pascal, camel, snake, kebab',
+        'Attributes\Strictify\ModelConfigs::__construct(): Argument #1 must be of one of the following options: pascal, camel, snake, kebab',
     );
 });
 
-describe('Configs option normalization', function () {
+describe('ModelConfigs option normalization', function () {
     it('normalizes the alias generator and extra values', function () {
-        expect((new Configs(aliasGenerator: 'SNAKE'))->getAliasGenerator())->toBe('snake');
-        expect((new Configs(extra: 'ALLOW'))->getExtra())->toBe('allow');
-        expect((new Configs)->getAliasGenerator())->toBeNull();
-        expect((new Configs)->getExtra())->toBeNull();
+        expect((new ModelConfigs(aliasGenerator: 'SNAKE'))->getAliasGenerator())->toBe('snake');
+        expect((new ModelConfigs(extra: 'ALLOW'))->getExtra())->toBe('allow');
+        expect((new ModelConfigs)->getAliasGenerator())->toBeNull();
+        expect((new ModelConfigs)->getExtra())->toBeNull();
     });
 
     it('rejects an unknown alias generator', function () {
-        new Configs(aliasGenerator: 'bogus');
+        new ModelConfigs(aliasGenerator: 'bogus');
     })->throws(ValueError::class, 'pascal, camel, snake, kebab');
 
     it('rejects an unknown extra mode', function () {
-        new Configs(extra: 'bogus');
+        new ModelConfigs(extra: 'bogus');
     })->throws(ValueError::class, 'ignore, forbid, allow');
 });

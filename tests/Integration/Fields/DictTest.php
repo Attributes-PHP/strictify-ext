@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Fields;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\Intersection;
@@ -103,7 +103,7 @@ describe('Dict key and value error collection', function () {
 
     it('reports only the first bad key with stopAtFirstError', function () {
         $model = new
-            #[Configs(stopAtFirstError: true)]
+            #[ModelConfigs(stopAtFirstError: true)]
             class extends BaseModel {
                 #[Dict(key: Type::string, of: Type::int)]
                 public array $map;

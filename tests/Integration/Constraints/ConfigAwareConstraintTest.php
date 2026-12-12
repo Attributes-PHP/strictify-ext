@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Constraints;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\ConfigAwareConstraint;
 use RuntimeException;
@@ -17,9 +17,9 @@ final class TracksCalls implements ConfigAwareConstraint
 {
     /** @var list<string> */
     public static array $calls = [];
-    public static ?Configs $configs = null;
+    public static ?ModelConfigs $configs = null;
 
-    public function setConfigs(Configs $configs): void
+    public function setConfigs(ModelConfigs $configs): void
     {
         self::$calls[] = 'setConfigs';
         self::$configs = $configs;
@@ -43,7 +43,7 @@ final class TracksCalls implements ConfigAwareConstraint
 #[Attribute(Attribute::TARGET_PROPERTY)]
 final class RejectingConfigs implements ConfigAwareConstraint
 {
-    public function setConfigs(Configs $configs): void
+    public function setConfigs(ModelConfigs $configs): void
     {
         throw new RuntimeException('configs rejected');
     }
@@ -75,13 +75,13 @@ describe('ConfigAwareConstraint constraints', function () {
 
         expect($result->value)->toBe('ok');
         expect(TracksCalls::$calls)->toBe(['setConfigs', 'validate']);
-        expect(TracksCalls::$configs)->toBeInstanceOf(Configs::class);
+        expect(TracksCalls::$configs)->toBeInstanceOf(ModelConfigs::class);
         expect(TracksCalls::$configs->isStrict())->toBeTrue();
     });
 
     it('calls setConfigs before validate() and message() on the failure path', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[TracksCalls]
                 public string $value;
@@ -92,7 +92,7 @@ describe('ConfigAwareConstraint constraints', function () {
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect(TracksCalls::$calls)->toBe(['setConfigs', 'validate', 'message']);
-            expect(TracksCalls::$configs)->toBeInstanceOf(Configs::class);
+            expect(TracksCalls::$configs)->toBeInstanceOf(ModelConfigs::class);
             expect(TracksCalls::$configs->isStrict())->toBeFalse();
             expect($e->getErrors())->toBe(['value' => ['value rejected by loose validation']]);
         }

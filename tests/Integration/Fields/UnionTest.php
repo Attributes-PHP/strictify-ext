@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Fields;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Dict;
@@ -123,7 +123,7 @@ describe('Union arm rendering', function () {
 describe('Union attribute array data validation', function () {
     it('accepts an array of ints and strings, keeping raw types', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_INT, T_STRING))]
                 public array $items;
@@ -135,7 +135,7 @@ describe('Union attribute array data validation', function () {
 
     it('hydrates raw arrays through a BaseModel class arm', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(UnionAddress::class, T_INT))]
                 public array $items;
@@ -149,7 +149,7 @@ describe('Union attribute array data validation', function () {
 
     it('reports nested model errors from a class arm with dot notation paths', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(UnionAddress::class, T_INT))]
                 public array $items;
@@ -167,7 +167,7 @@ describe('Union attribute array data validation', function () {
 
     it('accepts enum cases and backing-value strings for an enum arm', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(EnumStrTwoValues::class, T_INT))]
                 public array $items;
@@ -188,7 +188,7 @@ describe('Union attribute array data validation', function () {
 
     it('accepts a composed Intersection arm describing a nested array', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(
                     of: new Union(T_BOOL, new Intersection(CountableInterface::class, IterableInterface::class)),
@@ -215,7 +215,7 @@ describe('Union attribute array data validation', function () {
 
     it('rejects scalar coercion in strict mode but keeps exact matches', function () {
         $model = new
-            #[Configs(strict: true)]
+            #[ModelConfigs(strict: true)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL, T_INT))]
                 public array $items;
@@ -236,7 +236,7 @@ describe('Union attribute array data validation', function () {
 
     it('accepts an empty array', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_INT, T_STRING))]
                 public array $items;
@@ -341,7 +341,7 @@ describe('Union declared directly on a non-array property', function () {
 
     it('sees the coerced value in loose mode', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Union(T_INT | T_FLOAT)]
                 public int|float $example;
@@ -423,7 +423,7 @@ describe('Union declared directly on a non-array property', function () {
 
     it('coerces into the first arm of the attribute that takes the value', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Union(Type::bool, Type::int)]
                 public mixed $value;
@@ -436,7 +436,7 @@ describe('Union declared directly on a non-array property', function () {
 
     it('prefers an exact arm match over coercion whatever the arm order', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Union(Type::int, Type::string)]
                 public mixed $value;
@@ -447,7 +447,7 @@ describe('Union declared directly on a non-array property', function () {
 
     it('keeps the arm order of the attribute in the message', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Union(Type::bool, Type::int)]
                 public mixed $value;

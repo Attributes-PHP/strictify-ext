@@ -214,7 +214,7 @@ static uint32_t as_accepted_value_mask(as_constraint_accepts accepts, zval *inst
  * Field name resolution (moved from as_validate_function.c, compile-time only)
  * ========================================================================= */
 
-static zend_always_inline zend_string *transform_property_name(zend_string *property_name, char alias_generator);
+
 static zend_string *resolve_field_name(as_property_info *property_info, zend_string *property_name, char alias_generator);
 static void as_field_name_cache_dtor(zval *entry);
 static zend_string *get_property_name(as_property_info *property_info, zend_string *property_name, char alias_generator);
@@ -231,21 +231,23 @@ static as_compiled_model *compile_plan_skeleton(zend_class_entry *model_ce, char
 static bool compile_field(as_compiled_field *cf, as_compiled_model *plan);
 
 /**
- * Transforms a property name based on the alias generator type
+ * Transforms a property or parameter name based on the alias generator type.
+ * Returns a string the caller owns: the transformed name, or a copy of $name
+ * when no generator is set.
  */
-static zend_always_inline zend_string *transform_property_name(zend_string *property_name, char alias_generator)
+zend_string *as_generate_field_name(zend_string *name, char alias_generator)
 {
     switch (alias_generator) {
         case AS_PASCAL_CASE:
-            return as_to_pascal_case(property_name);
+            return as_to_pascal_case(name);
         case AS_CAMEL_CASE:
-            return as_to_camel_case(property_name);
+            return as_to_camel_case(name);
         case AS_SNAKE_CASE:
-            return as_to_snake_case(property_name);
+            return as_to_snake_case(name);
         case AS_KEBAB_CASE:
-            return as_to_kebab_case(property_name);
+            return as_to_kebab_case(name);
         default:
-            return zend_string_copy(property_name);
+            return zend_string_copy(name);
     }
 }
 
@@ -280,9 +282,9 @@ static zend_string *resolve_field_name(as_property_info *property_info, zend_str
         }
     }
 
-    // If no Alias attribute, check for aliasGenerator in Configs
+    // If no Alias attribute, check for aliasGenerator in ModelConfigs
     if (alias_generator != false) {
-        return transform_property_name(property_name, alias_generator);
+        return as_generate_field_name(property_name, alias_generator);
     }
 
     return property_name;
@@ -1063,8 +1065,8 @@ as_compiled_model *as_get_root_compiled_model(zval *model)
     }
 
     zval configs_obj;
-    as_configs_properties properties;
-    as_get_configs(&configs_obj, model, &properties, false);
+    as_model_configs_properties properties;
+    as_get_model_configs(&configs_obj, model, &properties, false);
     if (UNEXPECTED(EG(exception) != NULL)) {
         return NULL;
     }
@@ -1094,12 +1096,12 @@ static zend_always_inline bool as_is_trim_char(char c)
 }
 
 /*
- * Applies the Configs string normalizations (stripWhitespace,
+ * Applies the ModelConfigs string normalizations (stripWhitespace,
  * strToLower, strToUpper) to a string value, in that order, so strToUpper
  * wins when both case flags are set. Returns a freshly allocated
  * zend_string the caller owns.
  */
-static zend_string *as_apply_string_transforms(zend_string *str, const as_configs_properties *properties)
+zend_string *as_apply_string_transforms(zend_string *str, const as_model_configs_properties *properties)
 {
     zend_string *out = zend_string_copy(str);
 
@@ -1144,7 +1146,7 @@ static zend_string *as_apply_string_transforms(zend_string *str, const as_config
  * any other type, and strings bound for non-string hints (e.g. DateTime
  * coercion), are left untouched.
  */
-static void as_transform_field_value(as_compiled_field *cf, as_field *field, const as_configs_properties *properties)
+static void as_transform_field_value(as_compiled_field *cf, as_field *field, const as_model_configs_properties *properties)
 {
     if (!(properties->strip_whitespace || properties->str_to_lower || properties->str_to_upper)) {
         return;
@@ -1164,7 +1166,7 @@ static void as_transform_field_value(as_compiled_field *cf, as_field *field, con
 }
 
 /*
- * Configs extra: 'forbid' reports every input key that resolves to no
+ * ModelConfigs extra: 'forbid' reports every input key that resolves to no
  * property of the model. 'allow' stores unknown keys as dynamic properties
  * on the model instance; the auto-resolved 'allow' only happens for classes
  * marked #[AllowDynamicProperties], so the write does not hit the PHP 8.2+
@@ -1175,7 +1177,7 @@ static void as_transform_field_value(as_compiled_field *cf, as_field *field, con
  * 'ignore' otherwise. Each model validates with its own class's configs, so
  * a non-null extra of the enclosing model never applies to nested models.
  */
-static void as_check_extra_fields(zval *raw_data, zval *model, as_compiled_model *plan, const as_configs_properties *properties, zend_string *parent_path, zval *errors)
+static void as_check_extra_fields(zval *raw_data, zval *model, as_compiled_model *plan, const as_model_configs_properties *properties, zend_string *parent_path, zval *errors)
 {
     zend_class_entry *ce = Z_OBJCE_P(model);
 
@@ -1258,7 +1260,7 @@ static bool compile_plan_fields(as_compiled_model *plan)
     return true;
 }
 
-static bool as_validate_model_body(zval *raw_data, zval *model, as_configs_properties *properties, zval *errors, zend_string *parent_path)
+static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs_properties *properties, zval *errors, zend_string *parent_path)
 {
     ZEND_ASSERT(Z_TYPE_P(raw_data) == IS_ARRAY);
     ZEND_ASSERT(Z_TYPE_P(errors) == IS_ARRAY);
@@ -1402,7 +1404,7 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_configs_prope
  * would take the whole process down. The limit is the default one unless the
  * validate()/call() call that started the run passed its own $maxDepth.
  */
-bool as_compiled_validate_model(zval *raw_data, zval *model, as_configs_properties *properties, zval *errors, zend_string *parent_path)
+bool as_compiled_validate_model(zval *raw_data, zval *model, as_model_configs_properties *properties, zval *errors, zend_string *parent_path)
 {
     const uint32_t limit = AS_G(validation_depth_limit);
 
@@ -1640,9 +1642,9 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
         // Match validate(): a nested model serializes with its own
         // aliasGenerator only (inherited at most from a parent class), never
         // the enclosing model's; with use_alias off no generator applies
-        as_configs_properties nested_props;
+        as_model_configs_properties nested_props;
         zval nested_configs_obj;
-        as_get_configs(&nested_configs_obj, value, &nested_props, false);
+        as_get_model_configs(&nested_configs_obj, value, &nested_props, false);
         if (UNEXPECTED(EG(exception) != NULL)) {
             return false;
         }
@@ -1747,7 +1749,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
  * set. In json mode DateTimeInterface values are formatted as strings and
  * enums become their backing value; in php mode both are kept as-is.
  * Nested BaseModel values recurse under the appropriate generator. Dynamic
- * properties (Configs extra: 'allow') follow the declared ones under
+ * properties (ModelConfigs extra: 'allow') follow the declared ones under
  * their own name: they carry no #[Alias] and can never be #[Sensitive].
  * Arrays keep their null elements, so a list keeps its shape.
  */
@@ -1824,7 +1826,7 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
 
 /*
  * Appends the initialized dynamic properties the compiled plan cannot see
- * (Configs extra: 'allow'). A declared property is skipped by name, so
+ * (ModelConfigs extra: 'allow'). A declared property is skipped by name, so
  * an aliased or sensitive one keeps the key it was emitted under or stays
  * omitted; a mangled key belongs to a private or protected property.
  */

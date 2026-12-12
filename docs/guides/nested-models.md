@@ -39,7 +39,7 @@ try {
 }
 ```
 
-Each nested model resolves its own [`#[Configs]`](/configs/) — inherited from parent classes only, never from the enclosing model.
+Each nested model resolves its own [`#[ModelConfigs]`](/model-configs/) — inherited from parent classes only, never from the enclosing model.
 
 ## Typed arrays: Sequence, Union, Intersection, Dict
 

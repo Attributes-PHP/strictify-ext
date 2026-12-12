@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Benchmark\Models;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 
-#[Configs(strict: false)]
+#[ModelConfigs(strict: false)]
 class BenchLooseUser extends BaseModel
 {
     public int $age;

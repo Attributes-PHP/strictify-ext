@@ -104,12 +104,12 @@ echo call('greet', [], ['name' => 'Andre']), "\n"; // Hello Andre!
 
 ## Strict and loose parameters
 
-A scalar parameter is strict by default: the value must already have the declared type, and a mismatch reports under the parameter's field name. Declare [`#[Configs(strict: false)]`](/configs/#callables) on the callable to coerce it.
+A scalar parameter is strict by default: the value must already have the declared type, and a mismatch reports under the parameter's field name. Declare [`#[CallConfigs(strict: false)]`](/call-configs/#strict) on the callable to coerce it.
 
 ```php
 <?php
 // doctest: run
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use function Attributes\Strictify\call;
 
@@ -124,7 +124,7 @@ try {
     echo $e->getErrors()['amount'][0], "\n"; // Must be integer
 }
 
-#[Configs(strict: false)]
+#[CallConfigs(strict: false)]
 function refundLoose(int $amount): int
 {
     return $amount;

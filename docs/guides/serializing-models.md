@@ -33,10 +33,10 @@ By default the output is keyed by the **raw PHP property names**. Pass `useAlias
 // doctest: run
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Alias;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use function Attributes\Strictify\validate;
 
-#[Configs(aliasGenerator: 'snake')]
+#[ModelConfigs(aliasGenerator: 'snake')]
 class User extends BaseModel
 {
     #[Alias('user_name')]

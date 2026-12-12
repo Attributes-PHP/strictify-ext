@@ -1,4 +1,4 @@
-#include "as_configs.h"
+#include "as_model_configs.h"
 #include "as_exception.h"
 #include "as_globals.h"
 #include "Zend/zend_API.h"
@@ -10,49 +10,48 @@
 #include "Zend/zend_type_info.h"
 #include "Zend/zend_types.h"
 
-zend_class_entry *AS_Configs_ce;
+zend_class_entry *AS_ModelConfigs_ce;
 
 /*
- * Cache of parsed Configs properties, stored in the module globals
+ * Cache of parsed ModelConfigs properties, stored in the module globals
  * (see as_globals.h) and keyed by the model class entry: attribute
  * arguments never change within a request, so the attribute walk and
  * the argument evaluation run once per class. Entries are freed at
  * request shutdown.
  */
 typedef struct {
-    as_configs_properties properties;
+    as_model_configs_properties properties;
     char alias_generator_name[AS_PRETTY_NAME_SIZE]; // pretty name, "" when unset
     char extra_name[AS_PRETTY_NAME_SIZE];
-} as_configs_cache_entry;
+} as_model_configs_cache_entry;
 
-static void as_configs_cache_entry_dtor(zval *entry);
-static void as_parse_configs(zend_class_entry *model_ce, as_configs_properties *properties, char *alias_generator_name, char *extra_name);
-static as_configs_cache_entry *get_configs_entry(zend_class_entry *model_ce, bool *failed);
+static void as_model_configs_cache_entry_dtor(zval *entry);
+static void as_parse_model_configs(zend_class_entry *model_ce, as_model_configs_properties *properties, char *alias_generator_name, char *extra_name);
+static as_model_configs_cache_entry *get_configs_entry(zend_class_entry *model_ce, bool *failed);
 static bool parse_bool_option(zval *arg_val, int argument_number, const char *name, bool *target);
 static bool parse_string_option(zval *arg_val, int argument_number, const char *name, char *pretty_name, size_t pretty_name_size);
-static void update_model_properties(zend_object *this, as_configs_properties *properties, char *pretty_alias_generator, char *pretty_extra);
-static zend_always_inline void set_default_properties(as_configs_properties *properties);
+static void update_model_properties(zend_object *this, as_model_configs_properties *properties, char *pretty_alias_generator, char *pretty_extra);
+static zend_always_inline void set_default_properties(as_model_configs_properties *properties);
 static zend_always_inline void normalize_option(char *option);
 static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce);
 static bool validate_extra(char *pretty_extra, zend_class_entry *exception_ce);
 static zend_always_inline void declare_typed_property_bool(const char *name, size_t length, bool default_value);
 static zend_always_inline void declare_typed_property_string(const char *name, size_t length, char *default_value, size_t default_length, bool allow_null);
 static zend_always_inline void declare_typed_property(const char *name, size_t length, zval *default_value, int type, int visibility);
-static zend_attribute *get_configs_attribute(zend_class_entry *base_model_class_entry);
-static zend_attribute *get_function_configs_attribute(zend_function *function);
+static zend_attribute *get_model_configs_attribute(zend_class_entry *base_model_class_entry);
 static int get_argument_index_by_name(zend_string *name);
 
-static void as_configs_cache_entry_dtor(zval *entry)
+static void as_model_configs_cache_entry_dtor(zval *entry)
 {
     efree(Z_PTR_P(entry));
 }
 
-void as_clear_configs_cache(void)
+void as_clear_model_configs_cache(void)
 {
-    if (AS_G(as_configs_cache) != NULL) {
-        zend_hash_destroy(AS_G(as_configs_cache));
-        efree(AS_G(as_configs_cache));
-        AS_G(as_configs_cache) = NULL;
+    if (AS_G(as_model_configs_cache) != NULL) {
+        zend_hash_destroy(AS_G(as_model_configs_cache));
+        efree(AS_G(as_model_configs_cache));
+        AS_G(as_model_configs_cache) = NULL;
     }
 }
 
@@ -63,52 +62,52 @@ void as_clear_configs_cache(void)
 #define AS_GET_PROPERTY_AND_RETURN(prop_name)                                                                \
     ZEND_PARSE_PARAMETERS_NONE();                                                                            \
     zval rv, *value;                                                                                         \
-    value = zend_read_property(AS_Configs_ce, Z_OBJ_P(getThis()), prop_name, sizeof(prop_name) - 1, 1, &rv); \
+    value = zend_read_property(AS_ModelConfigs_ce, Z_OBJ_P(getThis()), prop_name, sizeof(prop_name) - 1, 1, &rv); \
     RETURN_COPY_DEREF(value)
 
-ZEND_METHOD(AS_Configs, getAliasGenerator)
+ZEND_METHOD(AS_ModelConfigs, getAliasGenerator)
 {
     AS_GET_PROPERTY_AND_RETURN("aliasGenerator");
 }
 
-ZEND_METHOD(AS_Configs, isStrToLower)
+ZEND_METHOD(AS_ModelConfigs, isStrToLower)
 {
     AS_GET_PROPERTY_AND_RETURN("strToLower");
 }
 
-ZEND_METHOD(AS_Configs, isStrToUpper)
+ZEND_METHOD(AS_ModelConfigs, isStrToUpper)
 {
     AS_GET_PROPERTY_AND_RETURN("strToUpper");
 }
 
-ZEND_METHOD(AS_Configs, isStripWhitespace)
+ZEND_METHOD(AS_ModelConfigs, isStripWhitespace)
 {
     AS_GET_PROPERTY_AND_RETURN("stripWhitespace");
 }
 
-ZEND_METHOD(AS_Configs, getExtra)
+ZEND_METHOD(AS_ModelConfigs, getExtra)
 {
     AS_GET_PROPERTY_AND_RETURN("extra");
 }
 
-ZEND_METHOD(AS_Configs, isStrict)
+ZEND_METHOD(AS_ModelConfigs, isStrict)
 {
     AS_GET_PROPERTY_AND_RETURN("strict");
 }
 
-ZEND_METHOD(AS_Configs, isStopAtFirstError)
+ZEND_METHOD(AS_ModelConfigs, isStopAtFirstError)
 {
     AS_GET_PROPERTY_AND_RETURN("stopAtFirstError");
 }
 
 /* Registration function */
-void as_register_Configs_class(void)
+void as_register_ModelConfigs_class(void)
 {
     zend_class_entry ce;
-    INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify", "Configs", class_AS_Configs_methods);
-    AS_Configs_ce = zend_register_internal_class_ex(&ce, NULL);
-    ZEND_ASSERT(AS_Configs_ce != NULL);
-    AS_Configs_ce->ce_flags |= ZEND_ACC_FINAL;
+    INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify", "ModelConfigs", class_AS_ModelConfigs_methods);
+    AS_ModelConfigs_ce = zend_register_internal_class_ex(&ce, NULL);
+    ZEND_ASSERT(AS_ModelConfigs_ce != NULL);
+    AS_ModelConfigs_ce->ce_flags |= ZEND_ACC_FINAL;
 
     /* Declare properties */
     declare_typed_property_string("aliasGenerator", sizeof("aliasGenerator") - 1, NULL, 0, true);
@@ -119,22 +118,22 @@ void as_register_Configs_class(void)
     declare_typed_property_bool("strict", sizeof("strict") - 1, true);
     declare_typed_property_bool("stopAtFirstError", sizeof("stopAtFirstError") - 1, false);
 
-    /* Register as an internal attribute that targets a class or a callable */
-    zend_internal_attribute_register(AS_Configs_ce, ZEND_ATTRIBUTE_TARGET_CLASS | ZEND_ATTRIBUTE_TARGET_FUNCTION | ZEND_ATTRIBUTE_TARGET_METHOD);
+    /* Register as an internal attribute that targets a model class */
+    zend_internal_attribute_register(AS_ModelConfigs_ce, ZEND_ATTRIBUTE_TARGET_CLASS);
 }
 
 /*
- * Applies the arguments of a #[Configs] attribute to $properties, resolving
+ * Applies the arguments of a #[ModelConfigs] attribute to $properties, resolving
  * $scope for a class constant or a ::class name an argument uses.
  *
  * A null (or omitted) extra is kept as-is and resolved per model class by
- * as_parse_configs(): 'allow' when the class carries
+ * as_parse_model_configs(): 'allow' when the class carries
  * #[AllowDynamicProperties], 'ignore' otherwise.
  *
  * Returns false with a pending exception for an unknown named argument or an
  * option value of the wrong type.
  */
-static bool parse_configs_attribute(zend_attribute *configs_attr, zend_class_entry *scope, as_configs_properties *properties, char *alias_generator_name, char *extra_name)
+static bool parse_model_configs_attribute(zend_attribute *configs_attr, zend_class_entry *scope, as_model_configs_properties *properties, char *alias_generator_name, char *extra_name)
 {
     alias_generator_name[0] = '\0';
     extra_name[0] = '\0';
@@ -223,11 +222,11 @@ static bool parse_configs_attribute(zend_attribute *configs_attr, zend_class_ent
 }
 
 /**
- * Parses the Configs attribute of a model class into plain values.
+ * Parses the ModelConfigs attribute of a model class into plain values.
  *
  * Inheritance is supported via the class hierarchy only: if Child extends
- * Parent and Parent has Configs, those configs are used for Child
- * unless Child overrides them with its own Configs. A nested model
+ * Parent and Parent has ModelConfigs, those configs are used for Child
+ * unless Child overrides them with its own ModelConfigs. A nested model
  * (a BaseModel used as a property of another model) never inherits the
  * enclosing model's configs; each model class resolves its own.
  *
@@ -238,15 +237,15 @@ static bool parse_configs_attribute(zend_attribute *configs_attr, zend_class_ent
  * A parse that fails (invalid option value) returns with a pending exception
  * and must never be cached, so the error keeps firing.
  */
-static void as_parse_configs(zend_class_entry *model_ce, as_configs_properties *properties, char *alias_generator_name, char *extra_name)
+static void as_parse_model_configs(zend_class_entry *model_ce, as_model_configs_properties *properties, char *alias_generator_name, char *extra_name)
 {
-    zend_attribute *configs_attr = get_configs_attribute(model_ce);
+    zend_attribute *configs_attr = get_model_configs_attribute(model_ce);
 
     set_default_properties(properties);
     alias_generator_name[0] = '\0';
     extra_name[0] = '\0';
 
-    if (configs_attr != NULL && !parse_configs_attribute(configs_attr, model_ce, properties, alias_generator_name, extra_name)) {
+    if (configs_attr != NULL && !parse_model_configs_attribute(configs_attr, model_ce, properties, alias_generator_name, extra_name)) {
         return;
     }
 
@@ -254,7 +253,7 @@ static void as_parse_configs(zend_class_entry *model_ce, as_configs_properties *
      * is resolved per model class at validation time (see
      * as_check_extra_fields), so each nested model checks its own
      * #[AllowDynamicProperties]. extra_name carries the per-class
-     * resolved value for the Configs object (getExtra()). */
+     * resolved value for the ModelConfigs object (getExtra()). */
     if (extra_name[0] == '\0') {
         if (model_ce->ce_flags & ZEND_ACC_ALLOW_DYNAMIC_PROPERTIES) {
             strcpy(extra_name, "allow");
@@ -264,44 +263,15 @@ static void as_parse_configs(zend_class_entry *model_ce, as_configs_properties *
     }
 }
 
-/*
- * The #[Configs] attribute of a callable, read from the table the engine keeps
- * function attributes in.
- */
-static zend_attribute *get_function_configs_attribute(zend_function *function)
-{
-    if (function->common.attributes == NULL) {
-        return NULL;
-    }
-
-    return zend_get_attribute_str(function->common.attributes, "attributes\\strictify\\configs", sizeof("attributes\\strictify\\configs") - 1);
-}
-
-bool as_get_function_configs(zend_function *function, as_configs_properties *properties)
-{
-    char alias_generator_name[AS_PRETTY_NAME_SIZE];
-    char extra_name[AS_PRETTY_NAME_SIZE];
-
-    set_default_properties(properties);
-
-    zend_attribute *configs_attr = get_function_configs_attribute(function);
-
-    if (configs_attr == NULL) {
-        return true;
-    }
-
-    return parse_configs_attribute(configs_attr, function->common.scope, properties, alias_generator_name, extra_name);
-}
-
 /**
  * Resolves the validation configuration of a model class, parsed once and
- * cached per class entry. When build_object is true the Configs
+ * cached per class entry. When build_object is true the ModelConfigs
  * instance is materialized as well (hooks receive it as an argument).
  */
-void as_get_configs(zval *configs, zval *model, as_configs_properties *properties, bool build_object)
+void as_get_model_configs(zval *configs, zval *model, as_model_configs_properties *properties, bool build_object)
 {
     bool failed = false;
-    as_configs_cache_entry *entry = get_configs_entry(Z_OBJCE_P(model), &failed);
+    as_model_configs_cache_entry *entry = get_configs_entry(Z_OBJCE_P(model), &failed);
 
     if (entry == NULL) {
         set_default_properties(properties);
@@ -316,7 +286,7 @@ void as_get_configs(zval *configs, zval *model, as_configs_properties *propertie
         return;
     }
 
-    object_init_ex(configs, AS_Configs_ce);
+    object_init_ex(configs, AS_ModelConfigs_ce);
     update_model_properties(Z_OBJ_P(configs), properties, entry->alias_generator_name[0] != '\0' ? entry->alias_generator_name : NULL, entry->extra_name);
 }
 
@@ -324,34 +294,34 @@ void as_get_configs(zval *configs, zval *model, as_configs_properties *propertie
  * Parses the configs of a class once and caches them. A parse that fails
  * (pending exception) is never cached, so the error keeps firing.
  */
-static as_configs_cache_entry *get_configs_entry(zend_class_entry *model_ce, bool *failed)
+static as_model_configs_cache_entry *get_configs_entry(zend_class_entry *model_ce, bool *failed)
 {
     *failed = false;
 
-    if (AS_G(as_configs_cache) != NULL) {
-        as_configs_cache_entry *cached = zend_hash_index_find_ptr(AS_G(as_configs_cache), (zend_ulong)(uintptr_t)model_ce);
+    if (AS_G(as_model_configs_cache) != NULL) {
+        as_model_configs_cache_entry *cached = zend_hash_index_find_ptr(AS_G(as_model_configs_cache), (zend_ulong)(uintptr_t)model_ce);
         if (cached != NULL) {
             return cached;
         }
     }
 
-    as_configs_cache_entry new_entry;
-    as_parse_configs(model_ce, &new_entry.properties, new_entry.alias_generator_name, new_entry.extra_name);
+    as_model_configs_cache_entry new_entry;
+    as_parse_model_configs(model_ce, &new_entry.properties, new_entry.alias_generator_name, new_entry.extra_name);
 
     if (UNEXPECTED(EG(exception) != NULL)) {
         *failed = true;
         return NULL;
     }
 
-    if (AS_G(as_configs_cache) == NULL) {
-        AS_G(as_configs_cache) = emalloc(sizeof(HashTable));
-        zend_hash_init(AS_G(as_configs_cache), 8, NULL, as_configs_cache_entry_dtor, 0);
+    if (AS_G(as_model_configs_cache) == NULL) {
+        AS_G(as_model_configs_cache) = emalloc(sizeof(HashTable));
+        zend_hash_init(AS_G(as_model_configs_cache), 8, NULL, as_model_configs_cache_entry_dtor, 0);
     }
 
-    as_configs_cache_entry *entry = emalloc(sizeof(as_configs_cache_entry));
-    memcpy(entry, &new_entry, sizeof(as_configs_cache_entry));
+    as_model_configs_cache_entry *entry = emalloc(sizeof(as_model_configs_cache_entry));
+    memcpy(entry, &new_entry, sizeof(as_model_configs_cache_entry));
 
-    return zend_hash_index_add_ptr(AS_G(as_configs_cache), (zend_ulong)(uintptr_t)model_ce, entry);
+    return zend_hash_index_add_ptr(AS_G(as_model_configs_cache), (zend_ulong)(uintptr_t)model_ce, entry);
 }
 
 /*
@@ -363,7 +333,7 @@ static bool parse_bool_option(zval *arg_val, int argument_number, const char *na
 {
     if (Z_TYPE_P(arg_val) != IS_TRUE && Z_TYPE_P(arg_val) != IS_FALSE) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\Configs::__construct(): Argument #%d ($%s) must be of type bool, %s given", argument_number, name, as_value_type_name(arg_val)
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\ModelConfigs::__construct(): Argument #%d ($%s) must be of type bool, %s given", argument_number, name, as_value_type_name(arg_val)
         );
         return false;
     }
@@ -386,14 +356,14 @@ static bool parse_string_option(zval *arg_val, int argument_number, const char *
 
     if (Z_TYPE_P(arg_val) != IS_STRING) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\Configs::__construct(): Argument #%d ($%s) must be of type ?string, %s given", argument_number, name, as_value_type_name(arg_val)
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\ModelConfigs::__construct(): Argument #%d ($%s) must be of type ?string, %s given", argument_number, name, as_value_type_name(arg_val)
         );
         return false;
     }
 
     if (Z_STRLEN_P(arg_val) >= pretty_name_size) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\Configs::__construct(): Argument #%d ($%s) must not be longer than %zu characters", argument_number, name, pretty_name_size - 1
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\ModelConfigs::__construct(): Argument #%d ($%s) must not be longer than %zu characters", argument_number, name, pretty_name_size - 1
         );
         return false;
     }
@@ -402,23 +372,23 @@ static bool parse_string_option(zval *arg_val, int argument_number, const char *
     return true;
 }
 
-static void update_model_properties(zend_object *this, as_configs_properties *properties, char *pretty_alias_generator, char *pretty_extra)
+static void update_model_properties(zend_object *this, as_model_configs_properties *properties, char *pretty_alias_generator, char *pretty_extra)
 {
     if (pretty_alias_generator == NULL) {
-        zend_update_property_null(AS_Configs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1);
+        zend_update_property_null(AS_ModelConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1);
     } else {
-        zend_update_property_string(AS_Configs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1, pretty_alias_generator);
+        zend_update_property_string(AS_ModelConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1, pretty_alias_generator);
     }
 
-    zend_update_property_bool(AS_Configs_ce, this, "strToLower", sizeof("strToLower") - 1, properties->str_to_lower);
-    zend_update_property_bool(AS_Configs_ce, this, "strToUpper", sizeof("strToUpper") - 1, properties->str_to_upper);
-    zend_update_property_bool(AS_Configs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, properties->strip_whitespace);
-    zend_update_property_string(AS_Configs_ce, this, "extra", sizeof("extra") - 1, pretty_extra);
-    zend_update_property_bool(AS_Configs_ce, this, "strict", sizeof("strict") - 1, properties->strict);
-    zend_update_property_bool(AS_Configs_ce, this, "stopAtFirstError", sizeof("stopAtFirstError") - 1, properties->stop_first_error);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, properties->str_to_lower);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, properties->str_to_upper);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, properties->strip_whitespace);
+    zend_update_property_string(AS_ModelConfigs_ce, this, "extra", sizeof("extra") - 1, pretty_extra);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1, properties->strict);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "stopAtFirstError", sizeof("stopAtFirstError") - 1, properties->stop_first_error);
 }
 
-static zend_always_inline void set_default_properties(as_configs_properties *properties)
+static zend_always_inline void set_default_properties(as_model_configs_properties *properties)
 {
     properties->alias_generator = false;
     properties->str_to_lower = false;
@@ -444,14 +414,14 @@ static zend_always_inline void normalize_option(char *option)
 static bool validate_alias_generator(char *pretty_alias_generator, zend_class_entry *exception_ce)
 {
     char *all_pretty_alias[] = {"pascal", "camel", "snake", "kebab"};
-    as_invalid_method_parameter invalid_parameter_error = {.class_name = "Attributes\\Strictify\\Configs", .method_name = "__construct()", .parameter_number = 1};
+    as_invalid_method_parameter invalid_parameter_error = {.class_name = "Attributes\\Strictify\\ModelConfigs", .method_name = "__construct()", .parameter_number = 1};
     return as_validate_method_parameter(pretty_alias_generator, all_pretty_alias, 4, &invalid_parameter_error, exception_ce);
 }
 
 static bool validate_extra(char *pretty_extra, zend_class_entry *exception_ce)
 {
     char *all_pretty_extra[] = {"ignore", "forbid", "allow"};
-    as_invalid_method_parameter invalid_parameter_error = {.class_name = "Attributes\\Strictify\\Configs", .method_name = "__construct()", .parameter_number = 5};
+    as_invalid_method_parameter invalid_parameter_error = {.class_name = "Attributes\\Strictify\\ModelConfigs", .method_name = "__construct()", .parameter_number = 5};
     return as_validate_method_parameter(pretty_extra, all_pretty_extra, 3, &invalid_parameter_error, exception_ce);
 }
 
@@ -462,7 +432,7 @@ static bool validate_extra(char *pretty_extra, zend_class_entry *exception_ce)
  * null $aliasGenerator/$extra stays null rather than being resolved per
  * model class (that resolution only happens for the attribute).
  */
-ZEND_METHOD(AS_Configs, __construct)
+ZEND_METHOD(AS_ModelConfigs, __construct)
 {
     zend_string *alias_generator = NULL;
     bool str_to_lower = false;
@@ -486,34 +456,34 @@ ZEND_METHOD(AS_Configs, __construct)
     zend_object *this = Z_OBJ_P(getThis());
 
     if (alias_generator == NULL) {
-        zend_update_property_null(AS_Configs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1);
+        zend_update_property_null(AS_ModelConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1);
     } else {
         zend_string *normalized = zend_string_tolower(alias_generator);
         if (!validate_alias_generator(ZSTR_VAL(normalized), zend_ce_value_error)) {
             zend_string_release(normalized);
             RETURN_THROWS();
         }
-        zend_update_property_str(AS_Configs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1, normalized);
+        zend_update_property_str(AS_ModelConfigs_ce, this, "aliasGenerator", sizeof("aliasGenerator") - 1, normalized);
         zend_string_release(normalized);
     }
 
     if (extra == NULL) {
-        zend_update_property_null(AS_Configs_ce, this, "extra", sizeof("extra") - 1);
+        zend_update_property_null(AS_ModelConfigs_ce, this, "extra", sizeof("extra") - 1);
     } else {
         zend_string *normalized = zend_string_tolower(extra);
         if (!validate_extra(ZSTR_VAL(normalized), zend_ce_value_error)) {
             zend_string_release(normalized);
             RETURN_THROWS();
         }
-        zend_update_property_str(AS_Configs_ce, this, "extra", sizeof("extra") - 1, normalized);
+        zend_update_property_str(AS_ModelConfigs_ce, this, "extra", sizeof("extra") - 1, normalized);
         zend_string_release(normalized);
     }
 
-    zend_update_property_bool(AS_Configs_ce, this, "strToLower", sizeof("strToLower") - 1, str_to_lower);
-    zend_update_property_bool(AS_Configs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
-    zend_update_property_bool(AS_Configs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
-    zend_update_property_bool(AS_Configs_ce, this, "strict", sizeof("strict") - 1, strict);
-    zend_update_property_bool(AS_Configs_ce, this, "stopAtFirstError", sizeof("stopAtFirstError") - 1, stop_at_first_error);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, str_to_lower);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "stopAtFirstError", sizeof("stopAtFirstError") - 1, stop_at_first_error);
 }
 
 static zend_always_inline void declare_typed_property_bool(const char *name, size_t length, bool default_value)
@@ -541,20 +511,20 @@ static zend_always_inline void declare_typed_property(const char *name, size_t l
 {
     zend_type property_type = (zend_type)ZEND_TYPE_INIT_MASK(type);
     zend_string *property_name = zend_string_init(name, length, 1);
-    zend_declare_typed_property(AS_Configs_ce, property_name, default_value, visibility, NULL, property_type);
+    zend_declare_typed_property(AS_ModelConfigs_ce, property_name, default_value, visibility, NULL, property_type);
     zend_string_release(property_name);
 }
 
 /**
- * Walks up the inheritance chain to find the first Configs attribute
+ * Walks up the inheritance chain to find the first ModelConfigs attribute
  */
-static zend_attribute *get_configs_attribute(zend_class_entry *base_model_class_entry)
+static zend_attribute *get_model_configs_attribute(zend_class_entry *base_model_class_entry)
 {
     zend_class_entry *current_ce = base_model_class_entry;
     zend_attribute *configs_attr = NULL;
     while (current_ce != NULL) {
         if (current_ce->attributes != NULL) {
-            configs_attr = zend_get_attribute_str(current_ce->attributes, "attributes\\strictify\\configs", sizeof("attributes\\strictify\\configs") - 1);
+            configs_attr = zend_get_attribute_str(current_ce->attributes, "attributes\\strictify\\modelconfigs", sizeof("attributes\\strictify\\modelconfigs") - 1);
             if (configs_attr != NULL) {
                 return configs_attr;
             }

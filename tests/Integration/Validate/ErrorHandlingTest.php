@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Constraints\Min;
 use Attributes\Strictify\Fields\ErrorMessage;
@@ -664,7 +664,7 @@ describe('custom ErrorMessage attribute messages', function () {
 
     it('discards the extra key from ErrorMessage', function () {
         $model = new
-            #[Configs(extra: 'forbid')]
+            #[ModelConfigs(extra: 'forbid')]
             class extends BaseModel {
                 #[ErrorMessage(extra: 'NOPE')]
                 public string $name;

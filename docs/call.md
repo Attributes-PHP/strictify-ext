@@ -33,9 +33,9 @@ $result = call(myFunction(...), $rawData, $dependencies);
 
 ## Model hydration
 
-Every `BaseModel`-typed parameter of the callable is hydrated from `$params` through the full validate() flow: the model's own strict/loose mode, [aliases](/guides/aliases/), array type-hint attributes, hooks and `ValidationException` with dot-notation field paths all behave identically. The scalar parameters follow the [callable's own `#[Configs]`](#strict-and-loose-parameters). A parameter finds its entry by field name, or takes the next positional entry; an entry holding an instance of the model class is passed through as it is. The [calling functions guide](/guides/calling-functions/) runs this end to end.
+Every `BaseModel`-typed parameter of the callable is hydrated from `$params` through the full validate() flow: the model's own strict/loose mode, [aliases](/guides/aliases/), array type-hint attributes, hooks and `ValidationException` with dot-notation field paths all behave identically. The scalar parameters follow the callable's own [`#[CallConfigs]`](/call-configs/). A parameter finds its entry by field name, or takes the next positional entry; an entry holding an instance of the model class is passed through as it is. The [calling functions guide](/guides/calling-functions/) runs this end to end.
 
-The field name of a parameter is its name, or the `#[Alias]` name it declares:
+The field name of a parameter is its name, the name the `aliasGenerator` of the callable derives from it, or the `#[Alias]` name it declares:
 
 ```php
 <?php
@@ -72,7 +72,7 @@ A nullable hint still accepts `null`; it reports its missing class only once it 
 
 ## Strict and loose parameters
 
-A scalar parameter is strict by default: the value must already have the declared type. The callable's own [`#[Configs]`](/configs/#callables) turns on loose mode.
+A scalar parameter is strict by default: the value must already have the declared type. The callable's own [`#[CallConfigs]`](/call-configs/#strict) turns on loose mode.
 
 ```php
 <?php
@@ -91,15 +91,15 @@ call('withdraw', ['amount' => '100']);
 ```php
 <?php
 // doctest: run
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\CallConfigs;
 use function Attributes\Strictify\call;
 
-echo call(#[Configs(strict: false)] fn (int $amount): int => $amount, ['amount' => '100']), "\n"; // 100
+echo call(#[CallConfigs(strict: false)] fn (int $amount): int => $amount, ['amount' => '100']), "\n"; // 100
 ```
 
-Loose mode coerces with the [rules a property follows](/validate/#coercion-in-loose-mode), a `bool` parameter included. A failed parameter reports under its field name — the `#[Alias]` name when it declares one — and a coerced value replaces its entry in `$params`.
+Loose mode coerces with the [rules a property follows](/validate/#coercion-in-loose-mode), a `bool` parameter included. A failed parameter reports under its field name — the `#[Alias]` name when it declares one — and a coerced value replaces its entry in `$params`. The [string normalizations](/call-configs/#string-normalizations) and the [alias generator](/call-configs/#aliasgenerator) of the callable apply to a parameter the way they apply to a model property.
 
-Only scalars are checked. An array, an object or a resource is left to the engine and to the model hydration, and a model parameter keeps its own `#[Configs]`.
+Only scalars are checked. An array, an object or a resource is left to the engine and to the model hydration, and a model parameter keeps its own `#[ModelConfigs]`.
 
 ## Parameter constraints
 

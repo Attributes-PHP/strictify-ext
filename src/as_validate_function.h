@@ -2,7 +2,7 @@
 #define AS_VALIDATE_FUNCTION_H
 
 #include "php.h"
-#include "as_configs.h"
+#include "as_model_configs.h"
 #include "as_exception.h"
 #include "helpers/as_structs.h"
 
@@ -23,7 +23,7 @@ uint32_t as_apply_validation_depth_limit(zend_long limit);
 void as_restore_validation_depth_limit(uint32_t previous);
 
 /**
- * Runs the full validation flow for one model instance: Configs,
+ * Runs the full validation flow for one model instance: ModelConfigs,
  * before/after validation hooks and property hydration from raw data.
  *
  * @param raw_data     The raw data to hydrate the model from

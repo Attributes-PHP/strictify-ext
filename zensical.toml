@@ -22,7 +22,8 @@ nav = [
     { "validate()" = "validate.md" },
     { "toDict()" = "toDict.md" },
     { "call()" = "call.md" },
-    { "Configs" = "configs.md" },
+    { "ModelConfigs" = "model-configs.md" },
+    { "CallConfigs" = "call-configs.md" },
     { "Constraints" = "constraints.md" },
     { "Exceptions" = "exceptions.md" },
     { "API" = "api.md" },
@@ -75,7 +76,7 @@ widest compatibility, and the C extension `attributes-php/strictify-ext`
 control. Core entry points: `Attributes\\Strictify\\validate()` hydrates a
 `BaseModel` from an array and throws `ValidationException` on invalid data, `BaseModel::toDict()`
 serializes a model back to an array, and `Attributes\\Strictify\\call()` invokes any callable with
-validated model parameters. Models are configured with `#[Configs]`, values are constrained
+validated model parameters. Models are configured with `#[ModelConfigs]`, values are constrained
 with the constraint attributes, and failures are reported per field path via
 `ValidationException::getErrors()`. Source code: library https://github.com/Attributes-PHP/strictify,
 extension https://github.com/Attributes-PHP/strictify-ext
@@ -89,7 +90,7 @@ extension https://github.com/Attributes-PHP/strictify-ext
 "Guides" = [
   { "guides/validating-payloads.md" = "How validate() checks raw data: required fields, strict vs loose mode, return semantics, backed and pure enums, validation hooks" },
   { "guides/nested-models.md" = "Nested BaseModel properties and typed arrays with Sequence, Union, Intersection and Dict" },
-  { "guides/aliases.md" = "Accept differently-named input keys with #[Alias] and the Configs aliasGenerator" },
+  { "guides/aliases.md" = "Accept differently-named input keys with #[Alias] and the ModelConfigs aliasGenerator" },
   { "guides/error-messages.md" = "Customize error messages per property with ErrorMessage, or translate them all with ErrorTranslator" },
   { "guides/sensitive-data.md" = "Keep secrets out of toDict() output, error messages and dumps with #[Sensitive]" },
   { "guides/calling-functions.md" = "Invoke any callable with validated model parameters and injected dependencies using call()" },
@@ -99,7 +100,8 @@ extension https://github.com/Attributes-PHP/strictify-ext
   { "validate.md" = "validate(): signature, parameters, return value, exceptions and the validation rules" },
   { "toDict.md" = "BaseModel::toDict(): array serialization, field names, useAlias, DateTime formatting, nesting" },
   { "call.md" = "call(): model hydration, dependency injection and lazy containers" },
-  { "configs.md" = "#[Configs]: every option, its default, inheritance rules and resolved-config getters" },
+  { "model-configs.md" = "#[ModelConfigs]: every option, its default, inheritance rules and resolved-config getters" },
+  { "call-configs.md" = "#[CallConfigs]: the options a call() target declares, and what each one does to its parameters" },
   { "constraints.md" = "Built-in constraint attributes grouped by category, and how to write custom constraints" },
   { "exceptions.md" = "Exceptions Strictify throws: ValidationException and getErrors(), plus error cases" },
   { "api.md" = "Generated API reference: functions, classes, attributes and enums, built from stubs/*.stub.php" },

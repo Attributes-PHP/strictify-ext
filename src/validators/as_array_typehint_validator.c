@@ -158,10 +158,10 @@ static zend_string *arms_to_expected_string(const as_arm *arms, uint32_t arms_co
 static zend_string *spec_to_nested_string(const as_spec *spec);
 static void coerce_scalar_element(uint32_t mask, zval *value);
 static bool key_matches_arms(const zend_string *str_key, const as_spec *spec);
-static as_element_result validate_value_against_arms(as_field *element_field, as_property_info *prop_info, const as_spec *spec, as_configs_properties *properties, zval *errors);
+static as_element_result validate_value_against_arms(as_field *element_field, as_property_info *prop_info, const as_spec *spec, as_model_configs_properties *properties, zval *errors);
 static zend_string *ensure_base_path(as_field *field, zend_string *base_path);
 static void compute_needs_element_names(as_spec *spec);
-static bool validate_array_elements(as_field *field, as_property_info *prop_info, const as_spec *spec, as_configs_properties *properties, zval *errors);
+static bool validate_array_elements(as_field *field, as_property_info *prop_info, const as_spec *spec, as_model_configs_properties *properties, zval *errors);
 static void as_spec_cache_entry_dtor(zval *entry);
 
 /* Matches an attribute lowercase name against one of the array attribute names */
@@ -1183,7 +1183,7 @@ static bool key_matches_arms(const zend_string *str_key, const as_spec *spec)
  * array bucket, so replacing the zval rewrites the validated array
  * directly.
  */
-static as_element_result validate_value_against_arms(as_field *element_field, as_property_info *prop_info, const as_spec *spec, as_configs_properties *properties, zval *errors)
+static as_element_result validate_value_against_arms(as_field *element_field, as_property_info *prop_info, const as_spec *spec, as_model_configs_properties *properties, zval *errors)
 {
     bool reported = false;
     zend_uchar type = Z_TYPE_P(element_field->value);
@@ -1418,7 +1418,7 @@ static void sort_sequence_values(zval *value, as_sequence_sort sort)
  *
  * Returns true only when every key and element validated.
  */
-static bool validate_array_elements(as_field *field, as_property_info *prop_info, const as_spec *spec, as_configs_properties *properties, zval *errors)
+static bool validate_array_elements(as_field *field, as_property_info *prop_info, const as_spec *spec, as_model_configs_properties *properties, zval *errors)
 {
     bool all_valid = true;
     zend_string *key_expected = NULL;
@@ -1596,9 +1596,9 @@ void as_clear_array_spec_cache(void)
     }
 }
 
-static bool validate_array_typehint(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_configs_properties *properties, zval *errors);
+static bool validate_array_typehint(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_model_configs_properties *properties, zval *errors);
 
-bool as_validate_array_typehint_cached(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_configs_properties *properties, zval *errors)
+bool as_validate_array_typehint_cached(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_model_configs_properties *properties, zval *errors)
 {
     if (validate_array_typehint(field, cf, prop_info, properties, errors)) {
         return true;
@@ -1614,7 +1614,7 @@ bool as_validate_array_typehint_cached(as_field *field, as_compiled_field *cf, a
     return false;
 }
 
-static bool validate_array_typehint(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_configs_properties *properties, zval *errors)
+static bool validate_array_typehint(as_field *field, as_compiled_field *cf, as_property_info *prop_info, as_model_configs_properties *properties, zval *errors)
 {
     if (cf->array_state == AS_ARRAY_ABSENT) {
         return true;

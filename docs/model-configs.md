@@ -1,18 +1,18 @@
 ---
-title: "Configs"
-description: "Reference for the #[Configs] attribute on a model class or a callable: every option, its default, inheritance rules and the resolved-config getters."
+title: "ModelConfigs"
+description: "Reference for the #[ModelConfigs] attribute on a model class: every option, its default, inheritance rules and the resolved-config getters."
 ---
 
-# Configs
+# ModelConfigs
 
-Declare `#[Configs(...)]` on the model class to change how `validate()` resolves and checks input, or on a callable to change how [call()](/call/) checks its scalar parameters — see [Callables](#callables). Every option is optional, and a child class inherits its parent's `Configs` unless it declares its own:
+Declare `#[ModelConfigs(...)]` on the model class to change how `validate()` resolves and checks input. A callable takes its own attribute, [CallConfigs](/call-configs/). Every option is optional, and a child class inherits its parent's `ModelConfigs` unless it declares its own:
 
 ```php
 <?php
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 
-#[Configs(strict: false)]
+#[ModelConfigs(strict: false)]
 class ParentModel extends BaseModel
 {
     public int $age;
@@ -20,35 +20,14 @@ class ParentModel extends BaseModel
 
 class ChildModel extends ParentModel {} // inherits strict: false
 
-#[Configs(strToLower: true)] // its own attribute wins: strict is back to the default true
+#[ModelConfigs(strToLower: true)] // its own attribute wins: strict is back to the default true
 class OtherChildModel extends ParentModel {}
 ```
 
-Inheritance is all-or-nothing: a child without its own `#[Configs]` uses the closest ancestor's declaration as a whole, and a child that declares one uses **only** that declaration — the options it omits fall back to the defaults in the table below, not to the parent's values.
+Inheritance is all-or-nothing: a child without its own `#[ModelConfigs]` uses the closest ancestor's declaration as a whole, and a child that declares one uses **only** that declaration — the options it omits fall back to the defaults in the table below, not to the parent's values.
 
 !!! note "Inheritance is class-based only"
-    `Configs` is inherited **only through the class hierarchy** (a child class from its parent class). A nested model — a `BaseModel` used as a property of another model — **never** inherits the enclosing model's configs: each model class resolves its own `#[Configs]` (or its parent class's), so `aliasGenerator`, `strict`, `extra`, the string normalizations and `stopAtFirstError` apply per model class.
-
-## Callables
-
-Declare `#[Configs]` on a function, a method or a closure to control how [call()](/call/) checks its scalar parameters:
-
-```php
-<?php
-// doctest: run
-use Attributes\Strictify\Configs;
-use function Attributes\Strictify\call;
-
-#[Configs(strict: false)]
-function withdraw(int $amount): int
-{
-    return $amount;
-}
-
-echo call('withdraw', ['amount' => '100']), "\n"; // 100
-```
-
-A callable is strict by default, so the same call without the attribute reports `Must be integer` under `amount`. Only `strict` applies to a parameter — `aliasGenerator`, `extra`, the string normalizations and `stopAtFirstError` describe a model payload and are ignored. A method does not inherit the `Configs` of its class, since that one configures the class as a model: declare the attribute on the method itself.
+    `ModelConfigs` is inherited **only through the class hierarchy** (a child class from its parent class). A nested model — a `BaseModel` used as a property of another model — **never** inherits the enclosing model's configs: each model class resolves its own `#[ModelConfigs]` (or its parent class's), so `aliasGenerator`, `strict`, `extra`, the string normalizations and `stopAtFirstError` apply per model class.
 
 ## Options
 
@@ -62,17 +41,17 @@ A callable is strict by default, so the same call without the attribute reports 
 | `strToUpper` | `bool` | `false` | uppercase string values before validation (wins over `strToLower`) |
 | `stripWhitespace` | `bool` | `false` | trim string values before validation |
 
-Error message translation is not a `Configs` option: it is a static callable on the dedicated `ErrorTranslator` class, set with `ErrorTranslator::set()` and read back with `ErrorTranslator::get()` (null until set) — see [Error messages](/guides/error-messages/).
+Error message translation is not a `ModelConfigs` option: it is a static callable on the dedicated `ErrorTranslator` class, set with `ErrorTranslator::set()` and read back with `ErrorTranslator::get()` (null until set) — see [Error messages](/guides/error-messages/).
 
-Option values are read from the attribute arguments and checked against the types above: a `bool` option only accepts `true`/`false`, a `?string` option only a string (at most 127 characters) or `null`. A wrong type throws an `InvalidBaseModelException` instead of being cast, so `#[Configs(strict: 1)]` or `#[Configs(strToLower: 'yes')]` never silently flips a flag:
+Option values are read from the attribute arguments and checked against the types above: a `bool` option only accepts `true`/`false`, a `?string` option only a string (at most 127 characters) or `null`. A wrong type throws an `InvalidBaseModelException` instead of being cast, so `#[ModelConfigs(strict: 1)]` or `#[ModelConfigs(strToLower: 'yes')]` never silently flips a flag:
 
 ```php
 <?php
-#[Configs(strict: 1)]
+#[ModelConfigs(strict: 1)]
 class User extends BaseModel {}
 
 validate([], new User());
-// InvalidBaseModelException: Attributes\Strictify\Configs::__construct():
+// InvalidBaseModelException: Attributes\Strictify\ModelConfigs::__construct():
 //   Argument #6 ($strict) must be of type bool, int given
 ```
 
@@ -84,9 +63,9 @@ Transforms property names into the keys `validate()` expects, so payloads can us
 
 ```php
 <?php
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 
-#[Configs(aliasGenerator: 'snake')]
+#[ModelConfigs(aliasGenerator: 'snake')]
 class User extends BaseModel
 {
     public string $firstName;
@@ -108,9 +87,9 @@ By default every failing field is collected into `ValidationException::getErrors
 
 ```php
 <?php
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 
-#[Configs(stopAtFirstError: true)]
+#[ModelConfigs(stopAtFirstError: true)]
 class User extends BaseModel
 {
     public string $name;
@@ -130,13 +109,13 @@ Controls what happens with input keys that resolve to no property of the model:
 - `'allow'`: unknown keys are stored as dynamic properties on the model instance. Integer keys have no property name and keys naming a declared property (e.g. the raw property name when `aliasGenerator` renames the expected key) are never stored.
 - `'forbid'`: every unknown key produces an error keyed by the raw key (dot path for nested models), with the default message `Extra inputs are not permitted`, translatable under the `extra` key. Keys produced by `aliasGenerator`/`Alias` count as known, integer keys are reported under their numeric name, and `stopAtFirstError` reports only the first one.
 
-A subclass without its own `#[Configs]` inherits the ancestor's `extra` along with the rest of the declaration; when nothing in the chain declares it, it stays `null` and each class resolves it against its own `#[\AllowDynamicProperties]` flag.
+A subclass without its own `#[ModelConfigs]` inherits the ancestor's `extra` along with the rest of the declaration; when nothing in the chain declares it, it stays `null` and each class resolves it against its own `#[\AllowDynamicProperties]` flag.
 
 ```php
 <?php
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 
-#[Configs(extra: 'forbid')]
+#[ModelConfigs(extra: 'forbid')]
 class User extends BaseModel
 {
     public string $name;
@@ -152,9 +131,9 @@ Normalize string input values before the type check, so constraints and the writ
 
 ```php
 <?php
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 
-#[Configs(stripWhitespace: true, strToLower: true)]
+#[ModelConfigs(stripWhitespace: true, strToLower: true)]
 class User extends BaseModel
 {
     public string $name;
@@ -169,7 +148,7 @@ Case conversion is byte-wise ASCII: `'ÄNDRE'` lowercases to `'Ändre'`, not `'�
 
 ## Resolved-config getters
 
-All options are also exposed through getters on the resolved `Configs` object — `getExtra()`, `isStrToLower()`, `isStrToUpper()`, `isStripWhitespace()` (plus `getAliasGenerator()`, `isStrict()`, `isStopAtFirstError()`) — which `validate()` passes to the model hooks (`beforeValidation()`/`afterValidation()`, see [Hooks](/guides/validating-payloads/#hooks)) and to `ConfigAwareConstraint::setConfigs()`.
+All options are also exposed through getters on the resolved `ModelConfigs` object — `getExtra()`, `isStrToLower()`, `isStrToUpper()`, `isStripWhitespace()` (plus `getAliasGenerator()`, `isStrict()`, `isStopAtFirstError()`) — which `validate()` passes to the model hooks (`beforeValidation()`/`afterValidation()`, see [Hooks](/guides/validating-payloads/#hooks)) and to `ConfigAwareConstraint::setConfigs()`.
 
 ## See also
 

@@ -2,7 +2,7 @@
 #define AS_COMPILED_MODEL_H
 
 #include "php.h"
-#include "as_configs.h"
+#include "as_model_configs.h"
 #include "helpers/as_structs.h"
 
 /*
@@ -92,7 +92,7 @@ typedef struct {
     uint32_t count;
     char generator;                // alias generator the field names are compiled under
     bool is_root;                  // compiled for a top-level validate() call
-    as_configs_properties configs; // valid when is_root
+    as_model_configs_properties configs; // valid when is_root
     bool hooks_overridden;
 } as_compiled_model;
 
@@ -104,6 +104,19 @@ typedef struct {
 typedef struct {
     as_compiled_model *by_generator[5];
 } as_class_plans;
+
+/*
+ * Derives the field name a #[ModelConfigs] aliasGenerator expects from a property or
+ * parameter name. Returns a string the caller owns.
+ */
+zend_string *as_generate_field_name(zend_string *name, char alias_generator);
+
+/*
+ * Applies the ModelConfigs string normalizations (stripWhitespace, strToLower,
+ * strToUpper) to $str, in that order, so strToUpper wins when both case flags
+ * are set. Returns a new string the caller owns.
+ */
+zend_string *as_apply_string_transforms(zend_string *str, const as_model_configs_properties *properties);
 
 /*
  * Instantiates every constraint attribute of $attributes, the table of a
@@ -119,7 +132,7 @@ void as_free_constraints(as_compiled_constraint *constraints, uint32_t count);
 
 /*
  * Returns the root plan for the model's class, compiling the skeleton
- * and resolving Configs on first use. Returns NULL with a pending
+ * and resolving ModelConfigs on first use. Returns NULL with a pending
  * exception when the configs cannot be parsed.
  */
 as_compiled_model *as_get_root_compiled_model(zval *model);
@@ -127,10 +140,10 @@ as_compiled_model *as_get_root_compiled_model(zval *model);
 /*
  * Validates raw_data against the model's compiled plan. properties are
  * the configs in effect for this model: the root model's own class
- * configs, and each nested model's own class configs (Configs is
+ * configs, and each nested model's own class configs (ModelConfigs is
  * inherited via parent classes only, never from an enclosing model).
  */
-bool as_compiled_validate_model(zval *raw_data, zval *model, as_configs_properties *properties, zval *errors, zend_string *parent_path);
+bool as_compiled_validate_model(zval *raw_data, zval *model, as_model_configs_properties *properties, zval *errors, zend_string *parent_path);
 bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool include_nulls, bool use_alias, bool mode_json, zval *return_value);
 
 void as_clear_compiled_model_cache(void);

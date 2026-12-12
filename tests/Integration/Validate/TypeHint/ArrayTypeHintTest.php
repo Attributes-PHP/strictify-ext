@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate\TypeHint;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Dict;
@@ -81,7 +81,7 @@ class ArrayTypeHintParentChild extends ArrayTypeHintParentBase
     public array $items;
 }
 
-#[Configs(extra: 'forbid')]
+#[ModelConfigs(extra: 'forbid')]
 class ArrayTypeHintInnerModel extends BaseModel
 {
     public int $n;
@@ -95,7 +95,7 @@ class ArrayTypeHintOuterModel extends BaseModel
 describe('type-hint array validation via attributes (loose mode)', function () {
     it('accepts an array of strings', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string)]
                 public array $tags;
@@ -107,7 +107,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts a Type enum case as the element type', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string)]
                 public array $tags;
@@ -119,7 +119,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts the namespace type constants as element types', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: T_STRING)]
                 public array $tags;
@@ -152,7 +152,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts a bitmask union of types', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL | T_INT | T_STRING))]
                 public array $values;
@@ -174,13 +174,13 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('treats a bitmask union the same as an argument list for typed values', function () {
         $list = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL, T_INT, T_STRING))]
                 public array $values;
             };
         $bitmask = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL | T_INT | T_STRING))]
                 public array $values;
@@ -192,7 +192,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('coerces a bitmask arm in the fixed int, bool order', function () {
         $bitmask = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL | T_INT))] // fixed order: int first
                 public array $values;
@@ -203,13 +203,13 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts a bitmask as the Sequence element type', function () {
         $bitmask = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: T_STRING | T_INT | T_FLOAT)]
                 public array $values;
             };
         $union = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_STRING, T_INT, T_FLOAT))]
                 public array $values;
@@ -242,7 +242,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts an empty array for a shaped property', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string)]
                 public array $tags;
@@ -254,7 +254,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts a nullable shaped array when value is null', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string)]
                 public ?array $tags;
@@ -266,7 +266,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('converts scalar elements to the declared basic type in loose mode', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string)]
                 public array $tags;
@@ -278,7 +278,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('coerces numeric strings to integer for an integer element type', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::int)]
                 public array $scores;
@@ -290,7 +290,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('coerces scalar elements to bool for a bool element type', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::bool)]
                 public array $flags;
@@ -302,7 +302,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('rejects a non-scalar element for a string spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string)]
                 public array $tags;
@@ -320,7 +320,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts an array of strings or integers', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_STRING, T_INT))]
                 public array $mixed;
@@ -332,7 +332,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('rejects an element matching no union arm', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL, T_INT, T_STRING))]
                 public array $mixed;
@@ -350,7 +350,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('prefers an exact match over an earlier coercible arm', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_INT, T_STRING))]
                 public array $mixed;
@@ -362,13 +362,13 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('follows the union order when coercion is needed', function () {
         $boolFirst = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL, T_INT))]
                 public array $values;
             };
         $intFirst = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_INT, T_BOOL))]
                 public array $values;
@@ -383,7 +383,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('enforces the key type of the Dict attribute', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_INT, of: T_STRING)]
                 public array $keyed;
@@ -401,7 +401,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts string keys for a string key spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_STRING, of: T_INT)]
                 public array $keyed;
@@ -413,7 +413,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts several key types via a Union key spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: new Union(T_INT, T_STRING), of: T_STRING)]
                 public array $keyed;
@@ -425,7 +425,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts a null (empty-string) key when the key spec includes T_NULL', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_NULL, of: T_INT)]
                 public array $keyed;
@@ -438,7 +438,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts integer and null keys for a T_INT | T_NULL key spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_INT | T_NULL, of: T_STRING)]
                 public array $keyed;
@@ -450,7 +450,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('rejects non-empty string keys when the key spec is T_NULL only', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_NULL, of: T_INT)]
                 public array $keyed;
@@ -468,7 +468,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts integer keys cast from float keys for a T_FLOAT key spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_FLOAT, of: T_STRING)]
                 public array $keyed;
@@ -490,7 +490,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts integer keys cast from bool keys for a T_BOOL key spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_BOOL, of: T_STRING)]
                 public array $keyed;
@@ -503,7 +503,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts every PHP-castable key type in one key spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_INT | T_STRING | T_FLOAT | T_BOOL | T_NULL, of: T_INT)]
                 public array $keyed;
@@ -515,7 +515,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('rejects dict values not matching the value spec', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Dict(key: T_STRING, of: T_INT)]
                 public array $keyed;
@@ -533,7 +533,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('rejects non-sequential keys for the list form by default', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string)]
                 public array $tags;
@@ -549,7 +549,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts gapped integer keys for the list form with sequential: false', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string, sequential: false)]
                 public array $tags;
@@ -561,7 +561,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('rejects string keys for the list form with sequential: false', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(Type::string, sequential: false)]
                 public array $tags;
@@ -577,7 +577,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts nested arrays via a sequence arm', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_SEQUENCE, T_STRING))]
                 public array $values;
@@ -589,7 +589,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('validates nested array elements through composed attributes', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL, new Sequence(Type::int)))]
                 public array $matrix;
@@ -610,7 +610,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('rejects an object element for a scalar union with the union expected string', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL, T_INT, T_STRING))]
                 public array $values;
@@ -629,7 +629,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts objects for an object arm', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_STRING, T_OBJECT))]
                 public array $values;
@@ -642,7 +642,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('resolves a Dict attribute arm by class name', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(of: new Union(T_BOOL, Dict::class))]
                 #[Dict(key: T_INT, of: T_STRING)]
@@ -664,7 +664,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('hydrates nested BaseModel elements from raw arrays', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(ArrayTypeHintAddress::class)]
                 public array $addresses;
@@ -677,7 +677,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('reports nested model errors with dot notation paths', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(ArrayTypeHintAddress::class)]
                 public array $addresses;
@@ -695,7 +695,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('coerces string elements to DateTime objects', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Sequence(DateTime::class)]
                 public array $birthdays;
@@ -719,7 +719,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 
     it('accepts elements matching every class of an Intersection', function () {
         $model = new
-            #[Configs(strict: false)]
+            #[ModelConfigs(strict: false)]
             class extends BaseModel {
                 #[Intersection(
                     ArrayTypeHintCountable::class,
@@ -748,7 +748,7 @@ describe('type-hint array validation via attributes (loose mode)', function () {
 describe('type-hint array validation via attributes (strict mode)', function () {
     it('rejects scalar coercion of array elements', function () {
         $model = new
-            #[\Attributes\Strictify\Configs(strict: true)]
+            #[\Attributes\Strictify\ModelConfigs(strict: true)]
             class extends BaseModel {
                 #[Sequence(Type::int)]
                 public array $scores;
@@ -766,7 +766,7 @@ describe('type-hint array validation via attributes (strict mode)', function () 
 
     it('accepts elements already of the declared type', function () {
         $model = new
-            #[\Attributes\Strictify\Configs(strict: true)]
+            #[\Attributes\Strictify\ModelConfigs(strict: true)]
             class extends BaseModel {
                 #[Sequence(Type::int)]
                 public array $scores;
@@ -778,7 +778,7 @@ describe('type-hint array validation via attributes (strict mode)', function () 
 
     it('still hydrates nested models from raw arrays', function () {
         $model = new
-            #[\Attributes\Strictify\Configs(strict: true)]
+            #[\Attributes\Strictify\ModelConfigs(strict: true)]
             class extends BaseModel {
                 #[Sequence(ArrayTypeHintAddress::class)]
                 public array $addresses;
@@ -790,7 +790,7 @@ describe('type-hint array validation via attributes (strict mode)', function () 
 
     it('still coerces datetime strings for DateTime element types', function () {
         $model = new
-            #[\Attributes\Strictify\Configs(strict: true)]
+            #[\Attributes\Strictify\ModelConfigs(strict: true)]
             class extends BaseModel {
                 #[Sequence(DateTime::class)]
                 public array $birthdays;

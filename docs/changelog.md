@@ -18,10 +18,19 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   $user->toDict(includeNulls: false); // ['name' => 'John']
   ```
 
-- `#[Configs]` targets a function, a method and a closure, where `call()` reads its `strict` option for the scalar parameters of that callable. A parameter now fails under its own field name instead of being coerced behind your back, and `strict: false` coerces it like a loose-mode property. The models a parameter hydrates keep their own `#[Configs]`.
+- `Attributes\Strictify\CallConfigs`: the options of a `call()` target, declared on the function, the method or the closure itself. It takes five options — `aliasGenerator`, `strToLower`, `strToUpper`, `stripWhitespace` and `strict` — and applies each one to the parameters the way `ModelConfigs` applies it to the properties of a model: a parameter reads its key from the generated name, keeps its `#[Alias]` when it declares one, and hands over the normalized string. `extra` and `stopAtFirstError` describe a model payload as a whole and stay with `ModelConfigs`, so `#[CallConfigs(extra: 'forbid')]` reports `Unknown named parameter $extra`. `ModelConfigs` targets a class alone; a callable takes `CallConfigs`.
 
   ```php
-  #[Configs(strict: false)]
+  #[CallConfigs(stripWhitespace: true, strToLower: true)]
+  function greet(string $name): string { return "Hello {$name}"; }
+
+  call('greet', ['name' => '  ANDRE  ']); // Hello andre
+  ```
+
+- A scalar parameter of a `call()` target is strict by default: it fails under its own field name instead of being coerced behind your back, and `strict: false` coerces it like a loose-mode property. The models a parameter hydrates keep their own `#[ModelConfigs]`.
+
+  ```php
+  #[CallConfigs(strict: false)]
   function withdraw(int $amount): int { return $amount; }
 
   call('withdraw', ['amount' => '100']); // 100
@@ -253,15 +262,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
-- **BC note:** the `ModelConfigs` attribute is renamed to `Configs`, and its reference page now lives at `/configs/`. The class name, the attribute name and the messages that name it change with it; the options, the defaults and the inheritance rules do not.
-
-  ```php
-  #[ModelConfigs(strict: false)] // before
-  #[Configs(strict: false)]      // after
-  class User extends BaseModel {}
-  ```
-
-- **BC note:** a scalar parameter of a `call()` target is strict by default, like a model: `'30'` no longer reaches an `int` parameter as `30`. Declare `#[Configs(strict: false)]` on the callable to keep the coercion. The check covers `bool`, `int`, `float` and `string` hints, their unions included, and any payload the corresponding property could not take either.
+- **BC note:** a scalar parameter of a `call()` target is strict by default, like a model: `'30'` no longer reaches an `int` parameter as `30`. Declare `#[CallConfigs(strict: false)]` on the callable to keep the coercion. The check covers `bool`, `int`, `float` and `string` hints, their unions included, and any payload the corresponding property could not take either.
 
   ```php
   call(fn (int $age) => $age, ['age' => '30']);

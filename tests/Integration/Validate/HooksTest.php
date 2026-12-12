@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use ReflectionProperty;
 
@@ -20,7 +20,7 @@ describe('validate function hook handling', function () {
 
     it('calls beforeValidation before validation', function () {
         $model = new class extends NoHooks {
-            public function beforeValidation(array $rawData, Configs $configs): array
+            public function beforeValidation(array $rawData, ModelConfigs $configs): array
             {
                 $property = new ReflectionProperty($this, 'number');
                 expect($property->isInitialized($this))->toBeFalse();
@@ -41,7 +41,7 @@ describe('validate function hook handling', function () {
 
     it('calls afterValidation after validation', function () {
         $model = new class(['number' => '1.23']) extends NoHooks {
-            public function afterValidation(array $rawData, Configs $configs): void
+            public function afterValidation(array $rawData, ModelConfigs $configs): void
             {
                 expect($this->number)->toBe('1.23');
                 expect($this->calledBeforeValidation)->toBeFalse();
@@ -59,7 +59,7 @@ describe('validate function hook handling', function () {
 
     it('calls both beforeValidation and afterValidation', function () {
         $model = new class(['number' => '1.23']) extends NoHooks {
-            public function beforeValidation(array $rawData, Configs $configs): array
+            public function beforeValidation(array $rawData, ModelConfigs $configs): array
             {
                 $property = new ReflectionProperty($this, 'number');
                 expect($property->isInitialized($this))->toBeFalse();
@@ -71,7 +71,7 @@ describe('validate function hook handling', function () {
                 return $rawData;
             }
 
-            public function afterValidation(array $rawData, Configs $configs): void
+            public function afterValidation(array $rawData, ModelConfigs $configs): void
             {
                 expect($this->number)->toBe('1.23');
                 expect($this->calledBeforeValidation)->toBeTrue();
@@ -88,7 +88,7 @@ describe('validate function hook handling', function () {
 
     it('does not call afterValidation when validation fails', function () {
         $model = new class(['number' => '1.23']) extends NoHooks {
-            public function afterValidation(array $rawData, Configs $configs): void
+            public function afterValidation(array $rawData, ModelConfigs $configs): void
             {
                 $this->calledAfterValidation = true;
             }
@@ -106,14 +106,14 @@ describe('validate function hook handling', function () {
         $model = new class extends NoHooks {
             private array $expectedRawData = ['number' => '1.23'];
 
-            public function beforeValidation(array $rawData, Configs $configs): array
+            public function beforeValidation(array $rawData, ModelConfigs $configs): array
             {
                 expect($rawData)->toBe($this->expectedRawData);
 
                 return $rawData;
             }
 
-            public function afterValidation(array $rawData, Configs $configs): void
+            public function afterValidation(array $rawData, ModelConfigs $configs): void
             {
                 expect($rawData)->toBe($this->expectedRawData);
             }
@@ -131,14 +131,14 @@ describe('validate function hook handling', function () {
         $model = new class extends NoHooks {
             private array $expectedRawData = ['number' => '1.23'];
 
-            public function beforeValidation(array $rawData, Configs $configs): array
+            public function beforeValidation(array $rawData, ModelConfigs $configs): array
             {
                 expect($rawData)->toBe($this->expectedRawData);
 
                 return ['number' => '20.99', 'hello' => true];
             }
 
-            public function afterValidation(array $rawData, Configs $configs): void
+            public function afterValidation(array $rawData, ModelConfigs $configs): void
             {
                 expect($rawData)->not->toBe($this->expectedRawData);
                 expect($rawData)->toMatchArray([
@@ -194,7 +194,7 @@ class HooksIntermediateClass extends BaseModel
 
     public string $number;
 
-    public function beforeValidation(array $rawData, Configs $configs): array
+    public function beforeValidation(array $rawData, ModelConfigs $configs): array
     {
         $this->calledBeforeValidation = true;
 
@@ -203,7 +203,7 @@ class HooksIntermediateClass extends BaseModel
         return $rawData;
     }
 
-    public function afterValidation(array $rawData, Configs $configs): void
+    public function afterValidation(array $rawData, ModelConfigs $configs): void
     {
         $this->calledAfterValidation = true;
     }
@@ -217,7 +217,7 @@ class PartialHooksIntermediateClass extends BaseModel
 
     public string $number;
 
-    public function beforeValidation(array $rawData, Configs $configs): array
+    public function beforeValidation(array $rawData, ModelConfigs $configs): array
     {
         $this->calledBeforeValidation = true;
 

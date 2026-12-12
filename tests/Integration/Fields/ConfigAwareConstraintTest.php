@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration\Fields;
 
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Fields\ConfigAwareConstraint;
 use Attributes\Strictify\Fields\Constraint;
 use ReflectionClass;
@@ -20,7 +20,7 @@ describe('ConfigAwareConstraint interface', function () {
         expect(is_subclass_of(ConfigAwareConstraint::class, Constraint::class))->toBeTrue();
     });
 
-    it('declares setConfigs(Configs): void', function () {
+    it('declares setConfigs(ModelConfigs): void', function () {
         $method = new ReflectionMethod(ConfigAwareConstraint::class, 'setConfigs');
 
         expect($method->isPublic())->toBeTrue();
@@ -30,12 +30,12 @@ describe('ConfigAwareConstraint interface', function () {
 
         $parameter = $method->getParameters()[0];
         expect($parameter->getName())->toBe('configs');
-        expect($parameter->getType()->__toString())->toBe(Configs::class);
+        expect($parameter->getType()->__toString())->toBe(ModelConfigs::class);
     });
 
     it('forces implementing classes to define all contract methods', function () {
         $class = new class implements ConfigAwareConstraint {
-            public function setConfigs(Configs $configs): void {}
+            public function setConfigs(ModelConfigs $configs): void {}
 
             public function validate(mixed $value): bool
             {
@@ -51,13 +51,13 @@ describe('ConfigAwareConstraint interface', function () {
         expect($class)->toBeInstanceOf(ConfigAwareConstraint::class);
         expect($class)->toBeInstanceOf(Constraint::class);
 
-        $class->setConfigs(new Configs);
+        $class->setConfigs(new ModelConfigs);
         expect($class->validate(null))->toBeTrue();
     });
 
-    it('rejects a non-Configs argument to setConfigs', function () {
+    it('rejects a non-ModelConfigs argument to setConfigs', function () {
         $class = new class implements ConfigAwareConstraint {
-            public function setConfigs(Configs $configs): void {}
+            public function setConfigs(ModelConfigs $configs): void {}
 
             public function validate(mixed $value): bool
             {

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Configs;
+use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Exceptions\ValidationException;
 use TypeError;
 
@@ -25,7 +26,7 @@ describe('strict_types declaration', function () {
             // @mago-ignore lint:no-boolean-flag-parameter
             $strict = fn (bool $flag): bool => $flag;
             // @mago-ignore lint:no-boolean-flag-parameter
-            $loose = #[Configs(strict: false)] fn (bool $flag): bool => $flag;
+            $loose = #[CallConfigs(strict: false)] fn (bool $flag): bool => $flag;
 
             // The premise: a direct call from this file is strict
             expect(fn () => $strict('yes'))->toThrow(TypeError::class);
@@ -54,7 +55,7 @@ describe('strict_types declaration', function () {
     describe('validate()', function () {
         it('coerces a loose-mode model in a file that declares strict types', function () {
             $model = new
-                #[Configs(strict: false)]
+                #[ModelConfigs(strict: false)]
                 class extends BaseModel {
                     public bool $flag;
                 };
@@ -64,7 +65,7 @@ describe('strict_types declaration', function () {
 
         it('rejects a loose value for a strict model in a file that declares no strict types', function () {
             $model = new
-                #[Configs(strict: true)]
+                #[ModelConfigs(strict: true)]
                 class extends BaseModel {
                     public bool $flag;
                 };
@@ -74,7 +75,7 @@ describe('strict_types declaration', function () {
 
         it('coerces a loose-mode model in a file that declares no strict types', function () {
             $model = new
-                #[Configs(strict: false)]
+                #[ModelConfigs(strict: false)]
                 class extends BaseModel {
                     public bool $flag;
                 };
