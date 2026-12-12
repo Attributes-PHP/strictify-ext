@@ -7,7 +7,11 @@
 extern zend_class_entry *AS_Fields_ConfigAwareConstraint_ce;
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Fields_ConfigAwareConstraint_setConfigs, 0, 1, IS_VOID, 0)
-ZEND_ARG_OBJ_TYPE_MASK(0, configs, Attributes\\Strictify\\ModelConfigs | Attributes\\Strictify\\CallConfigs, 0, NULL)
+/* The class list is stringified: the spaces clang-format would add around the
+ * pipe become part of the resolved class names, so the line stays untouched. */
+/* clang-format off */
+ZEND_ARG_OBJ_TYPE_MASK(0, configs, Attributes\\Strictify\\ModelConfigs|Attributes\\Strictify\\CallConfigs, 0, NULL)
+/* clang-format on */
 ZEND_END_ARG_INFO()
 
 static const zend_function_entry class_AS_Fields_ConfigAwareConstraint_methods[] = {

@@ -10,6 +10,8 @@ use Attributes\Strictify\Fields\ConfigAwareConstraint;
 use Attributes\Strictify\Fields\Constraint;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionUnionType;
 use TypeError;
 
 describe('ConfigAwareConstraint interface', function () {
@@ -31,7 +33,11 @@ describe('ConfigAwareConstraint interface', function () {
 
         $parameter = $method->getParameters()[0];
         expect($parameter->getName())->toBe('configs');
-        expect($parameter->getType()->__toString())->toBe(ModelConfigs::class.'|'.CallConfigs::class);
+
+        $type = $parameter->getType();
+        expect($type)->toBeInstanceOf(ReflectionUnionType::class);
+        expect(array_map(fn (ReflectionNamedType $member) => $member->getName(), $type->getTypes()))
+            ->toBe([ModelConfigs::class, CallConfigs::class]);
     });
 
     it('forces implementing classes to define all contract methods', function () {
