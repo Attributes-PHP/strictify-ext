@@ -214,7 +214,6 @@ static uint32_t as_accepted_value_mask(as_constraint_accepts accepts, zval *inst
  * Field name resolution (moved from as_validate_function.c, compile-time only)
  * ========================================================================= */
 
-static zend_always_inline zend_string *transform_property_name(zend_string *property_name, char alias_generator);
 static zend_string *resolve_field_name(as_property_info *property_info, zend_string *property_name, char alias_generator);
 static void as_field_name_cache_dtor(zval *entry);
 static zend_string *get_property_name(as_property_info *property_info, zend_string *property_name, char alias_generator);
@@ -231,21 +230,23 @@ static as_compiled_model *compile_plan_skeleton(zend_class_entry *model_ce, char
 static bool compile_field(as_compiled_field *cf, as_compiled_model *plan);
 
 /**
- * Transforms a property name based on the alias generator type
+ * Transforms a property or parameter name based on the alias generator type.
+ * Returns a string the caller owns: the transformed name, or a copy of $name
+ * when no generator is set.
  */
-static zend_always_inline zend_string *transform_property_name(zend_string *property_name, char alias_generator)
+zend_string *as_generate_field_name(zend_string *name, char alias_generator)
 {
     switch (alias_generator) {
         case AS_PASCAL_CASE:
-            return as_to_pascal_case(property_name);
+            return as_to_pascal_case(name);
         case AS_CAMEL_CASE:
-            return as_to_camel_case(property_name);
+            return as_to_camel_case(name);
         case AS_SNAKE_CASE:
-            return as_to_snake_case(property_name);
+            return as_to_snake_case(name);
         case AS_KEBAB_CASE:
-            return as_to_kebab_case(property_name);
+            return as_to_kebab_case(name);
         default:
-            return zend_string_copy(property_name);
+            return zend_string_copy(name);
     }
 }
 
@@ -282,7 +283,7 @@ static zend_string *resolve_field_name(as_property_info *property_info, zend_str
 
     // If no Alias attribute, check for aliasGenerator in ModelConfigs
     if (alias_generator != false) {
-        return transform_property_name(property_name, alias_generator);
+        return as_generate_field_name(property_name, alias_generator);
     }
 
     return property_name;
@@ -1099,7 +1100,7 @@ static zend_always_inline bool as_is_trim_char(char c)
  * wins when both case flags are set. Returns a freshly allocated
  * zend_string the caller owns.
  */
-static zend_string *as_apply_string_transforms(zend_string *str, const as_model_configs_properties *properties)
+zend_string *as_apply_string_transforms(zend_string *str, const as_model_configs_properties *properties)
 {
     zend_string *out = zend_string_copy(str);
 

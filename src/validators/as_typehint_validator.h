@@ -30,6 +30,12 @@ zend_class_entry *as_get_ce_from_type(zend_property_info *info, const zend_type 
 bool as_handle_class_by_ce(as_field *field, as_property_info *prop_info, zend_class_entry *ce, as_model_configs_properties *properties, zval *errors, as_compiled_field *cf);
 bool as_coerce_bool(as_field *field);
 
+/*
+ * Whether the scalar arms of $mask accept $field->value, coercing it in place
+ * when $strict is false. The caller handles null before calling this.
+ */
+bool as_coerce_scalar_mask(as_field *field, uint32_t mask, bool strict);
+
 void as_init_typehint_validator(void);
 void as_shutdown_typehint_validator(void);
 

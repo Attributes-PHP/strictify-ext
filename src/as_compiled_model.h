@@ -106,6 +106,19 @@ typedef struct {
 } as_class_plans;
 
 /*
+ * Derives the field name a #[ModelConfigs] aliasGenerator expects from a property or
+ * parameter name. Returns a string the caller owns.
+ */
+zend_string *as_generate_field_name(zend_string *name, char alias_generator);
+
+/*
+ * Applies the ModelConfigs string normalizations (stripWhitespace, strToLower,
+ * strToUpper) to $str, in that order, so strToUpper wins when both case flags
+ * are set. Returns a new string the caller owns.
+ */
+zend_string *as_apply_string_transforms(zend_string *str, const as_model_configs_properties *properties);
+
+/*
  * Instantiates every constraint attribute of $attributes, the table of a
  * property or of a call() parameter, and fills the validator of each.
  * $scope resolves the attribute arguments, and $target names the

@@ -13,6 +13,7 @@
 #include "src/as_base_model.h"
 #include "src/as_compiled_model.h"
 #include "src/as_exception.h"
+#include "src/as_call_configs.h"
 #include "src/as_model_configs.h"
 #include "src/as_error_translator.h"
 #include "src/as_depends.h"
@@ -107,6 +108,7 @@ PHP_MINIT_FUNCTION(strictify)
     // Register main classes
     as_register_BaseModel_class();
     as_register_ModelConfigs_class();
+    as_register_CallConfigs_class();
     as_register_ErrorTranslator_class();
     as_register_Depends_class();
     as_register_all_exception_classes();

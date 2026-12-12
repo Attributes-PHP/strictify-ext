@@ -1,7 +1,9 @@
 #include "as_call_function.h"
 #include "as_base_model.h"
 #include "as_compiled_model.h"
+#include "as_call_configs.h"
 #include "as_exception.h"
+#include "validators/as_typehint_validator.h"
 #include "as_validate_function.h"
 #include "as_globals.h"
 #include "helpers/as_error_messages.h"
@@ -53,8 +55,9 @@ typedef struct {
 
 static bool target_has_user_arg_info(const zend_function *function);
 static bool parameter_is_sensitive(const zend_function *function, uint32_t index);
-static bool validate_parameter_constraints(zend_function *function, uint32_t index, zend_string *field_name, zval *value);
-static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, zval *aliases);
+static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs);
+static bool validate_parameter_type(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs);
+static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, char alias_generator, zval *aliases);
 static void hint_init(as_parameter_hint *hint);
 static void hint_release(as_parameter_hint *hint);
 static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_entry *scope, as_parameter_hint *hint);
@@ -100,16 +103,118 @@ static bool parameter_is_sensitive(const zend_function *function, uint32_t index
 }
 
 /*
- * Applies the constraint attributes declared on a parameter to the value the
- * parameter takes, reporting a failure under the parameter's field name like
- * validate() reports a property one.
+ * Checks a scalar payload against the parameter's type hint.
  *
- * shortcut: the instances are built on every call, since there is no compiled
- * per-parameter plan to own them; upgrade to a per-function cache if
+ * Only scalars are checked here: an array, an object or a resource is left to
+ * the engine, and to the model hydration that owns the class arms. A null is
+ * accepted by a nullable hint alone.
+ *
+ * A mismatch reports under the parameter's field name, so call() fails the way
+ * validate() fails a property, instead of handing the engine a payload it would
+ * silently coerce.
+ */
+static bool validate_parameter_type(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs)
+{
+    if (!target_has_user_arg_info(function) || field_name == NULL) {
+        return true;
+    }
+
+    const zend_arg_info *arg_info = &function->common.arg_info[index];
+
+    if (!ZEND_TYPE_IS_SET(arg_info->type)) {
+        return true;
+    }
+
+    const zend_uchar value_type = Z_TYPE_P(value);
+
+    if (value_type != IS_NULL && value_type != IS_TRUE && value_type != IS_FALSE && value_type != IS_LONG && value_type != IS_DOUBLE && value_type != IS_STRING) {
+        return true;
+    }
+
+    /* The builtin arms of a list hint live in its mask, not in its members */
+    const uint32_t mask = ZEND_TYPE_PURE_MASK(arg_info->type) & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_STRING | MAY_BE_BOOL | MAY_BE_NULL);
+
+    if (mask == 0) {
+        return true;
+    }
+
+    /* The mask bits are the zval type codes, so this is the containment fast
+     * path validate() takes: an exact match holds in either mode, and only a
+     * value of another scalar type reaches the coercion below */
+    if ((mask & (1u << value_type)) != 0) {
+        return true;
+    }
+
+    as_field field = {.parent = NULL, .name = field_name, .value = value};
+
+    if (value_type != IS_NULL && as_coerce_scalar_mask(&field, mask & ~(uint32_t)MAY_BE_NULL, configs->strict)) {
+        return true;
+    }
+
+    as_property_info property = {
+        .model = NULL,
+        .model_ce = function->common.scope,
+        .property = NULL,
+        .type = &arg_info->type,
+        .sensitive = parameter_is_sensitive(function, index),
+    };
+
+    zval errors;
+    array_init(&errors);
+    as_add_field_error_with_prefix(AS_ERROR_TYPE, &field, &property, &errors);
+    as_throw_validation_exception(&errors);
+    zval_ptr_dtor(&errors);
+
+    return false;
+}
+
+/*
+ * Applies the string normalizations of the #[CallConfigs] of the callable
+ * (stripWhitespace, strToLower, strToUpper) to a parameter value, the way
+ * validate() normalizes a model property: only a string bound for a hint that
+ * accepts one is touched, and the normalized string replaces the value in
+ * place, so the constraints and the callable see it.
+ */
+static void transform_parameter_value(zval *value, const zend_arg_info *arg_info, const as_model_configs_properties *configs)
+{
+    if (!(configs->strip_whitespace || configs->str_to_lower || configs->str_to_upper) || Z_TYPE_P(value) != IS_STRING) {
+        return;
+    }
+
+    if (ZEND_TYPE_IS_SET(arg_info->type) && (ZEND_TYPE_PURE_MASK(arg_info->type) & (1u << IS_STRING)) == 0) {
+        return;
+    }
+
+    zend_string *transformed = as_apply_string_transforms(Z_STR_P(value), configs);
+    zval_ptr_dtor(value);
+    ZVAL_STR(value, transformed);
+}
+
+/*
+ * Applies the string normalizations, the type hint and the constraint
+ * attributes of a parameter to the value it takes, reporting a failure under
+ * the parameter's field name like validate() reports a property one.
+ *
+ * The value follows the #[CallConfigs] of the callable the way a model property
+ * follows the ModelConfigs of its class: the string normalizations run first, so
+ * every later check sees the normalized value, strict, the default, requires
+ * the exact type, and loose coerces a scalar the way validate() coerces a
+ * loose-mode property.
+ *
+ * shortcut: the constraint instances are built on every call, since there is no
+ * compiled per-parameter plan to own them; upgrade to a per-function cache if
  * constrained parameters ever show up in a hot call() path.
  */
-static bool validate_parameter_constraints(zend_function *function, uint32_t index, zend_string *field_name, zval *value)
+static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs)
 {
+    if (target_has_user_arg_info(function)) {
+        transform_parameter_value(value, &function->common.arg_info[index], configs);
+    }
+
+    if (!validate_parameter_type(function, index, field_name, value, configs)) {
+        return false;
+    }
+
     if (function->common.attributes == NULL || !target_has_user_arg_info(function) || field_name == NULL) {
         return true;
     }
@@ -160,6 +265,7 @@ static bool validate_parameter_constraints(zend_function *function, uint32_t ind
         .property = NULL,
         .type = &arg_info->type,
         .sensitive = parameter_is_sensitive(function, index),
+        .configs = configs,
     };
 
     zval errors;
@@ -194,23 +300,47 @@ static bool validate_parameter_constraints(zend_function *function, uint32_t ind
 }
 
 /*
- * The name a parameter reads its payload from, and the prefix of its error
- * paths: the #[Alias] name when the parameter carries one, its own name
- * otherwise.
- *
- * The attribute value is stored in $aliases, which owns it for the rest of the
- * call: the returned name points into it. Returns NULL with a pending
- * exception for a malformed alias.
+ * The name a parameter without an #[Alias] reads its payload from: its own
+ * name, or the one the #[CallConfigs] aliasGenerator of the callable derives from
+ * it, the way validate() derives the expected key of a model property. The
+ * generated name is stored in $aliases, which owns it for the rest of the call.
  */
-static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, zval *aliases)
+static zend_string *generated_field_name(zend_string *name, char alias_generator, zval *aliases)
 {
-    if (function->common.attributes == NULL) {
+    if (name == NULL || alias_generator == false) {
         return name;
     }
 
-    zend_attribute *attribute = zend_get_parameter_attribute_str(function->common.attributes, "attributes\\strictify\\fields\\alias", sizeof("attributes\\strictify\\fields\\alias") - 1, index);
+    zval generated;
+    ZVAL_STR(&generated, as_generate_field_name(name, alias_generator));
+
+    if (Z_TYPE_P(aliases) == IS_UNDEF) {
+        array_init(aliases);
+    }
+    zend_hash_next_index_insert(Z_ARRVAL_P(aliases), &generated);
+
+    return Z_STR(generated);
+}
+
+/*
+ * The name a parameter reads its payload from, and the prefix of its error
+ * paths: the #[Alias] name when the parameter carries one, the name the
+ * aliasGenerator derives otherwise, and its own name when it carries neither.
+ *
+ * The resolved name is stored in $aliases, which owns it for the rest of the
+ * call: the returned name points into it. Returns NULL with a pending
+ * exception for a malformed alias.
+ */
+static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, char alias_generator, zval *aliases)
+{
+    zend_attribute *attribute = NULL;
+
+    if (function->common.attributes != NULL) {
+        attribute = zend_get_parameter_attribute_str(function->common.attributes, "attributes\\strictify\\fields\\alias", sizeof("attributes\\strictify\\fields\\alias") - 1, index);
+    }
+
     if (attribute == NULL || attribute->argc == 0) {
-        return name;
+        return generated_field_name(name, alias_generator, aliases);
     }
 
     zval value;
@@ -805,7 +935,7 @@ typedef enum {
  */
 static as_model_argument_result model_argument(
     as_params *params, as_dependencies *dependencies, zend_function *function, uint32_t index, zend_string *field_name, zend_class_entry *ce, bool union_arm, as_arguments *arguments, const char *raw_name,
-    size_t raw_name_len
+    size_t raw_name_len, const as_model_configs_properties *configs
 )
 {
     zval *raw = params_named(params, field_name);
@@ -839,7 +969,7 @@ static as_model_argument_result model_argument(
 
     if (raw != NULL && Z_TYPE_P(raw) == IS_OBJECT && instanceof_function(Z_OBJCE_P(raw), ce)) {
         // An already built model is passed through as it is
-        if (!validate_parameter_constraints(function, index, field_name, raw)) {
+        if (!validate_parameter(function, index, field_name, raw, configs)) {
             if (has_dependency) {
                 zval_ptr_dtor(&dependency);
             }
@@ -855,7 +985,7 @@ static as_model_argument_result model_argument(
 
     if (raw != NULL && union_arm && Z_TYPE_P(raw) != IS_ARRAY) {
         // Another arm of the union hint may accept the payload
-        if (!validate_parameter_constraints(function, index, field_name, raw)) {
+        if (!validate_parameter(function, index, field_name, raw, configs)) {
             if (has_dependency) {
                 zval_ptr_dtor(&dependency);
             }
@@ -909,7 +1039,7 @@ static as_model_argument_result model_argument(
         return AS_MODEL_ARGUMENT_FAILED;
     }
 
-    if (!validate_parameter_constraints(function, index, field_name, &model)) {
+    if (!validate_parameter(function, index, field_name, &model, configs)) {
         zval_ptr_dtor(&model);
         return AS_MODEL_ARGUMENT_FAILED;
     }
@@ -928,21 +1058,28 @@ static as_model_argument_result model_argument(
  * data). Every other parameter takes the params entry named after it, the
  * next positional params entry, a dependency named after it, or the next
  * positional dependency, in that order. A parameter with an #[Alias] reads the
- * entry named by the alias instead, and reports its errors under the alias. A
- * skipped optional parameter falls back to its declared default, and the
- * arguments after it are passed by name. Leftover positional entries feed a
- * variadic target.
+ * entry named by the alias instead, one covered by the aliasGenerator of the
+ * callable the entry named by the generated key, and either reports its errors
+ * under that name. A skipped optional parameter falls back to its declared
+ * default, and the arguments after it are passed by name. Leftover positional
+ * entries feed a variadic target.
  *
  * A hint no non-null value can satisfy is reported before the callable runs,
  * under the parameter's field name, for every hint shape: a plain class, a
  * union, an intersection or a DNF group. A nullable hint is reported only once
  * it is given a non-null value.
  *
+ * The value of a parameter follows the #[CallConfigs] of the callable the way a
+ * model property follows the ModelConfigs of its class: the string normalizations
+ * and the aliasGenerator apply, strict, the default, requires the exact type,
+ * and loose coerces a scalar the way validate() coerces a loose-mode property.
+ * A scalar mismatch reports under the parameter's field name.
+ *
  * The constraint attributes of a parameter run against the value it takes,
  * the hydrated model of a model parameter included, each one reporting under
  * the parameter's field name.
  */
-static bool build_call_arguments(zend_function *function, zval *params_source, as_dependencies *dependencies, as_arguments *arguments)
+static bool build_call_arguments(zend_function *function, zval *params_source, as_dependencies *dependencies, as_arguments *arguments, const as_model_configs_properties *configs)
 {
     const bool user_arg_info = target_has_user_arg_info(function);
     const char *callable_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the callable";
@@ -967,7 +1104,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
     zend_string *variadic_field_name = NULL;
 
     if (variadic && user_arg_info) {
-        variadic_field_name = parameter_field_name(function, variadic_index, function->common.arg_info[variadic_index].name, &aliases);
+        variadic_field_name = parameter_field_name(function, variadic_index, function->common.arg_info[variadic_index].name, configs->alias_generator, &aliases);
         if (UNEXPECTED(variadic_field_name == NULL)) {
             if (Z_TYPE(aliases) != IS_UNDEF) {
                 zval_ptr_dtor(&aliases);
@@ -1008,7 +1145,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         zend_string *field_name = name;
 
         if (user_arg_info) {
-            field_name = parameter_field_name(function, i, name, &aliases);
+            field_name = parameter_field_name(function, i, name, configs->alias_generator, &aliases);
             if (UNEXPECTED(field_name == NULL)) {
                 result = false;
                 break;
@@ -1028,7 +1165,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             }
 
             if (hint.model != NULL) {
-                const as_model_argument_result model_result = model_argument(&params, dependencies, function, i, field_name, hint.model, hint.model_from_union, arguments, raw_name, raw_name_len);
+                const as_model_argument_result model_result = model_argument(&params, dependencies, function, i, field_name, hint.model, hint.model_from_union, arguments, raw_name, raw_name_len, configs);
                 if (model_result == AS_MODEL_ARGUMENT_FAILED) {
                     result = false;
                     break;
@@ -1051,7 +1188,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
-            if (!validate_parameter_constraints(function, i, field_name, value)) {
+            if (!validate_parameter(function, i, field_name, value, configs)) {
                 result = false;
                 break;
             }
@@ -1084,7 +1221,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
-            if (!validate_parameter_constraints(function, i, field_name, &resolved)) {
+            if (!validate_parameter(function, i, field_name, &resolved, configs)) {
                 zval_ptr_dtor(&resolved);
                 as_dependency_release(&dependency);
                 result = false;
@@ -1116,7 +1253,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
     if (result && variadic && !arguments->gap) {
         zval *leftover;
         while (result && (leftover = params_next_positional(&params)) != NULL) {
-            if (!validate_parameter_constraints(function, variadic_index, variadic_field_name, leftover)) {
+            if (!validate_parameter(function, variadic_index, variadic_field_name, leftover, configs)) {
                 result = false;
                 break;
             }
@@ -1133,7 +1270,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
-            if (!validate_parameter_constraints(function, variadic_index, variadic_field_name, &resolved)) {
+            if (!validate_parameter(function, variadic_index, variadic_field_name, &resolved, configs)) {
                 zval_ptr_dtor(&resolved);
                 as_dependency_release(&dependency);
                 result = false;
@@ -1235,6 +1372,12 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
 
     zend_function *target = fcc.function_handler;
 
+    as_model_configs_properties configs;
+
+    if (!as_get_call_configs(target, &configs)) {
+        RETURN_THROWS();
+    }
+
     // The positional buffer grows on demand: a variadic target can receive
     // more arguments than the callable declares
     as_arguments arguments = {
@@ -1245,7 +1388,7 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
         .gap = false,
     };
 
-    if (!build_call_arguments(target, params, &dependencies_source, &arguments)) {
+    if (!build_call_arguments(target, params, &dependencies_source, &arguments, &configs)) {
         release_call_arguments(arguments.positional, arguments.positional_count);
         if (arguments.named != NULL) {
             zend_hash_destroy(arguments.named);

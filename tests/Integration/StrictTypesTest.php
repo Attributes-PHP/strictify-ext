@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Exceptions\ValidationException;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Exceptions\ValidationException;
 use TypeError;
 
 use function Attributes\Strictify\call;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_bool_flag;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\call_loose_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\direct_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\validate_bool_flag;
 use function Attributes\Strictify\validate;
@@ -22,19 +24,31 @@ describe('strict_types declaration', function () {
     describe('call()', function () {
         it('coerces a scalar parameter in a file that declares strict types', function () {
             // @mago-ignore lint:no-boolean-flag-parameter
-            $flag = fn (bool $flag): bool => $flag;
+            $strict = fn (bool $flag): bool => $flag;
+            // @mago-ignore lint:no-boolean-flag-parameter
+            $loose = #[CallConfigs(strict: false)] fn (bool $flag): bool => $flag;
 
             // The premise: a direct call from this file is strict
-            expect(fn () => $flag('yes'))->toThrow(TypeError::class);
+            expect(fn () => $strict('yes'))->toThrow(TypeError::class);
 
-            expect(call($flag, ['flag' => 'yes']))->toBeTrue();
+            expect(call($loose, ['flag' => 'yes']))->toBeTrue();
         });
 
         it('coerces a scalar parameter in a file that declares no strict types', function () {
             // The premise: a direct call from that file is loose
             expect(direct_bool_flag())->toBeTrue();
 
-            expect(call_bool_flag())->toBeTrue();
+            expect(call_loose_bool_flag())->toBeTrue();
+        });
+
+        it('rejects a loose scalar parameter in a file that declares strict types', function () {
+            // @mago-ignore lint:no-boolean-flag-parameter
+            expect(fn () => call(fn (bool $flag): bool => $flag, ['flag' => 'yes']))
+                ->toThrow(ValidationException::class);
+        });
+
+        it('rejects a loose scalar parameter in a file that declares no strict types', function () {
+            expect(fn () => call_bool_flag())->toThrow(ValidationException::class);
         });
     });
 

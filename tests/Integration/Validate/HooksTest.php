@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration\Validate;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Exceptions\ValidationException;
 use ReflectionProperty;
 
 use function Attributes\Strictify\validate;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Fields\Sequence;
 
 use function Attributes\Strictify\validate;
 

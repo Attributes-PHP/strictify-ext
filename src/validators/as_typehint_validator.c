@@ -419,6 +419,31 @@ bool as_coerce_bool(as_field *field)
     return false;
 }
 
+/*
+ * Whether the scalar arms of one mask accept the value, coercing it in place
+ * when the mode is loose. A string-only arm takes a boolean as the word and a
+ * null as the empty string, where the engine would write "1"/"" or reject the
+ * null. The other scalars coerce in the loose-mode int, float, string, bool
+ * order: the engine takes the first three, and the boolean bit is kept out of
+ * its mask so its truthiness never stands in for as_coerce_bool()'s spellings.
+ *
+ * A null is the caller's business: the mask is expected without MAY_BE_NULL.
+ */
+bool as_coerce_scalar_mask(as_field *field, uint32_t mask, bool strict)
+{
+    if (!strict && (mask & MAY_BE_STRING) != 0 && (mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(field->value)) {
+        return true;
+    }
+
+    const uint32_t scalar_mask = mask & ~(uint32_t)MAY_BE_BOOL;
+
+    if (scalar_mask != 0 && zend_verify_scalar_type_hint(scalar_mask, field->value, strict, 0)) {
+        return true;
+    }
+
+    return !strict && (mask & MAY_BE_BOOL) != 0 && as_coerce_bool(field);
+}
+
 static bool is_basemodel_class_type_hint(as_property_info *prop_info, const zend_type *property_type)
 {
     uint32_t pure_mask = ZEND_TYPE_PURE_MASK(*property_type);
@@ -543,22 +568,7 @@ bool as_validate_compiled_type_hint(as_field *field, as_compiled_field *cf, as_p
             continue;
         }
 
-        if (!properties->strict && (arm->mask & MAY_BE_STRING) != 0 && (arm->mask & (MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_BOOL)) == 0 && as_string_arm_rewrite(field->value)) {
-            // A string-only arm: a boolean becomes the word and null the empty
-            // string, where the engine would write "1"/"" or reject the null
-            return true;
-        }
-
-        // Scalars coerce in the loose-mode int, float, string, bool order. The
-        // engine takes the first three; the boolean bit is kept out of its
-        // mask so its truthiness never stands in for as_coerce_bool()'s
-        // spellings
-        const uint32_t scalar_mask = arm->mask & ~(uint32_t)MAY_BE_BOOL;
-
-        if (scalar_mask != 0 && zend_verify_scalar_type_hint(scalar_mask, field->value, properties->strict, 0))
-            return true;
-
-        if (!properties->strict && (arm->mask & MAY_BE_BOOL) != 0 && as_coerce_bool(field))
+        if (as_coerce_scalar_mask(field, arm->mask, properties->strict))
             return true;
     }
 

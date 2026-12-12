@@ -64,6 +64,31 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public function isStrict(): bool` |
 | `public function isStopAtFirstError(): bool` |
 
+### `Attributes\Strictify\CallConfigs` — abstract class
+
+- Attribute: yes
+
+**Properties**
+
+| Property | Default |
+| -------- | ------- |
+| `private ?string $aliasGenerator` | `null` |
+| `private bool $strToLower` | `false` |
+| `private bool $strToUpper` | `false` |
+| `private bool $stripWhitespace` | `false` |
+| `private bool $strict` | `true` |
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, bool $strict = true)` |
+| `public function getAliasGenerator(): ?string` |
+| `public function isStrToLower(): bool` |
+| `public function isStrToUpper(): bool` |
+| `public function isStripWhitespace(): bool` |
+| `public function isStrict(): bool` |
+
 ### `Attributes\Strictify\ErrorTranslator` — final class
 
 - Attribute: no
@@ -161,7 +186,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `public function setModelConfigs(\Attributes\Strictify\ModelConfigs $configs): void` |
+| `public function setConfigs(\Attributes\Strictify\ModelConfigs|\Attributes\Strictify\CallConfigs $configs): void` |
 
 ### `Attributes\Strictify\Fields\Constraint` — interface extends `BaseConstraint`
 

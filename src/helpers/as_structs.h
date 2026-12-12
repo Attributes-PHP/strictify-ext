@@ -2,6 +2,7 @@
 #define AS_STRUCTS_H
 
 #include "php.h"
+#include "as_configs.h"
 
 /*
  * Placeholder rendered instead of the real value of a #[Sensitive] field
@@ -29,6 +30,13 @@ typedef struct {
      */
     const zend_type *type;
     bool sensitive;
+
+    /*
+     * The resolved configs of a call() target, which has no model: its
+     * config-aware constraints receive the CallConfigs built from them. NULL
+     * for a property, whose model carries its own ModelConfigs.
+     */
+    const as_model_configs_properties *configs;
 } as_property_info;
 
 #endif /* AS_STRUCTS_H */

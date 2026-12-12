@@ -3,7 +3,7 @@
 
 namespace Attributes\Strictify {
    // Attribute::TARGET_CLASS
-   #[\Attribute]
+   #[\Attribute(\Attribute::TARGET_CLASS)]
    abstract class ModelConfigs {
       private ?string $aliasGenerator = null;
       private bool $strToLower = false;

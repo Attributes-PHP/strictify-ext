@@ -1,11 +1,11 @@
 ---
 title: "ModelConfigs"
-description: "Reference for the #[ModelConfigs] attribute: every option, its default, inheritance rules and the resolved-config getters."
+description: "Reference for the #[ModelConfigs] attribute on a model class: every option, its default, inheritance rules and the resolved-config getters."
 ---
 
 # ModelConfigs
 
-Declare `#[ModelConfigs(...)]` on the model class to change how `validate()` resolves and checks input. Every option is optional, and a child class inherits its parent's `ModelConfigs` unless it declares its own:
+Declare `#[ModelConfigs(...)]` on the model class to change how `validate()` resolves and checks input. A callable takes its own attribute, [CallConfigs](/call-configs/). Every option is optional, and a child class inherits its parent's `ModelConfigs` unless it declares its own:
 
 ```php
 <?php
@@ -148,7 +148,7 @@ Case conversion is byte-wise ASCII: `'ÄNDRE'` lowercases to `'Ändre'`, not `'�
 
 ## Resolved-config getters
 
-All options are also exposed through getters on the resolved `ModelConfigs` object — `getExtra()`, `isStrToLower()`, `isStrToUpper()`, `isStripWhitespace()` (plus `getAliasGenerator()`, `isStrict()`, `isStopAtFirstError()`) — which `validate()` passes to the model hooks (`beforeValidation()`/`afterValidation()`, see [Hooks](/guides/validating-payloads/#hooks)) and to `ConfigAwareConstraint::setModelConfigs()`.
+All options are also exposed through getters on the resolved `ModelConfigs` object — `getExtra()`, `isStrToLower()`, `isStrToUpper()`, `isStripWhitespace()` (plus `getAliasGenerator()`, `isStrict()`, `isStopAtFirstError()`) — which `validate()` passes to the model hooks (`beforeValidation()`/`afterValidation()`, see [Hooks](/guides/validating-payloads/#hooks)) and to `ConfigAwareConstraint::setConfigs()`. The constraints of a `call()` parameter receive the [`CallConfigs`](/call-configs/) of the callable instead.
 
 ## See also
 

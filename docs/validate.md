@@ -49,6 +49,7 @@ Loose mode (`#[ModelConfigs(strict: false)]`) coerces a scalar to the declared t
 - An `int|float` union is the exception: a numeric string keeps its natural type — `'1'` becomes `int(1)`, `'1.5'` becomes `float(1.5)`.
 - A boolean or a null coerced to a string becomes the word it names, or the empty string: `true` → `'true'`, `false` → `'false'`, `null` → `''`. A nullable hint keeps its null as it is.
 - An arm that also accepts an integer or a float prefers the number for a boolean, so `int|string` reads `true` as `int(1)`; a null has no numeric form and takes the string arm.
+- A `bool` arm reads `1`, `0`, `1.0`, `0.0`, `'1'`, `'0'`, `'yes'`, `'no'`, `'on'`, `'off'`, `'true'`, `'false'` and the one-letter forms `'y'`, `'n'`, `'t'`, `'f'`, in either case. Any other value fails.
 
 The same holds for string elements of `Sequence`, `Dict` and `Union` specs. A `#[Union(...)]` attribute coerces in its declaration order instead, and a bitmask passed to `of:` or `key:` falls back to the fixed order — see [Nested models and arrays](/guides/nested-models/#union-on-non-array-properties).
 
