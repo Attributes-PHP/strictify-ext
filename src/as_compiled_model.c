@@ -214,7 +214,6 @@ static uint32_t as_accepted_value_mask(as_constraint_accepts accepts, zval *inst
  * Field name resolution (moved from as_validate_function.c, compile-time only)
  * ========================================================================= */
 
-
 static zend_string *resolve_field_name(as_property_info *property_info, zend_string *property_name, char alias_generator);
 static void as_field_name_cache_dtor(zval *entry);
 static zend_string *get_property_name(as_property_info *property_info, zend_string *property_name, char alias_generator);

@@ -3,6 +3,7 @@
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_exceptions.h"
+#include "helpers/as_error_messages.h"
 #include "helpers/as_options.h"
 #include <ctype.h>
 #include "Zend/zend_types.h"
@@ -24,9 +25,9 @@ static int get_argument_index_by_name(zend_string *name);
  * Reads a property from the current object and returns it.
  * Used by all getter methods in this class.
  */
-#define AS_GET_PROPERTY_AND_RETURN(prop_name)                                   \
-    ZEND_PARSE_PARAMETERS_NONE();                                               \
-    zval rv, *value;                                                            \
+#define AS_GET_PROPERTY_AND_RETURN(prop_name)                                                                    \
+    ZEND_PARSE_PARAMETERS_NONE();                                                                                \
+    zval rv, *value;                                                                                             \
     value = zend_read_property(AS_CallConfigs_ce, Z_OBJ_P(getThis()), prop_name, sizeof(prop_name) - 1, 1, &rv); \
     RETURN_COPY_DEREF(value)
 
@@ -195,8 +196,7 @@ static bool parse_bool_option(zval *arg_val, int argument_number, const char *na
 {
     if (Z_TYPE_P(arg_val) != IS_TRUE && Z_TYPE_P(arg_val) != IS_FALSE) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #%d ($%s) must be of type bool, %s given", argument_number, name,
-            as_value_type_name(arg_val)
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #%d ($%s) must be of type bool, %s given", argument_number, name, as_value_type_name(arg_val)
         );
         return false;
     }
@@ -219,16 +219,14 @@ static bool parse_alias_generator(zval *arg_val, char *pretty_alias_generator)
 
     if (Z_TYPE_P(arg_val) != IS_STRING) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #1 ($aliasGenerator) must be of type ?string, %s given",
-            as_value_type_name(arg_val)
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #1 ($aliasGenerator) must be of type ?string, %s given", as_value_type_name(arg_val)
         );
         return false;
     }
 
     if (Z_STRLEN_P(arg_val) >= AS_PRETTY_NAME_SIZE) {
         zend_throw_exception_ex(
-            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #1 ($aliasGenerator) must not be longer than %zu characters",
-            AS_PRETTY_NAME_SIZE - 1
+            class_AS_Exceptions_InvalidBaseModelException, 0, "Attributes\\Strictify\\CallConfigs::__construct(): Argument #1 ($aliasGenerator) must not be longer than %zu characters", AS_PRETTY_NAME_SIZE - 1
         );
         return false;
     }

@@ -51,7 +51,8 @@ static const zend_function_entry class_AS_ModelConfigs_methods[] = {
     ZEND_ME(AS_ModelConfigs, __construct, arginfo_class_AS_ModelConfigs___construct, ZEND_ACC_PUBLIC) ZEND_ME(AS_ModelConfigs, getAliasGenerator, arginfo_class_AS_ModelConfigs_getAliasGenerator, ZEND_ACC_PUBLIC)
         ZEND_ME(AS_ModelConfigs, isStrToLower, arginfo_class_AS_ModelConfigs_isStrToLower, ZEND_ACC_PUBLIC) ZEND_ME(AS_ModelConfigs, isStrToUpper, arginfo_class_AS_ModelConfigs_isStrToUpper, ZEND_ACC_PUBLIC)
             ZEND_ME(AS_ModelConfigs, isStripWhitespace, arginfo_class_AS_ModelConfigs_isStripWhitespace, ZEND_ACC_PUBLIC) ZEND_ME(AS_ModelConfigs, getExtra, arginfo_class_AS_ModelConfigs_getExtra, ZEND_ACC_PUBLIC)
-                ZEND_ME(AS_ModelConfigs, isStrict, arginfo_class_AS_ModelConfigs_isStrict, ZEND_ACC_PUBLIC) ZEND_ME(AS_ModelConfigs, isStopAtFirstError, arginfo_class_AS_ModelConfigs_isStopAtFirstError, ZEND_ACC_PUBLIC) ZEND_FE_END
+                ZEND_ME(AS_ModelConfigs, isStrict, arginfo_class_AS_ModelConfigs_isStrict, ZEND_ACC_PUBLIC) ZEND_ME(AS_ModelConfigs, isStopAtFirstError, arginfo_class_AS_ModelConfigs_isStopAtFirstError, ZEND_ACC_PUBLIC)
+                    ZEND_FE_END
 };
 
 // Alias

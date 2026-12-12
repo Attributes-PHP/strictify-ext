@@ -90,8 +90,8 @@ typedef struct {
 typedef struct {
     as_compiled_field *fields;
     uint32_t count;
-    char generator;                // alias generator the field names are compiled under
-    bool is_root;                  // compiled for a top-level validate() call
+    char generator;                      // alias generator the field names are compiled under
+    bool is_root;                        // compiled for a top-level validate() call
     as_model_configs_properties configs; // valid when is_root
     bool hooks_overridden;
 } as_compiled_model;

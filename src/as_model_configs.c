@@ -59,9 +59,9 @@ void as_clear_model_configs_cache(void)
  * Reads a property from the current object and returns it.
  * Used by all getter methods in this class.
  */
-#define AS_GET_PROPERTY_AND_RETURN(prop_name)                                                                \
-    ZEND_PARSE_PARAMETERS_NONE();                                                                            \
-    zval rv, *value;                                                                                         \
+#define AS_GET_PROPERTY_AND_RETURN(prop_name)                                                                     \
+    ZEND_PARSE_PARAMETERS_NONE();                                                                                 \
+    zval rv, *value;                                                                                              \
     value = zend_read_property(AS_ModelConfigs_ce, Z_OBJ_P(getThis()), prop_name, sizeof(prop_name) - 1, 1, &rv); \
     RETURN_COPY_DEREF(value)
 

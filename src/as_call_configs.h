@@ -38,11 +38,12 @@ ZEND_METHOD(AS_CallConfigs, isStrToUpper);
 ZEND_METHOD(AS_CallConfigs, isStripWhitespace);
 ZEND_METHOD(AS_CallConfigs, isStrict);
 
-static const zend_function_entry class_AS_CallConfigs_methods[] = {
-    ZEND_ME(AS_CallConfigs, __construct, arginfo_class_AS_CallConfigs___construct, ZEND_ACC_PUBLIC) ZEND_ME(AS_CallConfigs, getAliasGenerator, arginfo_class_AS_CallConfigs_getAliasGenerator, ZEND_ACC_PUBLIC)
-        ZEND_ME(AS_CallConfigs, isStrToLower, arginfo_class_AS_CallConfigs_isStrToLower, ZEND_ACC_PUBLIC) ZEND_ME(AS_CallConfigs, isStrToUpper, arginfo_class_AS_CallConfigs_isStrToUpper, ZEND_ACC_PUBLIC)
-            ZEND_ME(AS_CallConfigs, isStripWhitespace, arginfo_class_AS_CallConfigs_isStripWhitespace, ZEND_ACC_PUBLIC) ZEND_ME(AS_CallConfigs, isStrict, arginfo_class_AS_CallConfigs_isStrict, ZEND_ACC_PUBLIC) ZEND_FE_END
-};
+static const zend_function_entry class_AS_CallConfigs_methods[] = {ZEND_ME(AS_CallConfigs, __construct, arginfo_class_AS_CallConfigs___construct, ZEND_ACC_PUBLIC)
+                                                                       ZEND_ME(AS_CallConfigs, getAliasGenerator, arginfo_class_AS_CallConfigs_getAliasGenerator, ZEND_ACC_PUBLIC)
+                                                                           ZEND_ME(AS_CallConfigs, isStrToLower, arginfo_class_AS_CallConfigs_isStrToLower, ZEND_ACC_PUBLIC)
+                                                                               ZEND_ME(AS_CallConfigs, isStrToUpper, arginfo_class_AS_CallConfigs_isStrToUpper, ZEND_ACC_PUBLIC)
+                                                                                   ZEND_ME(AS_CallConfigs, isStripWhitespace, arginfo_class_AS_CallConfigs_isStripWhitespace, ZEND_ACC_PUBLIC)
+                                                                                       ZEND_ME(AS_CallConfigs, isStrict, arginfo_class_AS_CallConfigs_isStrict, ZEND_ACC_PUBLIC) ZEND_FE_END};
 
 /* Registration function */
 void as_register_CallConfigs_class(void);
