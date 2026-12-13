@@ -12,6 +12,7 @@ use Attributes\Strictify\Exceptions\ValidationException;
 use ReflectionParameter;
 use ReflectionProperty;
 use stdClass;
+use TypeError;
 
 use function Attributes\Strictify\call;
 use function Attributes\Strictify\validate;
