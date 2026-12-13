@@ -302,7 +302,7 @@ void as_register_Container_class(void)
      * of a call() parameter or of a model property, integer keys the
      * positional entries a variadic target or an internal function consumes. */
     zval definitions_default;
-    array_init(&definitions_default);
+    ZVAL_EMPTY_ARRAY(&definitions_default);
     zend_string *property_name = zend_string_init("definitions", sizeof("definitions") - 1, 1);
     zend_declare_typed_property(AS_Container_ce, property_name, &definitions_default, ZEND_ACC_PRIVATE, NULL, (zend_type)ZEND_TYPE_INIT_MASK(MAY_BE_ARRAY));
     zend_string_release(property_name);
