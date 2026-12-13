@@ -11,6 +11,57 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `Attributes\Strictify\Container`: the dependency source `call()` accepts in place of a plain array. It takes the definitions in its constructor, resolves a definition by field name or by position, invokes a `#[Depends]` closure to build the value it holds, and throws `NotFoundException` for a definition it does not have.
+
+  ```php
+  $container = new Container(['logger' => #[Depends] fn (): Logger => new Logger()]);
+
+  call('ship', [], $container);
+  ```
+
+- `Container::get()` receives the declaration behind the id it resolves: a `ReflectionParameter` for a `call()` parameter, a `ReflectionProperty` for a model property. The signature is `get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed`. A subclass can read `$reflection->getAttributes()` and pick the definition from a marker such as `#[Inject('db')]` instead of the field name.
+
+  ```php
+  public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+  {
+      foreach ($reflection->getAttributes(Inject::class) as $attribute) {
+          $id = $attribute->newInstance()->id;
+      }
+
+      return parent::get($id, $reflection);
+  }
+  ```
+
+- `validate()` gains a `$dependencies` parameter: `validate(array $rawData, BaseModel $model, int $maxDepth = 512, ?Container $dependencies = null): BaseModel`. A property the payload leaves empty is read from the container, so a nested model or a service can hydrate without being part of the payload. The payload always wins over the container. The container applies to the whole run, nested models included.
+
+  ```php
+  class User extends BaseModel
+  {
+      public string $name;
+
+      public Address $address;
+  }
+
+  validate(['name' => 'Andre'], new User(), dependencies: new Container(['address' => ['city' => 'Lisbon']]));
+  // $user->address->city === 'Lisbon'
+  ```
+
+- `Exceptions\NotFoundException`: a new exception class. `Container::get()` throws it when it holds no definition for the id. `call()` and `validate()` catch it to fall back to the declared default and then to their own `Field is required` / `Must be <class>` errors, so an absent definition never changes the shape of a payload. It extends `\Exception` and implements `StrictifyThrowable`.
+
+### Changed
+
+- **BC note:** `call()` no longer accepts an `ArrayAccess` as `$dependencies`; pass a `Container` instead. The third argument is now `array|Container`, so every array call keeps working. An `ArrayObject` or a custom `ArrayAccess` container throws a `TypeError`.
+
+  ```php
+  // before
+  call('ship', [], new ArrayObject(['logger' => $logger]));
+
+  // after
+  call('ship', [], new Container(['logger' => $logger]));
+  ```
+
+  A container that used `offsetExists()`/`offsetGet()` implements `Container::get()`, which also receives the `ReflectionParameter` of the parameter being resolved.
+
 - `BaseModel::toDict()` gains a `$includeNulls` parameter: `toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true): array`. Nulls are kept by default. Set it to `false` to drop every null field from the output. The flag propagates into nested models. Null array elements are always kept, so a list keeps its shape.
 
   ```php

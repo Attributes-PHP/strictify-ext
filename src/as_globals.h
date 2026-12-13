@@ -22,6 +22,10 @@ uint32_t validation_depth;
 /* Limit for that depth: AS_MAX_VALIDATION_DEPTH by default, overridden for
  * the duration of a validate()/call() run that passes $maxDepth. */
 uint32_t validation_depth_limit;
+/* The container of the current run, or NULL: validate() and call() set it
+ * for their duration so nested models reach the same definitions. Borrowed
+ * from the caller's argument, which outlives the run. */
+zval *dependencies;
 ZEND_END_MODULE_GLOBALS(strictify)
 
 #define AS_G(v) ZEND_MODULE_GLOBALS_ACCESSOR(strictify, v)

@@ -9,12 +9,14 @@ zend_class_entry *class_AS_Exceptions_ValidationException;
 zend_class_entry *class_AS_Exceptions_InvalidBaseModelException;
 zend_class_entry *class_AS_Exceptions_MaxDepthException;
 zend_class_entry *class_AS_Exceptions_CallException;
+zend_class_entry *class_AS_Exceptions_NotFoundException;
 
 static void register_StrictifyThrowable_interface(void);
 static void register_ValidationException_class(void);
 static void register_InvalidBaseModelException_class(void);
 static void register_MaxDepthException_class(void);
 static void register_CallException_class(void);
+static void register_NotFoundException_class(void);
 
 void as_register_all_exception_classes(void)
 {
@@ -23,6 +25,7 @@ void as_register_all_exception_classes(void)
     register_InvalidBaseModelException_class();
     register_MaxDepthException_class();
     register_CallException_class();
+    register_NotFoundException_class();
     ZEND_ASSERT(class_AS_Exceptions_StrictifyThrowable != NULL && class_AS_Exceptions_ValidationException != NULL && class_AS_Exceptions_InvalidBaseModelException != NULL);
 }
 
@@ -72,6 +75,20 @@ static void register_CallException_class(void)
     INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify\\Exceptions", "CallException", class_AS_Exceptions_CallException_methods);
     class_AS_Exceptions_CallException = zend_register_internal_class_ex(&ce, zend_ce_argument_count_error);
     zend_class_implements(class_AS_Exceptions_CallException, 1, class_AS_Exceptions_StrictifyThrowable);
+}
+
+/*
+ * A container lookup that finds no definition. call() and the nested model
+ * fallback catch it to fall back to their own "Field is required" /
+ * "Must be <class>" errors, so a payload never changes shape because a
+ * service is absent.
+ */
+static void register_NotFoundException_class(void)
+{
+    zend_class_entry ce;
+    INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify\\Exceptions", "NotFoundException", class_AS_Exceptions_NotFoundException_methods);
+    class_AS_Exceptions_NotFoundException = zend_register_internal_class_ex(&ce, zend_ce_exception);
+    zend_class_implements(class_AS_Exceptions_NotFoundException, 1, class_AS_Exceptions_StrictifyThrowable);
 }
 
 static void register_ValidationException_class(void)

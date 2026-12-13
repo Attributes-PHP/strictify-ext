@@ -10,6 +10,7 @@ ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_AS_validate, 0, 2, Attributes\\St
 ZEND_ARG_TYPE_INFO(0, rawData, IS_ARRAY, 0)
 ZEND_ARG_OBJ_INFO(0, model, Attributes\\Strictify\\BaseModel, 0)
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, maxDepth, IS_LONG, 0, "512")
+ZEND_ARG_OBJ_INFO_WITH_DEFAULT_VALUE(0, dependencies, Attributes\\Strictify\\Container, 1, "null")
 ZEND_END_ARG_INFO()
 
 ZEND_FUNCTION(validate);

@@ -17,6 +17,7 @@
 #include "src/as_model_configs.h"
 #include "src/as_error_translator.h"
 #include "src/as_depends.h"
+#include "src/as_container.h"
 #include "src/as_type.h"
 #include "src/fields/as_constraint.h"
 #include "src/fields/as_config_aware_constraint.h"
@@ -89,6 +90,7 @@ static PHP_GINIT_FUNCTION(strictify)
     strictify_globals->as_plans_cache = NULL;
     strictify_globals->as_spec_cache = NULL;
     strictify_globals->as_error_templates_cache = NULL;
+    strictify_globals->dependencies = NULL;
 }
 
 /* Module startup */
@@ -112,6 +114,7 @@ PHP_MINIT_FUNCTION(strictify)
     as_register_ErrorTranslator_class();
     as_register_Depends_class();
     as_register_all_exception_classes();
+    as_register_Container_class();
 
     // Register the Type enum and its namespace constants
     as_register_Type_enum();
@@ -192,6 +195,7 @@ PHP_RINIT_FUNCTION(strictify)
     as_init_typehint_validator();
     // Default nesting limit; validate()/call() override it per run
     AS_G(validation_depth_limit) = AS_MAX_VALIDATION_DEPTH;
+    AS_G(dependencies) = NULL;
     return SUCCESS;
 }
 

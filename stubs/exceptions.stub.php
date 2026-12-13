@@ -14,4 +14,6 @@ namespace Attributes\Strictify\Exceptions {
     class MaxDepthException extends \Error implements StrictifyThrowable {}
 
     class CallException extends \ArgumentCountError implements StrictifyThrowable {}
+
+    class NotFoundException extends \Exception implements StrictifyThrowable {}
 }

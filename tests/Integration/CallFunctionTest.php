@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration;
 
-use ArrayAccess;
 use ArrayObject;
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Container;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\ErrorTranslator;
@@ -21,6 +21,8 @@ use Attributes\Strictify\Type;
 use Closure;
 use Error;
 use ReflectionFunction;
+use ReflectionParameter;
+use ReflectionProperty;
 use stdClass;
 use TypeError;
 
@@ -79,28 +81,19 @@ class CallFunctionHooksUser extends BaseModel
     }
 }
 
-class CallFunctionLazyContainer implements ArrayAccess
+class CallFunctionLazyContainer extends Container
 {
     public array $constructed = [];
 
-    public function offsetExists(mixed $offset): bool
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
     {
-        return in_array($offset, ['logger', 'db'], true);
-    }
-
-    public function offsetGet(mixed $offset): mixed
-    {
-        $this->constructed[] = $offset;
+        $this->constructed[] = $id;
 
         $service = new stdClass;
-        $service->name = "service-{$offset}";
+        $service->name = "service-{$id}";
 
         return $service;
     }
-
-    public function offsetSet(mixed $offset, mixed $value): void {}
-
-    public function offsetUnset(mixed $offset): void {}
 }
 
 class CallFunctionGreeter
@@ -695,12 +688,12 @@ describe('call function params and dependency resolution', function () {
     });
 });
 
-describe('call function ArrayAccess dependencies', function () {
-    it('matches dependencies by parameter name on an ArrayObject', function () {
+describe('call function Container dependencies', function () {
+    it('matches dependencies by parameter name on a Container', function () {
         $result = call(
             fn (stdClass $first, stdClass $second): string => $first->name.'+'.$second->name,
             [],
-            new ArrayObject([
+            new Container([
                 'second' => service('two'),
                 'first' => service('one'),
             ]),
@@ -708,26 +701,26 @@ describe('call function ArrayAccess dependencies', function () {
         expect($result)->toBe('one+two');
     });
 
-    it('falls back to positional entries of an ArrayObject', function () {
+    it('falls back to positional entries of a Container', function () {
         $result = call(
             fn (string $first, int $second): string => $first.$second,
             [],
-            new ArrayObject(['x', 7]),
+            new Container(['x', 7]),
         );
         expect($result)->toBe('x7');
     });
 
-    it('passes the leftover positional entries of an ArrayObject to a variadic target', function () {
+    it('passes the leftover positional entries of a Container to a variadic target', function () {
         $result = call(
             fn (string ...$values): array => $values,
             [],
-            new ArrayObject(['a', 'b', 'c']),
+            new Container(['a', 'b', 'c']),
         );
         expect($result)->toBe(['a', 'b', 'c']);
     });
 
     it('constructs only the dependencies the call consumes', function () {
-        $container = new CallFunctionLazyContainer;
+        $container = new CallFunctionLazyContainer(['logger' => service('logger'), 'db' => service('db')]);
 
         $result = call(fn (stdClass $logger): string => $logger->name, [], $container);
         expect($result)->toBe('service-logger');
@@ -735,31 +728,23 @@ describe('call function ArrayAccess dependencies', function () {
     });
 
     it('propagates a container exception', function () {
-        $container = new class implements ArrayAccess {
-            public function offsetExists(mixed $offset): bool
-            {
-                return true;
-            }
-
-            public function offsetGet(mixed $offset): mixed
+        $container = new class extends Container {
+            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
             {
                 throw new Error('container failure');
             }
-
-            public function offsetSet(mixed $offset, mixed $value): void {}
-
-            public function offsetUnset(mixed $offset): void {}
         };
 
         call(fn (stdClass $logger): string => $logger->name, [], $container);
     })->throws(Error::class, 'container failure');
 
-    it('throws a TypeError when the dependencies are not an array or ArrayAccess', function ($dependencies) {
+    it('throws a TypeError when the dependencies are not an array or Container', function ($dependencies) {
         call(fn (string $first, int $second): string => $first.$second, [], $dependencies);
     })->with([
         42,
         new stdClass,
         'deps',
+        new ArrayObject([]),
     ])->throws(TypeError::class);
 });
 
