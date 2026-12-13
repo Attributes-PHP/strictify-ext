@@ -57,7 +57,7 @@ echo call('signup', ['form' => ['email' => 'a@b.c']], ['mailer' => $mailer]), "\
 
 ## Dependencies
 
-Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or any `ArrayAccess` container), then the next positional dependency. The [call() reference](/call/#dependencies) lists the rules for internal functions, optional and required parameters, and variadic targets.
+Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or a `Container`), then the next positional dependency. The [call() reference](/call/#dependencies) lists the rules for internal functions, optional and required parameters, and variadic targets.
 
 A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
 
@@ -166,16 +166,19 @@ echo implode(',', call('tag', ['news', 'sport'])), "\n"; // news,sport
 
 The [call() reference](/call/#parameter-constraints) covers malformed constraint arguments and the redaction of a `#[\SensitiveParameter]` value.
 
-## Lazy containers
+## Containers
 
-Instead of an array, pass any `ArrayAccess` instance — `ArrayObject` or a lazy DI container. The container is only asked for the dependencies the call actually consumes: `offsetGet()` runs solely for parameters that look a value up, so a service inside a lazy container is constructed only when a parameter needs it:
+Instead of an array, pass a `Container`. It is only asked for the dependencies the call actually consumes, so a definition that builds a service runs only when a parameter needs it:
 
 ```php
 <?php
 // doctest: run
+use Attributes\Strictify\Container;
 use function Attributes\Strictify\call;
 
-$container = new ArrayObject(['logger' => (object) ['name' => 'app']]);
+$container = new Container([
+    'logger' => (object) ['name' => 'app'],
+]);
 
 function ship(stdClass $logger): string
 {
@@ -185,7 +188,11 @@ function ship(stdClass $logger): string
 echo call('ship', [], $container), "\n"; // shipping with app
 ```
 
-Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-is. Passing anything other than an `array` or `ArrayAccess` throws a `TypeError`.
+`Container::get()` receives the `ReflectionParameter` of the parameter it serves, so a subclass can read a marker declared on the parameter — an `#[Inject('db')]`, say — and choose the definition from the declaration rather than the name. A `#[Depends]` closure in a definition is invoked to build the value; every other value is handed over as it is.
+
+The container also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same container, with the payload always winning. `validate()` on its own takes no container.
+
+A lookup the container cannot satisfy is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error. Any other exception thrown by the container propagates as-is. Passing anything other than an `array` or a `Container` throws a `TypeError`.
 
 ## Sensitive parameters
 

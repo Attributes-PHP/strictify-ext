@@ -1,6 +1,6 @@
 ---
 title: "Exceptions"
-description: "Reference for the exceptions Strictify throws: ValidationException and its getErrors() structure, InvalidBaseModelException, MaxDepthException, CallException, and the ValueError/TypeError cases left to the engine."
+description: "Reference for the exceptions Strictify throws: ValidationException and its getErrors() structure, InvalidBaseModelException, MaxDepthException, CallException, NotFoundException, and the ValueError/TypeError cases left to the engine."
 ---
 
 # Exceptions
@@ -13,14 +13,15 @@ description: "Reference for the exceptions Strictify throws: ValidationException
 | `InvalidBaseModelException` | `\Error` | the model declaration is malformed: any attribute argument the declaration rejects — a wrong argument type (`#[Union(1.5)]`), an unresolvable class arm, an unsupported `Type` value, a `Dict` key type outside the permitted ones, empty `Sequence`/`Dict` arguments, an invalid `Sequence(sorted:)`, a timezone or `Ip`/`DateTime` argument, a constraint argument that is unsatisfiable (inverted/`NAN` bounds, empty lists, a pattern that does not compile) — plus `Union` on an `array` property or with arms that differ from its hint, `Sequence`/`Dict`/`Intersection` on a non-array-like property, an empty `#[Alias]`, two properties resolving to the same key, and a `#[ModelConfigs]` or `#[CallConfigs]` option with an unknown value or the wrong type |
 | `MaxDepthException` | `\Error` | the payload nests models deeper than the limit (512 by default, or `$maxDepth`) |
 | `CallException` | `\ArgumentCountError` | `call()` cannot name the parameter that has no value because it is a `#[\SensitiveParameter]` (`No value provided for parameter 2 of f().`) |
-| `StrictifyThrowable` | `\Throwable` | an interface, not a class: the four above implement it, so one catch covers every extension error |
+| `NotFoundException` | `\Exception` | a [Container](/call/#containers) holds no definition for the id it was asked for. `call()` catches it to fall back to its own `Field is required` / `Must be <class>` errors, so userland only sees it when calling `Container::get()` itself |
+| `StrictifyThrowable` | `\Throwable` | an interface, not a class: the five above implement it, so one catch covers every extension error |
 | `ValueError` | `\ValueError` | a call argument is unusable (`$maxDepth` below 1), or a constraint constructor called directly in userland rejects an argument as a value |
-| `TypeError` | `\TypeError` | `call()` receives a `$dependencies` value that is neither `array` nor `ArrayAccess`, registering a non-callable translator, an `ErrorTranslator` callable that returns something other than `?string`, a non-string `#[ErrorMessage]` value, or an attribute object constructed directly in userland with a wrong argument type |
+| `TypeError` | `\TypeError` | `call()` receives a `$dependencies` value that is neither `array` nor `Container`, registering a non-callable translator, an `ErrorTranslator` callable that returns something other than `?string`, a non-string `#[ErrorMessage]` value, or an attribute object constructed directly in userland with a wrong argument type |
 | `Error` | `\Error` | an unknown named argument in `#[ModelConfigs]` or `#[CallConfigs]` (`#[ModelConfigs(bogus: 1)]` → `Unknown named parameter $bogus`), an option of the other class (`#[CallConfigs(extra: 'forbid')]` → `Unknown named parameter $extra`), or an `Error` thrown inside the callable or a dependency container, which propagates as-is. Neither is a `StrictifyThrowable`, so `catch (StrictifyThrowable $e)` misses them |
 
 `catch (StrictifyThrowable $e)` covers every error the extension raises on purpose; `ValueError`, `TypeError` and `Error` stay outside it.
 
-The four classes split like PHP's own: a failed validation extends `\Exception` (a data error, like `JsonException`), while a malformed model, an exceeded nesting limit and a parameter whose name cannot be reported extend the `\Error` family (programming errors, like `TypeError`). `catch (\Exception $e)` therefore no longer swallows a malformed model.
+The classes split like PHP's own: a failed validation extends `\Exception` (a data error, like `JsonException`), while a malformed model, an exceeded nesting limit and a parameter whose name cannot be reported extend the `\Error` family (programming errors, like `TypeError`). `catch (\Exception $e)` therefore no longer swallows a malformed model.
 
 ## ValidationException
 
@@ -96,7 +97,7 @@ A `TypeError` covers the wrong-type and wrong-return cases PHP reports that way:
 - a non-callable `ErrorTranslator::set()` argument — `must be a valid callback, function "nope" not found or invalid function name`,
 - an `ErrorTranslator` callable that returns something other than `?string`,
 - a non-string `#[ErrorMessage]` argument (`#[ErrorMessage(min: 5)]`), reported when the template is first resolved during validation instead of when the model is compiled,
-- `call()` receiving a `$dependencies` value that is neither `array` nor `ArrayAccess`,
+- `call()` receiving a `$dependencies` value that is neither `array` nor `Container`,
 - constructing an attribute object in userland with a wrong argument type — `new Size('x')`.
 
 The `ErrorTranslator` return and the non-string `#[ErrorMessage]` value surface during a run rather than while the model is compiled, so they are not rewritten into `InvalidBaseModelException`.
@@ -128,7 +129,7 @@ Every other missing parameter of a call is a field error: `ValidationException` 
 
 ## StrictifyThrowable
 
-`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all four classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods of its own; the `Extends` column above lists each parent class.
+`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all five classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods of its own; the `Extends` column above lists each parent class.
 
 ## See also
 

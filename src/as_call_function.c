@@ -1,5 +1,6 @@
 #include "as_call_function.h"
 #include "as_base_model.h"
+#include "as_container.h"
 #include "as_compiled_model.h"
 #include "as_call_configs.h"
 #include "as_exception.h"
@@ -18,15 +19,17 @@
 #include <string.h>
 
 /*
- * The dependencies source: a plain array or an ArrayAccess container.
+ * The dependencies source: a plain array or a Container.
  *
- * Array entries are borrowed from the hash table; offsetGet() results are
- * owned zvals the fetch releases after use. Containers are only asked for
- * the dependencies the call actually consumes, so a lazy container
- * builds a service only when a parameter needs it.
+ * Array entries are borrowed from the hash table; Container::get() results
+ * are owned zvals the fetch releases after use. Containers are only asked
+ * for the dependencies the call actually consumes, so a lazy container
+ * builds a service only when a parameter needs it, and each fetch hands the
+ * container the ReflectionParameter of the parameter it serves.
  */
 typedef struct {
     zval *source;
+    zval *callable;
     bool is_array;
     uint32_t positional_cursor;
 } as_dependencies;
@@ -64,10 +67,9 @@ static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_ent
 static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zval *class_names, const char *raw_name, const char *callable_name);
 static bool report_missing_argument_error(const zend_function *function, uint32_t index, zend_string *field_name, const char *raw_name, size_t raw_name_len, const char *callable_name);
 static void as_dependency_release(as_dependency *dependency);
-static bool array_access_offset_call(as_dependencies *dependencies, const char *method, zval *offset, zval *retval);
-static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, as_dependency *dependency);
-static bool fetch_next_positional_dependency(as_dependencies *dependencies, as_dependency *dependency);
-static bool closure_is_depends(zend_object *closure);
+static bool fetch_container_dependency(as_dependencies *dependencies, zval *id, uint32_t parameter_index, as_dependency *dependency);
+static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, uint32_t parameter_index, as_dependency *dependency);
+static bool fetch_next_positional_dependency(as_dependencies *dependencies, uint32_t parameter_index, as_dependency *dependency);
 
 /*
  * Whether the target's arg_info uses the userland layout (zend_arg_info
@@ -670,27 +672,35 @@ static void as_dependency_release(as_dependency *dependency)
 }
 
 /*
- * Calls offsetExists()/offsetGet() on the container. Returns false without
- * touching retval when the call fails; a container exception propagates
- * as-is through the pending exception.
+ * Fetches $id from the container, handing it the ReflectionParameter of the
+ * parameter being filled. A definition the container does not hold is a
+ * caught NotFoundException, so the caller keeps its default / field-error
+ * path; any other container exception propagates as-is. Returns false without
+ * touching the dependency when the lookup found nothing.
  */
-static bool array_access_offset_call(as_dependencies *dependencies, const char *method, zval *offset, zval *retval)
+static bool fetch_container_dependency(as_dependencies *dependencies, zval *id, uint32_t parameter_index, as_dependency *dependency)
 {
-    ZVAL_UNDEF(retval);
-
-    if (zend_call_method(Z_OBJ_P(dependencies->source), NULL, NULL, method, strlen(method), retval, 1, offset, NULL) == NULL || EG(exception) != NULL) {
-        if (Z_TYPE_P(retval) != IS_UNDEF) {
-            zval_ptr_dtor(retval);
-            ZVAL_UNDEF(retval);
-        }
+    zval reflection;
+    if (!as_reflection_parameter(dependencies->callable, parameter_index, &reflection)) {
         return false;
     }
 
+    zval resolved;
+    const as_container_result result = as_container_get(dependencies->source, id, &reflection, &resolved);
+
+    zval_ptr_dtor(&reflection);
+
+    if (result != AS_CONTAINER_FOUND) {
+        return false;
+    }
+
+    ZVAL_COPY_VALUE(&dependency->value, &resolved);
+    dependency->owned = true;
     return true;
 }
 
 /* Fetches a dependency by parameter name, without touching the cursor */
-static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, as_dependency *dependency)
+static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, uint32_t parameter_index, as_dependency *dependency)
 {
     if (dependencies->source == NULL || name == NULL) {
         return false;
@@ -710,22 +720,7 @@ static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string 
     zval offset;
     ZVAL_STR(&offset, name);
 
-    zval exists;
-    if (!array_access_offset_call(dependencies, "offsetexists", &offset, &exists)) {
-        return false;
-    }
-    bool has_dependency = zend_is_true(&exists);
-    zval_ptr_dtor(&exists);
-    if (!has_dependency) {
-        return false;
-    }
-
-    if (!array_access_offset_call(dependencies, "offsetget", &offset, &dependency->value)) {
-        return false;
-    }
-
-    dependency->owned = true;
-    return true;
+    return fetch_container_dependency(dependencies, &offset, parameter_index, dependency);
 }
 
 /*
@@ -733,10 +728,10 @@ static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string 
  *
  * Positional entries are consumed in order; named entries are matched
  * against parameter names in build_call_arguments() and skipped here.
- * Containers expose their positional entries through integer offsets, so
- * an ArrayObject behaves exactly like the equivalent array.
+ * A container exposes its positional entries through integer ids, so it
+ * behaves exactly like the equivalent array.
  */
-static bool fetch_next_positional_dependency(as_dependencies *dependencies, as_dependency *dependency)
+static bool fetch_next_positional_dependency(as_dependencies *dependencies, uint32_t parameter_index, as_dependency *dependency)
 {
     if (dependencies->source == NULL) {
         return false;
@@ -763,24 +758,9 @@ static bool fetch_next_positional_dependency(as_dependencies *dependencies, as_d
 
     zval offset;
     ZVAL_LONG(&offset, (zend_long)cursor);
-
-    zval exists;
-    if (!array_access_offset_call(dependencies, "offsetexists", &offset, &exists)) {
-        return false;
-    }
-    bool has_dependency = zend_is_true(&exists);
-    zval_ptr_dtor(&exists);
     dependencies->positional_cursor = cursor + 1;
-    if (!has_dependency) {
-        return false;
-    }
 
-    if (!array_access_offset_call(dependencies, "offsetget", &offset, &dependency->value)) {
-        return false;
-    }
-
-    dependency->owned = true;
-    return true;
+    return fetch_container_dependency(dependencies, &offset, parameter_index, dependency);
 }
 
 /*
@@ -819,52 +799,6 @@ static zval *params_next_positional(as_params *params)
     }
 
     return NULL;
-}
-
-/*
- * Whether the closure's function carries #[Depends], the marker that turns a
- * closure dependency into a factory. A closure built from a named function or
- * method (Closure::fromCallable(), first-class callable syntax) reports that
- * declaration's attributes, so the marker on the declaration counts too.
- */
-static bool closure_is_depends(zend_object *closure)
-{
-    const zend_function *function = zend_get_closure_method_def(closure);
-
-    if (function == NULL || function->common.attributes == NULL) {
-        return false;
-    }
-
-    return zend_get_attribute_str(function->common.attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1) != NULL;
-}
-
-/*
- * A dependency holding a #[Depends] closure is a factory: it is called and its
- * result is injected. Any other value, an untagged closure included, is
- * injected as it is: the closure is the value.
- */
-static bool dependency_value(zval *value, zval *out)
-{
-    if (Z_TYPE_P(value) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(value), zend_ce_closure) || !closure_is_depends(Z_OBJ_P(value))) {
-        ZVAL_COPY(out, value);
-        return true;
-    }
-
-    zend_fcall_info fci;
-    zend_fcall_info_cache fcc;
-
-    if (zend_fcall_info_init(value, 0, &fci, &fcc, NULL, NULL) != SUCCESS) {
-        return false;
-    }
-
-    ZVAL_UNDEF(out);
-    fci.size = sizeof(fci);
-    fci.retval = out;
-    fci.param_count = 0;
-    fci.params = NULL;
-    fci.named_params = NULL;
-
-    return zend_call_function(&fci, &fcc) == SUCCESS && EG(exception) == NULL;
 }
 
 /*
@@ -950,8 +884,8 @@ static as_model_argument_result model_argument(
 
     if (raw == NULL && field_name != NULL) {
         as_dependency fetched;
-        if (fetch_dependency_by_name(dependencies, field_name, &fetched)) {
-            if (!dependency_value(&fetched.value, &dependency)) {
+        if (fetch_dependency_by_name(dependencies, field_name, index, &fetched)) {
+            if (!as_dependency_value(&fetched.value, &dependency)) {
                 as_dependency_release(&fetched);
                 return AS_MODEL_ARGUMENT_FAILED;
             }
@@ -1200,15 +1134,15 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         as_dependency dependency;
         bool has_dependency = false;
 
-        if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, &dependency)) {
+        if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, i, &dependency)) {
             has_dependency = true;
-        } else if (fetch_next_positional_dependency(dependencies, &dependency)) {
+        } else if (fetch_next_positional_dependency(dependencies, i, &dependency)) {
             has_dependency = true;
         }
 
         if (has_dependency) {
             zval resolved;
-            if (!dependency_value(&dependency.value, &resolved)) {
+            if (!as_dependency_value(&dependency.value, &resolved)) {
                 as_dependency_release(&dependency);
                 result = false;
                 break;
@@ -1262,9 +1196,9 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         }
 
         as_dependency dependency;
-        while (result && fetch_next_positional_dependency(dependencies, &dependency)) {
+        while (result && fetch_next_positional_dependency(dependencies, variadic_index, &dependency)) {
             zval resolved;
-            if (!dependency_value(&dependency.value, &resolved)) {
+            if (!as_dependency_value(&dependency.value, &resolved)) {
                 as_dependency_release(&dependency);
                 result = false;
                 break;
@@ -1310,7 +1244,7 @@ static void release_call_arguments(zval *args, uint32_t args_count)
  *
  * Calls a function with validated models: BaseModel parameters are
  * hydrated from the raw data array, other parameters come from the
- * dependencies array or ArrayAccess container. Returns the callable's
+ * dependencies array or Container. Returns the callable's
  * return value.
  */
 static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies);
@@ -1337,7 +1271,9 @@ ZEND_FUNCTION(call)
     }
 
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
+    zval *previous_dependencies = as_apply_dependencies(dependencies);
     as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies);
+    as_restore_dependencies(previous_dependencies);
     as_restore_validation_depth_limit(previous_limit);
 }
 
@@ -1347,14 +1283,16 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
 {
     as_dependencies dependencies_source = {
         .source = dependencies,
+        .callable = function,
         .is_array = dependencies != NULL && Z_TYPE_P(dependencies) == IS_ARRAY,
         .positional_cursor = 0,
     };
 
-    // A container is only required to implement ArrayAccess: ArrayObject
-    // and any lazy DI container qualify
-    if (dependencies != NULL && !dependencies_source.is_array && (Z_TYPE_P(dependencies) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(dependencies), zend_ce_arrayaccess))) {
-        zend_argument_type_error(3, "must be of type array|ArrayAccess, %s given", zend_zval_type_name(dependencies));
+    // Only a plain array or the library's own Container feeds the arguments:
+    // the container is the single seam that receives the declaration behind
+    // every parameter it resolves
+    if (dependencies != NULL && !dependencies_source.is_array && (Z_TYPE_P(dependencies) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce))) {
+        zend_argument_type_error(3, "must be of type array|Attributes\\Strictify\\Container, %s given", zend_zval_type_name(dependencies));
         RETURN_THROWS();
     }
 

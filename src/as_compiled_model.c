@@ -1,4 +1,5 @@
 #include "as_compiled_model.h"
+#include "as_container.h"
 #include "as_globals.h"
 #include "as_base_model.h"
 #include "as_exception.h"
@@ -1259,6 +1260,16 @@ static bool compile_plan_fields(as_compiled_model *plan)
     return true;
 }
 
+/* Releases a value the run's container supplied for the field being
+ * processed; a payload value stays owned by the raw data. */
+static zend_always_inline void release_container_value(zval *value, bool owned)
+{
+    if (owned) {
+        zval_ptr_dtor(value);
+        ZVAL_UNDEF(value);
+    }
+}
+
 static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs_properties *properties, zval *errors, zend_string *parent_path)
 {
     ZEND_ASSERT(Z_TYPE_P(raw_data) == IS_ARRAY);
@@ -1297,7 +1308,26 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
             .name = cf->name,
         };
 
+        /* A value the run's container supplies for this property, owned
+         * here until the field is written: the raw payload always wins, so a
+         * service is only asked for when the payload has no entry. */
+        zval resolved;
+        ZVAL_UNDEF(&resolved);
+        bool from_container = false;
+
         field.value = zend_hash_find(Z_ARRVAL_P(raw_data), cf->name);
+        if (field.value == NULL || Z_TYPE_P(field.value) == IS_UNDEF) {
+            const as_container_result fetched = as_container_fetch_property(cf, &resolved);
+            if (UNEXPECTED(fetched == AS_CONTAINER_FAILED)) {
+                return false;
+            }
+
+            if (fetched == AS_CONTAINER_FOUND) {
+                field.value = &resolved;
+                from_container = true;
+            }
+        }
+
         if (field.value == NULL || Z_TYPE_P(field.value) == IS_UNDEF) {
             if (cf->has_default) {
                 continue;
@@ -1322,12 +1352,17 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
         };
 
         // String normalizations run before the type check, so constraints
-        // and the written property see the normalized value
-        as_transform_field_value(cf, &field, properties);
+        // and the written property see the normalized value. A value the
+        // container resolved is already the value it means to hand over, so
+        // it is left untouched.
+        if (!from_container) {
+            as_transform_field_value(cf, &field, properties);
+        }
 
         const bool is_valid = as_validate_compiled_type_hint(&field, cf, &property_info, properties, errors);
 
         if (!is_valid) {
+            release_container_value(&resolved, from_container);
             if (properties->stop_first_error) {
                 return false;
             }
@@ -1351,6 +1386,7 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
                 if (!compiled->validate(&compiled->instance, &field, &property_info, errors)) {
                     constraints_valid = false;
                     if (properties->stop_first_error) {
+                        release_container_value(&resolved, from_container);
                         return false;
                     }
                 }
@@ -1359,11 +1395,13 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
                  * (for example a throwing userland constraint): let the
                  * exception propagate. */
                 if (UNEXPECTED(EG(exception) != NULL)) {
+                    release_container_value(&resolved, from_container);
                     return false;
                 }
             }
 
             if (!constraints_valid) {
+                release_container_value(&resolved, from_container);
                 continue;
             }
         }
@@ -1375,9 +1413,12 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
         if (cf->prop->hooks != NULL) {
             if (cf->prop->offset != ZEND_VIRTUAL_PROPERTY_OFFSET) {
                 zend_update_property(ce, Z_OBJ_P(model), ZSTR_VAL(cf->prop->name), ZSTR_LEN(cf->prop->name), field.value);
+                release_container_value(&resolved, from_container);
                 if (UNEXPECTED(EG(exception) != NULL)) {
                     return false;
                 }
+            } else {
+                release_container_value(&resolved, from_container);
             }
             continue;
         }
@@ -1389,6 +1430,7 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
         zval *property_slot = OBJ_PROP(Z_OBJ_P(model), cf->prop->offset);
         zval_ptr_dtor(property_slot);
         ZVAL_COPY(property_slot, field.value);
+        release_container_value(&resolved, from_container);
     }
 
     as_check_extra_fields(raw_data, model, plan, properties, parent_path, errors);

@@ -15,7 +15,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Function | Signature |
 | -------- | --------- |
 | `validate()` | `function validate(array $rawData, BaseModel $model, int $maxDepth = 512): BaseModel` |
-| `call()` | `function call(string|callable $function, array $params, array|\ArrayAccess $dependencies = [], int $maxDepth = 512): mixed` |
+| `call()` | `function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512): mixed` |
 
 ### `Attributes\Strictify\BaseModel` — abstract class
 
@@ -123,6 +123,23 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `dict` | `268435456` |
 | `object` | `256` |
 
+### `Attributes\Strictify\Container` — class
+
+- Attribute: no
+
+**Properties**
+
+| Property | Default |
+| -------- | ------- |
+| `private array $definitions` | — |
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __construct(array $definitions = [])` |
+| `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed` |
+
 ### `Attributes\Strictify\Depends` — readonly class
 
 - Attribute: yes
@@ -153,6 +170,10 @@ description: "Generated API reference for the Strictify extension: functions, cl
 - Attribute: no
 
 ### `Attributes\Strictify\Exceptions\CallException` — class extends `\ArgumentCountError` implements StrictifyThrowable
+
+- Attribute: no
+
+### `Attributes\Strictify\Exceptions\NotFoundException` — class extends `\Exception` implements StrictifyThrowable
 
 - Attribute: no
 

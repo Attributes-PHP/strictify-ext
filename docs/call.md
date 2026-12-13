@@ -1,18 +1,18 @@
 ---
 title: "call()"
-description: 'Reference for the Attributes\Strictify\call() function: model hydration, dependencies and lazy ArrayAccess containers.'
+description: 'Reference for the Attributes\Strictify\call() function: model hydration, dependencies and containers.'
 
 ---
 
 # call()
 
-Calls a function or callable with validated models: `BaseModel` parameters hydrate from the raw data array through the same engine [validate()](/validate/) uses, and every other parameter is injected from a dependencies array or `ArrayAccess` container.
+Calls a function or callable with validated models: `BaseModel` parameters hydrate from the raw data array through the same engine [validate()](/validate/) uses, and every other parameter is injected from a dependencies array or a `Container`.
 
 ```php
 <?php
 namespace Attributes\Strictify;
 
-function call(string|callable $function, array $params, array|ArrayAccess $dependencies = [], int $maxDepth = 512): mixed
+function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512): mixed
 ```
 
 ```php
@@ -28,7 +28,7 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | --------- | ---- | ----------- |
 | `$function` | `string\|callable` | The function name or callable to invoke. |
 | `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
-| `$dependencies` | `array\|ArrayAccess` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. |
+| `$dependencies` | `array\|Container` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) is asked for the declaration behind every parameter it serves. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
 
 ## Model hydration
@@ -166,11 +166,54 @@ call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]);
 // $notifier = the Closure
 ```
 
-## Lazy ArrayAccess containers
+## Containers
 
-Instead of an array, pass any `ArrayAccess` instance — `ArrayObject` or a lazy DI container. The container is only asked for the dependencies the call actually consumes: `offsetGet()` runs solely for parameters that look a value up by name or position, so a service inside a lazy container is constructed only when a parameter needs it. The [calling functions guide](/guides/calling-functions/) runs one.
+Instead of an array, pass a `Container`. It is only asked for the dependencies the call actually consumes, so a definition that builds a service runs only when a parameter needs it, and it receives the `ReflectionParameter` of the parameter it serves:
 
-Exceptions thrown by a container's `offsetExists()`/`offsetGet()` propagate as-is. Passing anything other than an `array` or `ArrayAccess` (an integer, a plain object, a string) throws a `TypeError`.
+```php
+<?php
+use Attributes\Strictify\Container;
+use function Attributes\Strictify\call;
+
+$container = new Container([
+    'logger' => (object) ['name' => 'app'],
+]);
+
+function ship(stdClass $logger): string
+{
+    return "shipping with {$logger->name}";
+}
+
+call('ship', [], $container);
+```
+
+A definition is the value the parameter receives, or a `#[Depends]` closure the container invokes to build it. A definition the container does not hold is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error, so an absent service never changes the shape of a payload. Any other exception thrown by the container propagates as-is.
+
+A `ReflectionParameter` exposes the parameter's own attributes through `getAttributes()`, which is what lets a container read a marker such as `#[Inject('db')]` and pick the definition from the declaration instead of the name:
+
+```php
+<?php
+use Attributes\Strictify\Container;
+use ReflectionParameter;
+use ReflectionProperty;
+
+// An #[Inject('db')] marker of your own, read from the parameter instead of
+// the field name
+$container = new class(['db' => $db]) extends Container {
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+    {
+        foreach ($reflection->getAttributes(Inject::class) as $attribute) {
+            $id = $attribute->newInstance()->id;
+        }
+
+        return parent::get($id, $reflection);
+    }
+};
+```
+
+The container of the call also answers for the properties of a model the call hydrates: a `BaseModel` parameter whose payload omits a property reads it from the same container, so a nested model or a service can hydrate without being part of the payload. The container is asked with the `ReflectionProperty` of the field, and the payload always wins. `validate()` on its own takes no container: the wiring belongs to the `call()` run.
+
+Passing anything other than an `array` or a `Container` (an integer, a plain object, a string) throws a `TypeError`.
 
 ## Sensitive parameters
 
