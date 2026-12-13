@@ -6,6 +6,7 @@
 #include "Zend/zend_closures.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_execute.h"
+#include "Zend/zend_interfaces.h"
 #include "zend_string.h"
 
 zend_class_entry *AS_Container_ce;
