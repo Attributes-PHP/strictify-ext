@@ -1,6 +1,5 @@
 #include "as_validate_function.h"
 #include "as_compiled_model.h"
-#include "as_container.h"
 #include "as_globals.h"
 #include "as_exception.h"
 #include "as_base_model.h"
@@ -80,14 +79,12 @@ ZEND_FUNCTION(validate)
     zval *raw_data;
     zval *model;
     zend_long max_depth = AS_MAX_VALIDATION_DEPTH;
-    zval *dependencies = NULL;
 
-    ZEND_PARSE_PARAMETERS_START(2, 4)
+    ZEND_PARSE_PARAMETERS_START(2, 3)
     Z_PARAM_ARRAY(raw_data)
     Z_PARAM_OBJECT_OF_CLASS(model, AS_BaseModel_ce)
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(max_depth)
-    Z_PARAM_ZVAL(dependencies)
     ZEND_PARSE_PARAMETERS_END();
 
     if (max_depth < 1) {
@@ -95,15 +92,8 @@ ZEND_FUNCTION(validate)
         RETURN_THROWS();
     }
 
-    if (dependencies != NULL && Z_TYPE_P(dependencies) != IS_NULL && (Z_TYPE_P(dependencies) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce))) {
-        zend_argument_type_error(4, "must be of type ?Attributes\\Strictify\\Container, %s given", zend_zval_type_name(dependencies));
-        RETURN_THROWS();
-    }
-
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
-    zval *previous_dependencies = as_apply_dependencies(dependencies);
     zend_result result = as_hydrate_model(raw_data, model, NULL);
-    as_restore_dependencies(previous_dependencies);
     as_restore_validation_depth_limit(previous_limit);
 
     if (result == FAILURE) {

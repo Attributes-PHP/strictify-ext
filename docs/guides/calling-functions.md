@@ -190,6 +190,8 @@ echo call('ship', [], $container), "\n"; // shipping with app
 
 `Container::get()` receives the `ReflectionParameter` of the parameter it serves, so a subclass can read a marker declared on the parameter — an `#[Inject('db')]`, say — and choose the definition from the declaration rather than the name. A `#[Depends]` closure in a definition is invoked to build the value; every other value is handed over as it is.
 
+The container also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same container, with the payload always winning. `validate()` on its own takes no container.
+
 A lookup the container cannot satisfy is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error. Any other exception thrown by the container propagates as-is. Passing anything other than an `array` or a `Container` throws a `TypeError`.
 
 ## Sensitive parameters

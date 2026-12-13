@@ -14,7 +14,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Function | Signature |
 | -------- | --------- |
-| `validate()` | `function validate(array $rawData, BaseModel $model, int $maxDepth = 512, ?Container $dependencies = null): BaseModel` |
+| `validate()` | `function validate(array $rawData, BaseModel $model, int $maxDepth = 512): BaseModel` |
 | `call()` | `function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512): mixed` |
 
 ### `Attributes\Strictify\BaseModel` — abstract class

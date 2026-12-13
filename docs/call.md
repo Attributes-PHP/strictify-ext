@@ -211,6 +211,8 @@ $container = new class(['db' => $db]) extends Container {
 };
 ```
 
+The container of the call also answers for the properties of a model the call hydrates: a `BaseModel` parameter whose payload omits a property reads it from the same container, so a nested model or a service can hydrate without being part of the payload. The container is asked with the `ReflectionProperty` of the field, and the payload always wins. `validate()` on its own takes no container: the wiring belongs to the `call()` run.
+
 Passing anything other than an `array` or a `Container` (an integer, a plain object, a string) throws a `TypeError`.
 
 ## Sensitive parameters

@@ -15,7 +15,6 @@ use stdClass;
 use TypeError;
 
 use function Attributes\Strictify\call;
-use function Attributes\Strictify\validate;
 
 class ContainerAddress extends BaseModel
 {
@@ -29,6 +28,11 @@ class ContainerUser extends BaseModel
     public string $role;
 
     public ContainerAddress $address;
+}
+
+function container_user(ContainerUser $user): ContainerUser
+{
+    return $user;
 }
 
 describe('container lookup', function () {
@@ -102,11 +106,13 @@ describe('container as call() dependencies', function () {
     });
 });
 
-describe('container as validate() dependencies', function () {
+describe('container for nested model properties', function () {
     it('hydrates a nested model the payload leaves empty', function () {
         $container = new Container(['address' => ['city' => 'Lisbon']]);
 
-        $user = validate(['name' => 'Andre', 'role' => 'admin'], new ContainerUser, dependencies: $container);
+        $user = call(container_user(...), [
+            'user' => ['name' => 'Andre', 'role' => 'admin'],
+        ], $container);
 
         expect($user->address->city)->toBe('Lisbon');
     });
@@ -114,10 +120,9 @@ describe('container as validate() dependencies', function () {
     it('fills a scalar property the payload leaves empty', function () {
         $container = new Container(['role' => 'admin']);
 
-        $user = validate([
-            'name' => 'Andre',
-            'address' => ['city' => 'Lisbon'],
-        ], new ContainerUser, dependencies: $container);
+        $user = call(container_user(...), [
+            'user' => ['name' => 'Andre', 'address' => ['city' => 'Lisbon']],
+        ], $container);
 
         expect($user->role)->toBe('admin');
     });
@@ -128,11 +133,13 @@ describe('container as validate() dependencies', function () {
             'address' => ['city' => 'Porto'],
         ]);
 
-        $user = validate([
-            'name' => 'Andre',
-            'role' => 'member',
-            'address' => ['city' => 'Lisbon'],
-        ], new ContainerUser, dependencies: $container);
+        $user = call(container_user(...), [
+            'user' => [
+                'name' => 'Andre',
+                'role' => 'member',
+                'address' => ['city' => 'Lisbon'],
+            ],
+        ], $container);
 
         expect($user->role)->toBe('member');
         expect($user->address->city)->toBe('Lisbon');
@@ -152,7 +159,9 @@ describe('container as validate() dependencies', function () {
             }
         };
 
-        validate(['name' => 'Andre', 'role' => 'admin'], new ContainerUser, dependencies: $container);
+        call(container_user(...), [
+            'user' => ['name' => 'Andre', 'role' => 'admin'],
+        ], $container);
 
         expect($container->seen?->getName())->toBe('address');
         expect($container->seen?->getDeclaringClass()->getName())->toBe(ContainerUser::class);
@@ -160,16 +169,18 @@ describe('container as validate() dependencies', function () {
 
     it('reports a property the container cannot resolve', function () {
         try {
-            validate(['name' => 'Andre', 'address' => ['city' => 'Lisbon']], new ContainerUser, dependencies: new Container);
+            call(container_user(...), [
+                'user' => ['name' => 'Andre', 'address' => ['city' => 'Lisbon']],
+            ], new Container);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe([
-                'role' => ['Field is required'],
+                'user.role' => ['Field is required'],
             ]);
         }
     });
 
-    it('throws a TypeError when the dependencies are not a Container', function () {
-        validate(['name' => 'Andre'], new ContainerUser, 512, new stdClass);
-    })->throws(TypeError::class);
+    it('leaves validate() without a container argument', function () {
+        expect((new \ReflectionFunction('Attributes\\Strictify\\validate'))->getNumberOfParameters())->toBe(3);
+    });
 });

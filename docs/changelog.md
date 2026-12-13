@@ -32,7 +32,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   }
   ```
 
-- `validate()` gains a `$dependencies` parameter: `validate(array $rawData, BaseModel $model, int $maxDepth = 512, ?Container $dependencies = null): BaseModel`. A property the payload leaves empty is read from the container, so a nested model or a service can hydrate without being part of the payload. The payload always wins over the container. The container applies to the whole run, nested models included.
+- A model hydrated by `call()` resolves the properties its payload leaves empty from the `Container` of that call. The container is asked with the `ReflectionProperty` of the field, so a nested model or a service can hydrate without being part of the payload. The payload always wins, and the container applies for the whole run, nested models included.
 
   ```php
   class User extends BaseModel
@@ -42,9 +42,11 @@ All notable changes to Strictify are documented here, newest first. See the [ins
       public Address $address;
   }
 
-  validate(['name' => 'Andre'], new User(), dependencies: new Container(['address' => ['city' => 'Lisbon']]));
+  call('register', ['user' => ['name' => 'Andre']], new Container(['address' => ['city' => 'Lisbon']]));
   // $user->address->city === 'Lisbon'
   ```
+
+  `validate()` itself takes no container: the wiring belongs to the `call()` run.
 
 - `Exceptions\NotFoundException`: a new exception class. `Container::get()` throws it when it holds no definition for the id. `call()` and `validate()` catch it to fall back to the declared default and then to their own `Field is required` / `Must be <class>` errors, so an absent definition never changes the shape of a payload. It extends `\Exception` and implements `StrictifyThrowable`.
 
