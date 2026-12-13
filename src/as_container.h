@@ -13,14 +13,18 @@ ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Container_get, 0, 2, IS_MIXED, 0)
 ZEND_ARG_TYPE_MASK(0, id, MAY_BE_STRING | MAY_BE_LONG, NULL)
+/* The class list is stringified: the spaces clang-format would add around the
+ * pipe become part of the resolved class names, so the line stays untouched. */
+/* clang-format off */
 ZEND_ARG_OBJ_TYPE_MASK(0, reflection, ReflectionParameter|ReflectionProperty, 0, NULL)
+/* clang-format on */
 ZEND_END_ARG_INFO()
 
 ZEND_METHOD(AS_Container, __construct);
 ZEND_METHOD(AS_Container, get);
 
-static const zend_function_entry class_AS_Container_methods[] = {
-    ZEND_ME(AS_Container, __construct, arginfo_class_AS_Container___construct, ZEND_ACC_PUBLIC) ZEND_ME(AS_Container, get, arginfo_class_AS_Container_get, ZEND_ACC_PUBLIC) ZEND_FE_END};
+static const zend_function_entry class_AS_Container_methods[] = {ZEND_ME(AS_Container, __construct, arginfo_class_AS_Container___construct, ZEND_ACC_PUBLIC)
+                                                                     ZEND_ME(AS_Container, get, arginfo_class_AS_Container_get, ZEND_ACC_PUBLIC) ZEND_FE_END};
 
 /*
  * Outcome of a container lookup: the definition exists, the container has no

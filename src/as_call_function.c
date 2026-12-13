@@ -884,7 +884,7 @@ static as_model_argument_result model_argument(
 
     if (raw == NULL && field_name != NULL) {
         as_dependency fetched;
-        if (fetch_dependency_by_name(dependencies, field_name, &fetched)) {
+        if (fetch_dependency_by_name(dependencies, field_name, index, &fetched)) {
             if (!as_dependency_value(&fetched.value, &dependency)) {
                 as_dependency_release(&fetched);
                 return AS_MODEL_ARGUMENT_FAILED;
@@ -1134,9 +1134,9 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         as_dependency dependency;
         bool has_dependency = false;
 
-        if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, &dependency)) {
+        if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, i, &dependency)) {
             has_dependency = true;
-        } else if (fetch_next_positional_dependency(dependencies, &dependency)) {
+        } else if (fetch_next_positional_dependency(dependencies, i, &dependency)) {
             has_dependency = true;
         }
 
@@ -1196,7 +1196,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         }
 
         as_dependency dependency;
-        while (result && fetch_next_positional_dependency(dependencies, &dependency)) {
+        while (result && fetch_next_positional_dependency(dependencies, variadic_index, &dependency)) {
             zval resolved;
             if (!as_dependency_value(&dependency.value, &resolved)) {
                 as_dependency_release(&dependency);
