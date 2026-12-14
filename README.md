@@ -13,7 +13,7 @@
 
 ------
 
-**Strictify Extension** is a Pydantic-inspired PHP library for validating data via type hints at lightning speed ⚡️ It shares its API, behavior and documentation with [strictify](https://github.com/Attributes-PHP/strictify), the pure-PHP Composer flavor of the same library: same models, same functions — the extension just runs them at native speed.
+**Strictify Extension** is a PHP library for validating data via type hints at lightning speed ⚡️. It shares its API, behavior and documentation with [strictify](https://github.com/Attributes-PHP/strictify), the pure-PHP Composer flavor of the same library: same models, same functions — the extension just runs them at native speed.
 
 ## Prerequisites
 
