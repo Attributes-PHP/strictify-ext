@@ -161,6 +161,34 @@ describe('call function model hydration', function () {
         expect(call(fn (CallFunctionUser $user): string => $user->name, ['user' => $user]))->toBe('Andre');
     });
 
+    it('hydrates a nullable model parameter from a payload', function () {
+        $result = call(fn (?CallFunctionUser $user): string => $user->name, [
+            'user' => ['name' => 'Andre', 'age' => 30],
+        ]);
+        expect($result)->toBe('Andre');
+    });
+
+    it('takes a null payload for a nullable model parameter', function () {
+        $result = call(fn (?CallFunctionUser $user): ?CallFunctionUser => $user, ['user' => null]);
+        expect($result)->toBeNull();
+    });
+
+    it('applies the declared default of a nullable model parameter with no payload', function () {
+        $result = call(fn (?CallFunctionUser $user = null): bool => $user === null, []);
+        expect($result)->toBeTrue();
+    });
+
+    it('reports a null payload for a non-nullable model parameter', function () {
+        try {
+            call(fn (CallFunctionUser $user): ?CallFunctionUser => $user, ['user' => null]);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'user' => ['Must be Attributes\Strictify\Tests\Integration\CallFunctionUser'],
+            ]);
+        }
+    });
+
     it('returns the callable return value', function () {
         $rawData = ['name' => 'Andre', 'age' => 30];
         expect(call(fn (CallFunctionUser $user): CallFunctionUser => $user, ['user' => $rawData]))

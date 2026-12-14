@@ -853,13 +853,15 @@ typedef enum {
 
 /*
  * The raw data of a model parameter: the params entry named after its field,
- * the next positional params entry, or a dependency named after its field. No
- * source at all is reported as a type error on the parameter, like any other
- * payload that is not an array or an instance of the model class.
+ * the next positional params entry, or a dependency named after its field. A
+ * source that is neither an array nor an instance of the model class is
+ * reported as a type error on the parameter; a null source satisfies a
+ * nullable hint and is passed through as it is.
  *
  * $union_arm marks a model that is one arm of a union hint: a payload that is
- * not an array may belong to another arm, so it is passed through untouched
- * and a missing payload is left to the generic parameter path.
+ * not an array may belong to another arm, so it is passed through untouched.
+ * A missing payload is left to the generic parameter path either way when the
+ * parameter declares a default, so the default fills it.
  *
  * $field_name is the name the parameter reads its payload from and the prefix
  * of the errors the hydration raises.
@@ -897,7 +899,9 @@ static as_model_argument_result model_argument(
         }
     }
 
-    if (raw == NULL && union_arm) {
+    if (raw == NULL && (union_arm || index >= function->common.required_num_args)) {
+        // A declared default fills the parameter, and a union arm leaves the
+        // missing payload to the generic parameter path
         return AS_MODEL_ARGUMENT_UNHANDLED;
     }
 
@@ -917,8 +921,11 @@ static as_model_argument_result model_argument(
         return AS_MODEL_ARGUMENT_PUSHED;
     }
 
-    if (raw != NULL && union_arm && Z_TYPE_P(raw) != IS_ARRAY) {
-        // Another arm of the union hint may accept the payload
+    const bool nullable = ZEND_TYPE_ALLOW_NULL(function->common.arg_info[index].type);
+
+    if (raw != NULL && Z_TYPE_P(raw) != IS_ARRAY && (union_arm || (nullable && Z_TYPE_P(raw) == IS_NULL))) {
+        // Another arm of the hint may accept the payload: an arm of the union,
+        // or the null arm of a nullable hint
         if (!validate_parameter(function, index, field_name, raw, configs)) {
             if (has_dependency) {
                 zval_ptr_dtor(&dependency);
@@ -934,8 +941,8 @@ static as_model_argument_result model_argument(
     }
 
     if (raw == NULL || Z_TYPE_P(raw) != IS_ARRAY) {
-        // A model parameter with no usable payload, missing included, reports
-        // its own type error
+        // A required model parameter with no usable payload reports its own
+        // type error
         zend_string *key = field_name != NULL ? zend_string_copy(field_name) : zend_string_copy(ce->name);
         zval errors;
         array_init(&errors);

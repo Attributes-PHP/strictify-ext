@@ -52,6 +52,14 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- A nullable model parameter of a `call()` target accepts a `null` payload instead of reporting `Must be <model class>`, and a model parameter with a declared default falls back to that default when no source fills it. A required model parameter with no source still reports `Must be <model class>`.
+
+  ```php
+  call(fn (?Post $post): ?Post => $post, ['post' => null]); // null
+  call(fn (?Post $post = null): ?Post => $post, []);        // null, from the default
+  call(fn (Post $post): ?Post => $post, ['post' => null]);  // ['post' => ['Must be Post']]
+  ```
+
 - **BC note:** `call()` no longer accepts an `ArrayAccess` as `$dependencies`; pass a `Container` instead. The third argument is now `array|Container`, so every array call keeps working. An `ArrayObject` or a custom `ArrayAccess` container throws a `TypeError`.
 
   ```php

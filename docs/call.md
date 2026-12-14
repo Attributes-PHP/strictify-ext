@@ -56,7 +56,7 @@ function contact(#[Alias('form')] Contact $contactUsData): string
 echo call('contact', ['form' => ['email' => 'a@b.c']]), "\n"; // a@b.c
 ```
 
-A parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under its field name. Errors raised while hydrating a parameter carry that field name as a dot-notation prefix: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`.
+A required parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under its field name. An optional one falls back to its declared default instead, and a `null` source satisfies a nullable hint. Errors raised while hydrating a parameter carry that field name as a dot-notation prefix: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`.
 
 A union hint that names exactly one `BaseModel` arm hydrates it: `Contact|Unknown $value` reads a params array like `Contact $value`. A payload that belongs to another arm of the hint is passed through untouched.
 
