@@ -1,9 +1,7 @@
-# Strictify Extension
-
 <p align="center">
     <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Attributes-PHP/strictify-ext/main/docs/assets/images/strictify-ext-wallpaper-black.jpeg">
-        <img src="https://raw.githubusercontent.com/Attributes-PHP/strictify-ext/main/docs/assets/images/strictify-ext-wallpaper-white.jpeg" alt="strictify logo" width="300">
+        <img src="https://raw.githubusercontent.com/Attributes-PHP/strictify-ext/main/docs/assets/images/strictify-ext-wallpaper-white.jpeg" alt="strictify-ext logo">
     </picture>
 </p>
 <p align="center">
