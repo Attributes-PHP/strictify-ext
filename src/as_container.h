@@ -63,13 +63,6 @@ bool as_reflection_parameter(zval *callable, uint32_t index, zval *out);
 bool as_reflection_property(zend_class_entry *ce, zend_string *name, zval *out);
 
 /*
- * A dependency holding a #[Depends] closure is a factory: it is called and its
- * result is injected. Any other value, an untagged closure included, is
- * injected as it is: the closure is the value.
- */
-bool as_dependency_value(zval *value, zval *out);
-
-/*
  * Applies a $dependencies argument for the duration of one validate()/call()
  * run. Returns the previous container, which the caller restores once the run
  * is over, so a hook that validates again starts without one.

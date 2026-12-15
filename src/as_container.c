@@ -1,8 +1,8 @@
 #include "as_container.h"
+#include "as_depends.h"
 #include "as_exception.h"
 #include "as_globals.h"
 #include "Zend/zend_API.h"
-#include "Zend/zend_attributes.h"
 #include "Zend/zend_closures.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_execute.h"
@@ -116,47 +116,6 @@ bool as_reflection_property(zend_class_entry *ce, zend_string *name, zval *out)
     }
 
     return true;
-}
-
-/*
- * Whether the closure's function carries #[Depends], the marker that turns a
- * closure dependency into a factory. A closure built from a named function or
- * method (Closure::fromCallable(), first-class callable syntax) reports that
- * declaration's attributes, so the marker on the declaration counts too.
- */
-static bool closure_is_depends(zend_object *closure)
-{
-    const zend_function *function = zend_get_closure_method_def(closure);
-
-    if (function == NULL || function->common.attributes == NULL) {
-        return false;
-    }
-
-    return zend_get_attribute_str(function->common.attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1) != NULL;
-}
-
-bool as_dependency_value(zval *value, zval *out)
-{
-    if (Z_TYPE_P(value) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(value), zend_ce_closure) || !closure_is_depends(Z_OBJ_P(value))) {
-        ZVAL_COPY(out, value);
-        return true;
-    }
-
-    zend_fcall_info fci;
-    zend_fcall_info_cache fcc;
-
-    if (zend_fcall_info_init(value, 0, &fci, &fcc, NULL, NULL) != SUCCESS) {
-        return false;
-    }
-
-    ZVAL_UNDEF(out);
-    fci.size = sizeof(fci);
-    fci.retval = out;
-    fci.param_count = 0;
-    fci.params = NULL;
-    fci.named_params = NULL;
-
-    return zend_call_function(&fci, &fcc) == SUCCESS && EG(exception) == NULL;
 }
 
 as_container_result as_container_get(zval *container, zval *id, zval *reflection, zval *out)

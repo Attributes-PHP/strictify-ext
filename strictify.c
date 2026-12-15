@@ -205,6 +205,7 @@ PHP_RSHUTDOWN_FUNCTION(strictify)
     // Plans borrow specs from the array spec cache and names from the
     // field name cache: clearing the plans first is the only ordering
     // that matters, as dtors never dereference borrowed pointers
+    as_clear_depends_cache();
     as_clear_compiled_model_cache();
     as_clear_model_configs_cache();
     as_clear_array_spec_cache();

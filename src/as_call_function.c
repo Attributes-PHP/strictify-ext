@@ -1,6 +1,7 @@
 #include "as_call_function.h"
 #include "as_base_model.h"
 #include "as_container.h"
+#include "as_depends.h"
 #include "as_compiled_model.h"
 #include "as_call_configs.h"
 #include "as_exception.h"

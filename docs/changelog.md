@@ -11,6 +11,14 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `#[Depends]` takes a `cache` flag, `false` by default. A `#[Depends(cache: true)]` factory runs once per request, and every later injection of the same closure reuses the value it returned. `Depends::clearCache()` drops the cached values, so the next injection builds them again.
+
+  ```php
+  $container = new Container(['mailer' => #[Depends(cache: true)] fn (): Mailer => new Mailer()]);
+
+  Depends::clearCache(); // the next injection builds a new Mailer
+  ```
+
 - `Attributes\Strictify\Container`: the dependency source `call()` accepts in place of a plain array. It takes the definitions in its constructor, resolves a definition by field name or by position, invokes a `#[Depends]` closure to build the value it holds, and throws `NotFoundException` for a definition it does not have.
 
   ```php
