@@ -22,4 +22,16 @@ static const zend_function_entry class_AS_Depends_methods[] = {ZEND_ME(AS_Depend
 /* Registration function */
 void as_register_Depends_class(void);
 
+/*
+ * A dependency holding a #[Depends] closure is a factory: it is called and its
+ * result is injected. A #[Depends(cache: true)] factory is called once per
+ * request: later injections of the same closure reuse the value it returned.
+ * Any other value, an untagged closure included, is injected as it is: the
+ * closure is the value.
+ */
+bool as_dependency_value(zval *value, zval *out);
+
+/* Drops the values the cached factories returned, at request shutdown */
+void as_clear_depends_cache(void);
+
 #endif /* AS_DEPENDS_H */
