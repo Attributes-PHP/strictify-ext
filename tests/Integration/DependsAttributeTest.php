@@ -97,6 +97,15 @@ it('builds a cached property once per run', function () {
     expect([$models[0]->service->value, $models[1]->service->value])->toBe([1, 1]);
 });
 
+it('leaves a marker on a property outside the schema alone', function () {
+    $container = new Container(['service' => fn (): DependsService => new DependsService(3)]);
+
+    $model = call(depends_hidden_model_target(...), ['payload' => ['name' => 'x']], $container);
+    $static = new ReflectionProperty(DependsHiddenModel::class, 'static');
+
+    expect([$model->hidden(), $static->isInitialized()])->toBe([[false, false], false]);
+});
+
 it('builds a field shared by two marked parameters once with the flag', function () {
     $calls = 0;
     $factory = function () use (&$calls): int {
@@ -235,6 +244,11 @@ function depends_cached_model_target(array $one, array $two): array
     ];
 }
 
+function depends_hidden_model_target(array $payload): DependsHiddenModel
+{
+    return \Attributes\Strictify\validate($payload, new DependsHiddenModel());
+}
+
 final class DependsService
 {
     public function __construct(public int $value) {}
@@ -261,4 +275,26 @@ final class DependsCachedModel extends BaseModel
 
     #[Depends(cache: true)]
     public DependsService $service;
+}
+
+final class DependsHiddenModel extends BaseModel
+{
+    public string $name;
+
+    #[Depends]
+    private DependsService $service;
+
+    #[Depends]
+    protected DependsService $protected;
+
+    #[Depends]
+    public static DependsService $static;
+
+    public function hidden(): array
+    {
+        return [
+            (new ReflectionProperty($this, 'service'))->isInitialized($this),
+            (new ReflectionProperty($this, 'protected'))->isInitialized($this),
+        ];
+    }
 }
