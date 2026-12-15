@@ -148,6 +148,39 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
     return AS_CONTAINER_FOUND;
 }
 
+as_container_result as_dependency_fetch(zval *source, zend_string *id, zval *callable, uint32_t index, zval *out)
+{
+    if (source == NULL || id == NULL) {
+        return AS_CONTAINER_MISSING;
+    }
+
+    if (Z_TYPE_P(source) == IS_ARRAY) {
+        zval *entry = zend_hash_find(Z_ARRVAL_P(source), id);
+
+        if (entry == NULL) {
+            return AS_CONTAINER_MISSING;
+        }
+
+        ZVAL_COPY(out, entry);
+
+        return AS_CONTAINER_FOUND;
+    }
+
+    zval reflection;
+    if (!as_reflection_parameter(callable, index, &reflection)) {
+        return AS_CONTAINER_FAILED;
+    }
+
+    zval offset;
+    ZVAL_STR(&offset, id);
+
+    const as_container_result result = as_container_get(source, &offset, &reflection, out);
+
+    zval_ptr_dtor(&reflection);
+
+    return result;
+}
+
 as_container_result as_container_fetch_property(as_compiled_field *field, zval *out)
 {
     zval *container = AS_G(dependencies);
@@ -174,6 +207,9 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
 zval *as_apply_dependencies(zval *dependencies)
 {
     zval *previous = AS_G(dependencies);
+
+    /* A cached factory value is built against one source: it lives for one run */
+    as_clear_depends_cache();
 
     AS_G(dependencies) = dependencies != NULL && Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce) ? dependencies : NULL;
 
@@ -242,7 +278,7 @@ ZEND_METHOD(AS_Container, get)
     }
 
     zval resolved;
-    if (!as_dependency_value(definition, &resolved)) {
+    if (!as_dependency_value(definition, getThis(), &resolved)) {
         RETURN_THROWS();
     }
 

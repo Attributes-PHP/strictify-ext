@@ -59,7 +59,7 @@ echo call('signup', ['form' => ['email' => 'a@b.c']], ['mailer' => $mailer]), "\
 
 Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or a `Container`), then the next positional dependency. The [call() reference](/call/#dependencies) lists the rules for internal functions, optional and required parameters, and variadic targets.
 
-A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself. A `#[Depends(cache: true)]` factory runs once per request: every later injection of the same closure reuses the value it returned, and `Depends::clearCache()` drops those values.
+A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself. Every parameter of a factory names a definition of the same `$dependencies`, so a factory builds its service from the other definitions; a parameter without a definition keeps its declared default. A `#[Depends(cache: true)]` factory runs once per run: every later injection of the same closure reuses the value it returned, and `Depends::clearCache()` drops those values.
 
 The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
 
@@ -85,6 +85,47 @@ echo call('registerUser', ['name' => 'Andre'], ['id' => #[Depends] fn (): int =>
 // untagged: the closure itself is the value
 $strategy = fn (): int => 20;
 echo call('chooseStrategy', [], ['strategy' => $strategy]) === $strategy ? 'same closure' : 'not the closure', "\n"; // same closure
+```
+
+The parameters of a factory name the definitions it builds from, so a service is wired without reaching into the container:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\Depends;
+use function Attributes\Strictify\call;
+
+function buildGreeting(string $message): string
+{
+    return $message;
+}
+
+echo call('buildGreeting', [], [
+    'message' => #[Depends] fn (string $greeting): string => strtoupper($greeting),
+    'greeting' => 'hello',
+]), "\n"; // HELLO
+```
+
+`#[Depends]` also marks a parameter of the callable, where its `cache` flag belongs to that injection rather than to the definition. A marked parameter without the flag resolves a value of its own every time; with it, the value is filed under the parameter's field name for the run:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\Depends;
+use Attributes\Strictify\Fields\Alias;
+use function Attributes\Strictify\call;
+
+function greetTwice(#[Depends] string $name, #[Depends(cache: true)] #[Alias('name')] string $cached): string
+{
+    return "{$name}/{$cached}";
+}
+
+$builds = 0;
+$factory = #[Depends] function () use (&$builds): string {
+    return 'v' . ++$builds;
+};
+
+echo call('greetTwice', [], ['name' => $factory]), "\n"; // v1/v2
 ```
 
 A missing value for an optional parameter lets the engine apply its default:

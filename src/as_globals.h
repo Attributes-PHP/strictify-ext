@@ -27,7 +27,7 @@ uint32_t validation_depth_limit;
  * from the caller's argument, which outlives the run. */
 zval *dependencies;
 /* The values #[Depends(cache: true)] factories returned, keyed by the factory
- * closure, so each one is built once per request. */
+ * closure, so each one is built once per run. */
 HashTable *as_depends_cache;
 ZEND_END_MODULE_GLOBALS(strictify)
 

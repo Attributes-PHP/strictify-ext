@@ -11,7 +11,31 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `#[Depends]` takes a `cache` flag, `false` by default. A `#[Depends(cache: true)]` factory runs once per request, and every later injection of the same closure reuses the value it returned. `Depends::clearCache()` drops the cached values, so the next injection builds them again.
+- `#[Depends]` is a parameter attribute too. `#[Depends(cache: true)]` on a parameter files the value it resolved under the parameter's field name, so a later injection of that id in the run reuses it instead of calling the factory again; a parameter marked `#[Depends]` alone keeps a value of its own. An `#[Alias]` lets two parameters read one definition while only one of them caches it.
+
+  ```php
+  function helloWorld(#[Depends] $name, #[Depends(cache: true)] #[Alias('name')] $cached) {}
+
+  call('helloWorld', [], ['name' => #[Depends] fn (): int => random_int(1, 99)]);
+  // $name builds a value, $cached builds one and keeps it for the rest of the run
+  ```
+
+  The values live for one run, like a `#[Depends(cache: true)]` factory, and `Depends::clearCache()` drops them.
+
+- A `#[Depends]` factory declares the definitions it needs as its parameters. Each parameter name is an id of the same `$dependencies`, so a factory builds its service from the other definitions instead of reaching into the container. An `#[Alias]` names the definition when the id is not a valid parameter name, and a parameter the dependencies hold no definition for keeps its declared default.
+
+  ```php
+  $container = new Container([
+      'dsn' => 'pdo:sqlite::memory:',
+      'db' => #[Depends] fn (string $dsn): PDO => new PDO($dsn),
+  ]);
+
+  call('ship', [], $container); // the 'db' factory receives $dsn
+  ```
+
+  A required parameter without a definition is an `InvalidBaseModelException`, and a parameter taken by reference is rejected. The container is handed the `ReflectionParameter` of the factory parameter it resolves, so a subclass can route it with a marker of its own.
+
+- `#[Depends]` takes a `cache` flag, `false` by default. A `#[Depends(cache: true)]` factory runs once per `call()` run, and every later injection of the same closure in that run reuses the value it returned. A later run builds it again, since the value belongs to the `$dependencies` it was built from. `Depends::clearCache()` drops the cached values, so the next injection builds them again.
 
   ```php
   $container = new Container(['mailer' => #[Depends(cache: true)] fn (): Mailer => new Mailer()]);

@@ -29,7 +29,7 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | `$function` | `string\|callable` | The function name or callable to invoke. |
 | `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
 | `$dependencies` | `array\|Container` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) is asked for the declaration behind every parameter it serves. |
-| `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
+| `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest, and how deep `#[Depends]` factories may resolve each other, before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
 
 ## Model hydration
 
@@ -147,7 +147,9 @@ Non-model parameters take a `$params` entry named after their field name, the ne
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
-- A factory tagged `#[Depends(cache: true)]` runs once per request: every later injection of the same closure reuses the value it returned. The flag defaults to `false`, so an untagged factory runs for every parameter that takes it. `Depends::clearCache()` drops the cached values, so the next injection calls the factory again.
+- Every parameter of a factory names a definition of the same `$dependencies`, resolved the way a parameter of the callable is: the definition's value is handed over as it is, a built definition included, and an `#[Alias]` names the definition when the id is not a valid parameter name (`#[Alias('db.read')]`). A parameter the dependencies hold no definition for keeps its declared default, a required one without a definition is an `InvalidBaseModelException`, and a parameter taken by reference is rejected. A variadic parameter receives nothing.
+- A factory tagged `#[Depends(cache: true)]` runs once per run: every later injection of the same closure reuses the value it returned. The flag defaults to `false`, so an untagged factory runs for every parameter that takes it. `Depends::clearCache()` drops the cached values, so the next injection calls the factory again.
+- A parameter marked `#[Depends]` takes its value from `$dependencies`, and `#[Depends(cache: true)]` files the value it resolved under the parameter's field name for the run: a later injection of that id reuses it instead of calling the factory again. The flag belongs to the injection, so an `#[Alias]` lets two parameters read one definition while only one of them caches it.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter is a field error, like any other failure of that parameter: `call(fn (int $id) => $id, [])` throws a `ValidationException` with `['id' => ['Field is required']]`. It uses the `required` catalogue key, so an `ErrorTranslator` translates it with the rest.
 - Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
@@ -165,6 +167,61 @@ call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']], ['id' => #[De
 // untagged: the closure itself is the value
 call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]);
 // $notifier = the Closure
+```
+
+A factory declares what it needs as parameters, so a definition builds a service from the other definitions instead of reaching into the container:
+
+```php
+<?php
+use Attributes\Strictify\Depends;
+
+call(
+    'registerUser',
+    ['user' => ['age' => 30, 'name' => 'Andre']],
+    [
+        'id' => #[Depends] fn (string $tenant): int => strlen($tenant),
+        'tenant' => 'acme',
+    ],
+);
+// $id = 4
+```
+
+A definition shared by several factories is built once per run when it is marked `cache: true`, so two services can consume the same expensive query:
+
+```php
+<?php
+use Attributes\Strictify\Container;
+use Attributes\Strictify\Depends;
+
+$container = new Container([
+    'dsn' => 'pdo:sqlite::memory:',
+    'db' => #[Depends] fn (string $dsn): PDO => new PDO($dsn),
+    'rows' => #[Depends(cache: true)] fn (PDO $db): array => $db->query('SELECT id FROM users')->fetchAll(),
+    'repo' => #[Depends] fn (array $rows): Repo => new Repo($rows),
+    'report' => #[Depends] fn (array $rows): Report => new Report($rows),
+]);
+
+call('ship', [], $container); // 'rows' runs once for both factories
+```
+
+The marker works on a parameter too, which puts the cache flag at the injection point instead of the definition:
+
+```php
+<?php
+use Attributes\Strictify\Depends;
+use Attributes\Strictify\Fields\Alias;
+
+function helloWorld(#[Depends] $name, #[Depends(cache: true)] #[Alias('name')] $cached) {}
+
+$builds = 0;
+$factory = #[Depends] function () use (&$builds): int {
+    return ++$builds;
+};
+
+call('helloWorld', [], ['name' => $factory]);
+// $name = 1: no flag, so the factory runs for this parameter
+// $cached = 2: it builds once and files the value under "name", so the next
+// injection of "name" in this run reuses it
 ```
 
 ## Containers

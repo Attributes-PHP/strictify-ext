@@ -24,14 +24,25 @@ void as_register_Depends_class(void);
 
 /*
  * A dependency holding a #[Depends] closure is a factory: it is called and its
- * result is injected. A #[Depends(cache: true)] factory is called once per
- * request: later injections of the same closure reuse the value it returned.
- * Any other value, an untagged closure included, is injected as it is: the
- * closure is the value.
+ * result is injected. Each declared parameter of the factory names a
+ * definition of $source, the dependencies the value was found in, and a
+ * parameter the source does not hold keeps its declared default. A
+ * #[Depends(cache: true)] factory is called once per run: later injections of
+ * the same closure reuse the value it returned. Any other value, an untagged
+ * closure included, is injected as it is: the closure is the value.
  */
-bool as_dependency_value(zval *value, zval *out);
+bool as_dependency_value(zval *value, zval *source, zval *out);
 
-/* Drops the values the cached factories returned, at request shutdown */
+/*
+ * A parameter marked #[Depends(cache: true)] keeps the value it resolved under
+ * its id, so the later injections of that id reuse it while the run lasts. A
+ * parameter marked #[Depends] alone resolves a value of its own every time.
+ */
+bool as_parameter_caches(const zend_function *function, uint32_t index);
+bool as_depends_value_fetch(zend_string *id, zval *out);
+void as_depends_value_store(zend_string *id, zval *value);
+
+/* Drops the values the cached factories returned, at each run start and at request shutdown */
 void as_clear_depends_cache(void);
 
 #endif /* AS_DEPENDS_H */

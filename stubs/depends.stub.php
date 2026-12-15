@@ -2,8 +2,8 @@
 /** @generate-class-entries */
 
 namespace Attributes\Strictify {
-   // Attribute::TARGET_FUNCTION | Attribute::TARGET_METHOD
-   #[\Attribute(\Attribute::TARGET_FUNCTION | \Attribute::TARGET_METHOD)]
+   // Attribute::TARGET_FUNCTION | Attribute::TARGET_METHOD | Attribute::TARGET_PARAMETER
+   #[\Attribute(\Attribute::TARGET_FUNCTION | \Attribute::TARGET_METHOD | \Attribute::TARGET_PARAMETER)]
    readonly class Depends {
       public bool $cache;
 
