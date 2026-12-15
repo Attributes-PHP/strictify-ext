@@ -147,6 +147,7 @@ Non-model parameters take a `$params` entry named after their field name, the ne
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
+- A factory tagged `#[Depends(cache: true)]` runs once per request: every later injection of the same closure reuses the value it returned. The flag defaults to `false`, so an untagged factory runs for every parameter that takes it.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter is a field error, like any other failure of that parameter: `call(fn (int $id) => $id, [])` throws a `ValidationException` with `['id' => ['Field is required']]`. It uses the `required` catalogue key, so an `ErrorTranslator` translates it with the rest.
 - Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.

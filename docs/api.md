@@ -144,6 +144,18 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 - Attribute: yes
 
+**Properties**
+
+| Property | Default |
+| -------- | ------- |
+| `public bool $cache` | — |
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __construct(bool $cache = false)` |
+
 ## `Attributes\Strictify\Exceptions`
 
 ### `Attributes\Strictify\Exceptions\StrictifyThrowable` — interface extends `\Throwable`

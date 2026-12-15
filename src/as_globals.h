@@ -26,6 +26,9 @@ uint32_t validation_depth_limit;
  * for their duration so nested models reach the same definitions. Borrowed
  * from the caller's argument, which outlives the run. */
 zval *dependencies;
+/* The values #[Depends(cache: true)] factories returned, keyed by the factory
+ * closure, so each one is built once per request. */
+HashTable *as_depends_cache;
 ZEND_END_MODULE_GLOBALS(strictify)
 
 #define AS_G(v) ZEND_MODULE_GLOBALS_ACCESSOR(strictify, v)

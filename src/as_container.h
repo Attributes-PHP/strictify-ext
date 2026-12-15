@@ -64,10 +64,15 @@ bool as_reflection_property(zend_class_entry *ce, zend_string *name, zval *out);
 
 /*
  * A dependency holding a #[Depends] closure is a factory: it is called and its
- * result is injected. Any other value, an untagged closure included, is
- * injected as it is: the closure is the value.
+ * result is injected. A #[Depends(cache: true)] factory is called once per
+ * request: later injections of the same closure reuse the value it returned.
+ * Any other value, an untagged closure included, is injected as it is: the
+ * closure is the value.
  */
 bool as_dependency_value(zval *value, zval *out);
+
+/* Drops the values the cached factories returned, at request shutdown */
+void as_clear_depends_cache(void);
 
 /*
  * Applies a $dependencies argument for the duration of one validate()/call()
