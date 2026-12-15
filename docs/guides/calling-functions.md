@@ -124,6 +124,13 @@ $factory = function () use (&$builds): string {
 };
 
 echo call('greetTwice', [], ['name' => $factory]), "\n"; // v1/v1
+
+// the filed values belong to the run, so the next call builds again
+$anotherFactory = function () use (&$builds): string {
+    return 'v' . ++$builds;
+};
+
+echo call('greetTwice', [], ['name' => $anotherFactory]), "\n"; // v2/v2
 ```
 
 A `BaseModel` property takes the marker as well, and is built the same way when the payload leaves it out. The [call() reference](/call/#containers) shows the property side.

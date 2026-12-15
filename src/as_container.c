@@ -191,7 +191,6 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
 
     const bool depends = as_property_depends(field->prop);
     const bool caches = depends && as_property_caches(field->prop);
-
     if (caches && as_depends_value_fetch(field->name, out)) {
         return AS_CONTAINER_FOUND;
     }
@@ -225,11 +224,11 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
         if (result != AS_CONTAINER_FOUND) {
             return result;
         }
-    }
 
-    if (!depends) {
-        ZVAL_COPY_VALUE(out, &definition);
-        return AS_CONTAINER_FOUND;
+        if (!depends) {
+            ZVAL_COPY_VALUE(out, &definition);
+            return AS_CONTAINER_FOUND;
+        }
     }
 
     if (!as_dependency_build(&definition, container, "property", field->name, out)) {

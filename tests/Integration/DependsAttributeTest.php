@@ -133,6 +133,21 @@ it('reuses the value an unmarked point of the field built', function () {
     expect(call(depends_mixed_target(...), [], ['one' => $factory]))->toBe([1, 1]);
 });
 
+it('builds again in a later run with another factory', function () {
+    $builds = 0;
+    $factory = function () use (&$builds): string {
+        return 'v' . ++$builds;
+    };
+
+    expect(call(depends_named_target(...), [], ['name' => $factory]))->toBe('v1/v1');
+
+    $another = function () use (&$builds): string {
+        return 'v' . ++$builds;
+    };
+
+    expect(call(depends_named_target(...), [], ['name' => $another]))->toBe('v2/v2');
+});
+
 it('keeps the cached field for one run', function () {
     $calls = 0;
     $factory = function () use (&$calls): int {
@@ -238,6 +253,11 @@ function depends_repeated_target(#[Depends] int $one, #[Depends] #[Alias('one')]
 function depends_mixed_target(#[Depends] int $one, #[Depends(cache: true)] #[Alias('one')] int $two): array
 {
     return [$one, $two];
+}
+
+function depends_named_target(#[Depends] string $name, #[Depends(cache: true)] #[Alias('name')] string $cached): string
+{
+    return "{$name}/{$cached}";
 }
 
 function depends_model_target(array $payload): DependsMarkedModel
