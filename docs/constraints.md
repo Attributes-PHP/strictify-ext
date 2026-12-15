@@ -30,7 +30,6 @@ The same attributes declared on a parameter of a [`call()`](/call/#parameter-con
 Attribute constructor arguments are type-checked at construction: an argument the constructor signature rejects (`#[Between('a', 'b')]`) throws an `InvalidBaseModelException`. Arguments that satisfy the signature but can never behave usefully throw the same exception — see below.
 
 ## Malformed constraint arguments
-
 A constraint whose declared arguments make it unsatisfiable, or silently turn it into a no-op, is a malformed model definition: `validate()` throws an `InvalidBaseModelException` naming the attribute, the model class and the property, and keeps throwing on every call until the attribute is fixed. The same argument on a `call()` parameter names the callable and the parameter instead: `Attribute "..." on parameter $age of withdraw(): ...`.
 
 ```php
@@ -62,7 +61,6 @@ Degenerate-but-satisfiable arguments are accepted: `Between(5, 5)`, `Between(-IN
 Because the rule runs during the field's first compile, the check is per model class: the `InvalidBaseModelException` fires even when the payload has no value for the property, and it never caches a partial result.
 
 ## Constraint and type-hint compatibility
-
 A constraint runs on the value the property's type hint produced, so a pair that cannot overlap is a malformed model definition too: the rule would fail every input.
 
 ```php
@@ -90,7 +88,6 @@ validate(['id' => 1], new User());
 The rule compares types, not values: a hint only has to be able to produce one of the accepted types, so `#[Max(10)] public string|int $count` stays legal while `#[Max(10)] public string $count` does not. A nullable hint is checked on its non-`null` part, so `?string` behaves like `string` (`null` skips every constraint). `mixed`, untyped properties and userland constraints are never rejected: the first two accept every value, and a userland `validate()` decides what it accepts. `#[Union]` keeps its own rules, since its arms are the declaration: it may not sit on an array-only hint and must repeat a native union hint.
 
 ## Built-in constraints at a glance
-
 All built-ins live in `Attributes\Strictify\Fields\Constraints` and may be declared on properties and parameters. Each one applies only to the type hints whose values it can check — see [constraint and type-hint compatibility](#constraint-and-type-hint-compatibility).
 
 | Attribute | Category | Constructor | Fails when |
@@ -137,11 +134,9 @@ All built-ins live in `Attributes\Strictify\Fields\Constraints` and may be decla
 Named constructor arguments work everywhere: `#[Size(min: 3)]` validates only the lower bound, `#[DateTime(timezone: 'Europe/London')]` parses in that timezone.
 
 ## String constraints
-
 One section per built-in constraint, covering every scenario of that constraint. All examples assume `use Attributes\Strictify\BaseModel;` and the constraint class imported from `Attributes\Strictify\Fields\Constraints`.
 
 ### `AlphaDash`
-
 Letters, numbers, dashes and underscores only.
 
 ```php
@@ -156,7 +151,6 @@ class Profile extends BaseModel
 Passes: `'user-1_name'`, `'A1b2C3'`, `''`. Fails: `'user name'` (space), `'user.name'` (dot), `'héllo'`, and any non-string value.
 
 ### `Ascii`
-
 7-bit ASCII bytes (0x00-0x7F) only.
 
 ```php
@@ -171,7 +165,6 @@ class Label extends BaseModel
 Passes: `'plain text'`, `''`, `"tabs\tand\nnewlines"`. Fails: `'héllo'` (UTF-8 bytes above 0x7F), `'em—dash'`, and any non-string value.
 
 ### `Regex`
-
 `preg_match` semantics: a partial match passes.
 
 ```php
@@ -191,7 +184,6 @@ Passes: `'user-name'`, `'bbbaaabb'` (partial match). Fails: `'User Name'`, `'bbb
 The pattern is validated when the property's field is compiled, so a typo surfaces as an `InvalidBaseModelException` naming the attribute, the model and the property — never as a PHP warning. Supported modifiers are `i`, `m`, `s`, `x`, `A`, `D`, `U`, `J`, `n`, `u` and `r`; `S` and `X` are accepted no-ops. See [malformed constraint arguments](#malformed-constraint-arguments).
 
 ### `StartsWith`
-
 The string must start with one of the declared values; numeric values match by their string representation.
 
 ```php
@@ -209,7 +201,6 @@ class Link extends BaseModel
 Passes: `'https://example.com'`, `'4242'`. Fails: `'http://example.com'`, `'142'`, prefixes longer than the value, and non-string values.
 
 ### `EndsWith`
-
 The string must end with one of the declared values; numeric values match by their string representation.
 
 ```php
@@ -227,7 +218,6 @@ class Contact extends BaseModel
 Passes: `'andre@example.com'`, `'answer 42'`. Fails: `'andre@example.org'`, `'answer 43'`, suffixes longer than the value, and non-string values.
 
 ### `Ulid`
-
 Exactly 26 Crockford base32 characters, either letter case. A ULID encodes 128 bits, so the first character is limited to `0`-`7`: a larger first character overflows the range.
 
 ```php
@@ -242,7 +232,6 @@ class Event extends BaseModel
 Passes: `'01ARZ3NDEKTSV4RRFFQ69G5FAV'`, `'01arz3ndektsv4rrffq69g5fav'`. Fails: wrong length (25 or 27 chars), the letters `I`, `L`, `O`, `U` in either case, a first character above `7` (`'Z1ARZ3NDEKTSV4RRFFQ69G5FAV'`), `''`, any other character, and non-string values.
 
 ### `Uuid`
-
 Canonical 8-4-4-4-12 hexadecimal UUID, either letter case.
 
 ```php
@@ -256,10 +245,127 @@ class Request extends BaseModel
 
 Passes: `'123e4567-e89b-12d3-a456-426614174000'`, `'123E4567-E89B-12D3-A456-426614174000'`. Fails: wrong length, a dash in the wrong position, a non-hex character, and non-string values.
 
+### `Alnum`
+The string contains characters other than letters, numbers and `$extra`. Constructor: `(string $extra = '')`. Non-string values fail.
+
+```php
+<?php
+class Username extends BaseModel
+{
+    #[Alnum] // 'abc123' and '' pass, 'abc-123' fails
+    public string $plain;
+
+    #[Alnum(extra: '-_')] // 'abc-123' passes with the extra characters declared
+    public string $slug;
+}
+```
+
+Passes: `abc123`, `ABC`, `''`. Fails: `abc-123`, `a b`.
+
+### `Alpha`
+The string contains non-letter characters (beyond `$extra`). Constructor: `(string $extra = '')`. Non-string values fail.
+
+```php
+<?php
+class Name extends BaseModel
+{
+    #[Alpha] // 'ABCdef' and '' pass, 'a b' fails
+    public string $plain;
+
+    #[Alpha(extra: ' ')] // 'a b' passes with the space declared
+    public string $withSpaces;
+}
+```
+
+Passes: `abc`, `ABCdef`, `''`. Fails: `abc1`, `a b`.
+
+### `Digit`
+The string is empty or contains non-digit characters. Constructor: `()`. Non-string values fail.
+
+```php
+<?php
+class Quantity extends BaseModel
+{
+    #[Digit] // '0123456789' and '42' pass, '12a' fails
+    public string $value;
+}
+```
+
+Passes: `0123456789`, `42`. Fails: `12a`, `''` (empty).
+
+### `Xdigit`
+The string is empty or contains non-hexadecimal characters. Constructor: `()`. Non-string values fail.
+
+```php
+<?php
+class Color extends BaseModel
+{
+    #[Xdigit] // '0aF9' and 'FF' pass, '0g' fails
+    public string $value;
+}
+```
+
+Passes: `0aF9`, `FF`. Fails: `0g`, `''` (empty).
+
+### `Slug`
+The string is not a lowercase slug (`hello-world-2`). Constructor: `()`. Non-string values fail.
+
+```php
+<?php
+class Post extends BaseModel
+{
+    #[Slug] // 'hello-world', 'php8', 'a' pass; 'Hello' fails
+    public string $value;
+}
+```
+
+Passes: `hello-world`, `php8`, `a`. Fails: `Hello` (uppercase), `-lead`, `trail-`, `a__b`.
+
+### `Base64`
+The string is not valid base64 (length a multiple of 4, padding only at the end). Constructor: `()`. Non-string values fail.
+
+```php
+<?php
+class Blob extends BaseModel
+{
+    #[Base64] // 'aGVsbG8=' and '' pass, 'aGVsbG8' fails
+    public string $value;
+}
+```
+
+Passes: `aGVsbG8=`, `AAAA`, `''`. Fails: `aGVsbG8` (length not a multiple of 4), `aGVsbG8===` (padding), `a b=`.
+
+### `Json`
+The string is not valid JSON. Constructor: `()`. Non-string values fail.
+
+```php
+<?php
+class Payload extends BaseModel
+{
+    #[Json] // '{"a":1}', '[1,2,3]', '"str"', '42' pass; '{invalid}' fails
+    public string $value;
+}
+```
+
+Passes: `{"a":1}`, `[1,2,3]`, `"str"`, `null`, `42`. Fails: `{invalid}`, `[1,`. Nesting is checked with `json_decode`'s default depth of 512 levels, so a document nested deeper fails as `Must be valid JSON`.
+
+### `HexRgbColor`
+The string is not a hex RGB(A) color (`#fff`, `#ff0080`). Constructor: `()`. Non-string values fail.
+
+```php
+<?php
+class Theme extends BaseModel
+{
+    #[HexRgbColor] // '#fff', '#FFFFFF', '#ffff' (RGBA shorthand) and '#ff000080' pass; '#ggg' fails
+    public string $value;
+}
+```
+
+Passes: `#fff`, `#ffff` (4-digit RGBA shorthand), `#FFFFFF` (6-digit), `#ff000080` (8-digit, alpha). Fails: `#ff` (two digits), `#fffff` (five), `fff` (no leading `#`), `#ggg` (non-hex).
+
 ## Numeric constraints
 
 ### `Between`
-
 Inclusive numeric range; works for `int` and `float`.
 
 ```php
@@ -277,7 +383,6 @@ class User extends BaseModel
 Passes: `18`, `99`, `1.5`. Fails: `17`, `100`, `3.0` against the float range, and any non-numeric value.
 
 ### `Max`
-
 Inclusive numeric upper bound.
 
 ```php
@@ -292,7 +397,6 @@ class Score extends BaseModel
 Passes: `100`, `-5`. Fails: `101` and non-numeric values.
 
 ### `Min`
-
 Inclusive numeric lower bound.
 
 ```php
@@ -307,7 +411,6 @@ class Cart extends BaseModel
 Passes: `1`, `42`. Fails: `0` and non-numeric values.
 
 ### `MultipleOf`
-
 Integer modulo for int pairs, `fmod` with a small tolerance for float pairs.
 
 ```php
@@ -327,10 +430,79 @@ class Pack extends BaseModel
 
 Passes: `20`, `0.3`. Fails: `21`, `0.35`, and non-numeric values. The divisor may be negative — `MultipleOf(-5)` accepts `-10` — and only `0` is a multiple of `0`, for the integer `0` and the float `0.0` alike.
 
+### `Even`
+The number is not even. Constructor: `()`. Non-numeric values fail.
+
+```php
+<?php
+class Counter extends BaseModel
+{
+    #[Even] // 2 and -4 pass, 3 fails
+    public int|float $value;
+}
+```
+
+Passes: `2`, `0`, `-4`. Fails: `3`, `2.5`, and non-numeric values.
+
+### `Odd`
+The number is not odd. Constructor: `()`. Non-numeric values fail.
+
+```php
+<?php
+class Ticket extends BaseModel
+{
+    #[Odd] // 3 and -1 pass, 2 fails
+    public int|float $value;
+}
+```
+
+Passes: `3`, `1`, `-1`. Fails: `2`, `0`, `3.5`, and non-numeric values.
+
+### `Positive`
+The number is not greater than zero. Constructor: `()`. Non-numeric values fail.
+
+```php
+<?php
+class Balance extends BaseModel
+{
+    #[Positive] // 1 and 0.5 pass, 0 and -1 fail
+    public int|float $value;
+}
+```
+
+Passes: `1`, `0.5`. Fails: `0`, `-1`, and non-numeric values.
+
+### `Negative`
+The number is not less than zero. Constructor: `()`. Non-numeric values fail.
+
+```php
+<?php
+class Debt extends BaseModel
+{
+    #[Negative] // -1 and -0.5 pass, 0 and 1 fail
+    public int|float $value;
+}
+```
+
+Passes: `-1`, `-0.5`. Fails: `0`, `1`, and non-numeric values.
+
+### `PrimeNumber`
+The integer is not prime. Constructor: `()`. Non-numeric values fail.
+
+```php
+<?php
+class Divisor extends BaseModel
+{
+    #[PrimeNumber] // 2 and 97 pass, 1 and 9 fail
+    public int|float $value;
+}
+```
+
+Passes: `2`, `97`, `7919`. Fails: `0`, `1`, `4`, `9` (3 × 3), `-7`, and the numeric string `'7'`.
+
 ## Membership constraints
 
 ### `In`
-
 Strict membership in the declared values.
 
 ```php
@@ -348,7 +520,6 @@ class Grade extends BaseModel
 Passes: `'b'`, `1`, `true`. Fails: `'d'`, `'1'` (strict: not the integer `1`), and any value identical to none of the declared values.
 
 ### `Contains`
-
 Arrays and strings are both supported; every declared value must be present.
 
 ```php
@@ -369,10 +540,23 @@ Passes: `['php', 'dev', 'oss']`, `['dev', 'php']`, `'see example.com'`. Fails: `
 
 When one match out of several is enough, use [`ContainsAny`](#containsany) — it is the same check with the "at least one" quantifier, and reports `Must contain at least one of: ...`.
 
+### `ContainsAny`
+At least one of the declared values must be present, in an array or as a substring of a string. Constructor: `(string\|int\|float ...$values, at least one)`.
+
+```php
+<?php
+class Model extends BaseModel
+{
+    #[ContainsAny('x', 'y')] // ['y'], [1, 'y'] and 'say hello' pass
+    public array|string $value;
+}
+```
+
+Passes: `['y']`, `[1, 'y']`, `'say hello'`. Fails: `['a', 'b']`, `'nope'`, and any non-array, non-string value such as `42`.
+
 ## Size
 
 ### `Size`
-
 String length in bytes or array element count, within inclusive bounds; either bound may be omitted.
 
 ```php
@@ -398,7 +582,6 @@ Passes: `'andre'`, `'abc'`, `['a']`, `[]` with a max-only bound. Fails: `'ab'`, 
 ## Date and time
 
 ### `DateTime`
-
 Parses in the declared format and timezone; `DateTimeInterface` instances pass as-is.
 
 ```php
@@ -424,7 +607,6 @@ Passes: `'1994-01-01'`, a `DateTimeInterface` instance, `'2024-03-01T10:00:00+00
 ## Format and network constraints
 
 ### `Email`
-
 A valid email address, optionally restricted to a domain or a list of domains. Constructor: `(?string|array $domain = null)`.
 
 ```php
@@ -448,7 +630,6 @@ class Contact extends BaseModel
 Passes: `andre@example.com`, `a.b+tag@sub.domain.co`. Fails: `not-an-email`, `missing@tld`, `@example.com`, `a b@example.com`, and — with `$domain` declared — `andre@gmail.com` (`Must be an email address on an allowed domain: 'example.com'`) or `andre@mail.example.com`.
 
 ### `Url`
-
 An absolute URL with a scheme, optionally restricted to a protocol and a host. Constructor: `(?string|array $protocol = null, ?string|array $domain = null)`.
 
 ```php
@@ -472,7 +653,6 @@ class Link extends BaseModel
 Passes: any absolute URL with a scheme — `https://example.com/path?q=1`, `http://localhost:8080`, `ftp://files.example.com/x`. Fails: `example.com` (no scheme), `https://` (no host), `://no-scheme`, `https://exa mple.com`, and — with the arguments declared — `http://example.com` under `protocol: 'https'` (`Must be a URL using an allowed protocol: 'https'`) or `https://gmail.com` under `domain: 'example.com'` (`Must be a URL on an allowed domain: 'example.com'`).
 
 ### `Domain`
-
 The string is not a valid domain name. Constructor: `()`.
 
 ```php
@@ -487,7 +667,6 @@ class Site extends BaseModel
 Passes: `example.com`, `sub.domain.co.uk`, `a-b.io`. Fails: `-bad.com` (leading dash), `example` (no TLD), `example.c` (one-letter TLD), `exa mple.com`.
 
 ### `Ip`
-
 The string is not an IP address (`v4`/`v6` restricts the family). Constructor: `(?string $version = null)`.
 
 ```php
@@ -508,7 +687,6 @@ class Request extends BaseModel
 Passes: any IPv4 or IPv6 literal (`192.168.0.1`, `::1`, `2001:db8::ff00:42:8329`). Fails: `256.1.1.1` (octet above 255), `1.2.3` (incomplete), `hello`. With `version: 'v4'`/`'v6'` the other family fails too. The error names the family the attribute asked for: `Ip('v4')` reports `Must be a valid IPv4 address`, `Ip('v6')` reports `Must be a valid IPv6 address`, and a bare `#[Ip]` keeps `Must be a valid IP address`.
 
 ### `Iban`
-
 The string is not a valid IBAN (mod-97 checksum). Constructor: `()`.
 
 ```php
@@ -523,7 +701,6 @@ class BankAccount extends BaseModel
 Passes: `DE89370400440532013000`, `GB29NWBK60161331926819`, and the lowercase form of either (`de89370400440532013000`). Fails: `DE89370400440532013001` (mod-97 checksum), `XX00123` (no such country code), `DE89 3704` (spaces).
 
 ### `Isbn`
-
 The string is not a valid ISBN-10 or ISBN-13. Constructor: `()`.
 
 ```php
@@ -538,7 +715,6 @@ class Book extends BaseModel
 Passes: ISBN-10 (`0-306-40615-2`) and ISBN-13 (`978-0-13-468599-1`, `9783161484100`), with or without dashes. Fails: `0-306-40615-3` (bad check digit), `12345` (too short), `97831614841XX`.
 
 ### `CreditCard`
-
 The string is not a 12-19 digit number passing the Luhn check. Constructor: `()`.
 
 ```php
@@ -553,7 +729,6 @@ class Card extends BaseModel
 Passes: 12-19 digits, spaces or dashes allowed, Luhn check — `4111 1111 1111 1111`, `5500-0000-0000-0004`, `378282246310005`. Fails: `4111 1111 1111 1112` (Luhn), `1234` (too short), `abcd` (non-digits).
 
 ### `Version`
-
 The string is not a semantic version (`1.2.3`, `v2.0.0-rc.1+build`). Constructor: `()`.
 
 ```php
@@ -568,7 +743,6 @@ class Release extends BaseModel
 Passes: full semantic versions — `1.0.0`, `v2.3.1`, `1.0.0-rc.1+build.5`. Fails: `1.0` (missing patch), `01.2.3` (leading zero), `1.0.0-` (empty pre-release), `latest`.
 
 ### `MacAddress`
-
 The string is not a MAC address (`00:1A:2B:3C:4D:5E`). Constructor: `()`.
 
 ```php
@@ -582,230 +756,7 @@ class Device extends BaseModel
 
 Passes: six hex pairs separated by `:` or `-`, either letter case — `00:1A:2B:3C:4D:5E`, `00-1a-2b-3c-4d-5e`. Fails: `00:1A:2B:3C:4D` (five pairs), `001A2B3C4D5E` (no separators), `zz:1a:2b:3c:4d:5e` (non-hex).
 
-## More string constraints
-
-### `Alnum`
-
-The string contains characters other than letters, numbers and `$extra`. Constructor: `(string $extra = '')`. Non-string values fail.
-
-```php
-<?php
-class Username extends BaseModel
-{
-    #[Alnum] // 'abc123' and '' pass, 'abc-123' fails
-    public string $plain;
-
-    #[Alnum(extra: '-_')] // 'abc-123' passes with the extra characters declared
-    public string $slug;
-}
-```
-
-Passes: `abc123`, `ABC`, `''`. Fails: `abc-123`, `a b`.
-
-### `Alpha`
-
-The string contains non-letter characters (beyond `$extra`). Constructor: `(string $extra = '')`. Non-string values fail.
-
-```php
-<?php
-class Name extends BaseModel
-{
-    #[Alpha] // 'ABCdef' and '' pass, 'a b' fails
-    public string $plain;
-
-    #[Alpha(extra: ' ')] // 'a b' passes with the space declared
-    public string $withSpaces;
-}
-```
-
-Passes: `abc`, `ABCdef`, `''`. Fails: `abc1`, `a b`.
-
-### `Digit`
-
-The string is empty or contains non-digit characters. Constructor: `()`. Non-string values fail.
-
-```php
-<?php
-class Quantity extends BaseModel
-{
-    #[Digit] // '0123456789' and '42' pass, '12a' fails
-    public string $value;
-}
-```
-
-Passes: `0123456789`, `42`. Fails: `12a`, `''` (empty).
-
-### `Xdigit`
-
-The string is empty or contains non-hexadecimal characters. Constructor: `()`. Non-string values fail.
-
-```php
-<?php
-class Color extends BaseModel
-{
-    #[Xdigit] // '0aF9' and 'FF' pass, '0g' fails
-    public string $value;
-}
-```
-
-Passes: `0aF9`, `FF`. Fails: `0g`, `''` (empty).
-
-### `Slug`
-
-The string is not a lowercase slug (`hello-world-2`). Constructor: `()`. Non-string values fail.
-
-```php
-<?php
-class Post extends BaseModel
-{
-    #[Slug] // 'hello-world', 'php8', 'a' pass; 'Hello' fails
-    public string $value;
-}
-```
-
-Passes: `hello-world`, `php8`, `a`. Fails: `Hello` (uppercase), `-lead`, `trail-`, `a__b`.
-
-### `Base64`
-
-The string is not valid base64 (length a multiple of 4, padding only at the end). Constructor: `()`. Non-string values fail.
-
-```php
-<?php
-class Blob extends BaseModel
-{
-    #[Base64] // 'aGVsbG8=' and '' pass, 'aGVsbG8' fails
-    public string $value;
-}
-```
-
-Passes: `aGVsbG8=`, `AAAA`, `''`. Fails: `aGVsbG8` (length not a multiple of 4), `aGVsbG8===` (padding), `a b=`.
-
-### `Json`
-
-The string is not valid JSON. Constructor: `()`. Non-string values fail.
-
-```php
-<?php
-class Payload extends BaseModel
-{
-    #[Json] // '{"a":1}', '[1,2,3]', '"str"', '42' pass; '{invalid}' fails
-    public string $value;
-}
-```
-
-Passes: `{"a":1}`, `[1,2,3]`, `"str"`, `null`, `42`. Fails: `{invalid}`, `[1,`. Nesting is checked with `json_decode`'s default depth of 512 levels, so a document nested deeper fails as `Must be valid JSON`.
-
-### `HexRgbColor`
-
-The string is not a hex RGB(A) color (`#fff`, `#ff0080`). Constructor: `()`. Non-string values fail.
-
-```php
-<?php
-class Theme extends BaseModel
-{
-    #[HexRgbColor] // '#fff', '#FFFFFF', '#ffff' (RGBA shorthand) and '#ff000080' pass; '#ggg' fails
-    public string $value;
-}
-```
-
-Passes: `#fff`, `#ffff` (4-digit RGBA shorthand), `#FFFFFF` (6-digit), `#ff000080` (8-digit, alpha). Fails: `#ff` (two digits), `#fffff` (five), `fff` (no leading `#`), `#ggg` (non-hex).
-
-## More numeric constraints
-
-### `Even`
-
-The number is not even. Constructor: `()`. Non-numeric values fail.
-
-```php
-<?php
-class Counter extends BaseModel
-{
-    #[Even] // 2 and -4 pass, 3 fails
-    public int|float $value;
-}
-```
-
-Passes: `2`, `0`, `-4`. Fails: `3`, `2.5`, and non-numeric values.
-
-### `Odd`
-
-The number is not odd. Constructor: `()`. Non-numeric values fail.
-
-```php
-<?php
-class Ticket extends BaseModel
-{
-    #[Odd] // 3 and -1 pass, 2 fails
-    public int|float $value;
-}
-```
-
-Passes: `3`, `1`, `-1`. Fails: `2`, `0`, `3.5`, and non-numeric values.
-
-### `Positive`
-
-The number is not greater than zero. Constructor: `()`. Non-numeric values fail.
-
-```php
-<?php
-class Balance extends BaseModel
-{
-    #[Positive] // 1 and 0.5 pass, 0 and -1 fail
-    public int|float $value;
-}
-```
-
-Passes: `1`, `0.5`. Fails: `0`, `-1`, and non-numeric values.
-
-### `Negative`
-
-The number is not less than zero. Constructor: `()`. Non-numeric values fail.
-
-```php
-<?php
-class Debt extends BaseModel
-{
-    #[Negative] // -1 and -0.5 pass, 0 and 1 fail
-    public int|float $value;
-}
-```
-
-Passes: `-1`, `-0.5`. Fails: `0`, `1`, and non-numeric values.
-
-### `PrimeNumber`
-
-The integer is not prime. Constructor: `()`. Non-numeric values fail.
-
-```php
-<?php
-class Divisor extends BaseModel
-{
-    #[PrimeNumber] // 2 and 97 pass, 1 and 9 fail
-    public int|float $value;
-}
-```
-
-Passes: `2`, `97`, `7919`. Fails: `0`, `1`, `4`, `9` (3 × 3), `-7`, and the numeric string `'7'`.
-
-## Array constraints
-
-### `ContainsAny`
-
-At least one of the declared values must be present, in an array or as a substring of a string. Constructor: `(string\|int\|float ...$values, at least one)`.
-
-```php
-<?php
-class Model extends BaseModel
-{
-    #[ContainsAny('x', 'y')] // ['y'], [1, 'y'] and 'say hello' pass
-    public array|string $value;
-}
-```
-
-Passes: `['y']`, `[1, 'y']`, `'say hello'`. Fails: `['a', 'b']`, `'nope'`, and any non-array, non-string value such as `42`.
-
 ## Value semantics
-
 - **Numeric constraints** (`Between`, `Max`, `Min`, `MultipleOf`, `Even`, `Odd`, `Positive`, `Negative`, `PrimeNumber`) apply to `int` and `float` values; any other type fails.
 - **String constraints** (`AlphaDash`, `Ascii`, `Regex`, `StartsWith`, `EndsWith`, `Ulid`, `Uuid`, `Email`, `Url`, `Domain`, `Ip`, `Iban`, `Isbn`, `CreditCard`, `Version`, `MacAddress`, `Alnum`, `Alpha`, `Digit`, `Xdigit`, `Slug`, `Base64`, `Json`, `HexRgbColor`) fail for non-string values. `StartsWith`/`EndsWith` accept numeric declared values and match them by their string representation.
 - **Membership constraints** (`In`, `Contains`) compare strictly: `In('1')` rejects the integer `1`. On arrays, `Contains` requires every declared value to be present; on strings, every declared value must appear as a substring. `ContainsAny` is the "at least one match" variant of the same check.
@@ -815,14 +766,13 @@ Passes: `['y']`, `[1, 'y']`, `'say hello'`. Fails: `['a', 'b']`, `'nope'`, and a
 - **The empty string** is accepted by `Alnum`, `Alpha`, `Ascii` and `Base64`, and rejected by `Digit`, `Xdigit`, `Slug` and `HexRgbColor`. Length-based rules reject it through their bound (`Size(min: 1)`).
 
 ## Error messages
-
 Each constraint has a default message following the `Must be ...` pattern, with the constraint parameters rendered in place of `{expected}`:
 
 ```php
 <?php
 // ['age' => ['Must be between 18 and 99']]
 // ['username' => ["Must match the pattern '/^[a-z][a-z0-9-]*$/'"]]
-// ['size' => ['Must have a size of at least 3']
+// ['size' => ['Must have a size of at least 3']]
 // ['tag' => ["Must be one of: 'a', 'b', true"]]
 ```
 
@@ -830,42 +780,7 @@ A constraint error of one property can be overridden with `#[ErrorMessage]` unde
 
 Every default message has a stable translation key (`between`, `min`, `regex`, ...) — see the [error catalog](/guides/error-messages/#default-error-messages) and [translating error messages](/guides/error-messages/). Userland `message()` output is used verbatim and is not passed through the translator; translate inside `message()` yourself.
 
-### Config-aware constraints
-
-Implement `Attributes\Strictify\Fields\ConfigAwareConstraint` instead of `Constraint` to read the resolved configs of what the constraint is declared on. `setConfigs()` runs before `validate()` and `message()`, and it receives the [`ModelConfigs`](/model-configs/) of the model for a property and the [`CallConfigs`](/call-configs/) of the callable for a `call()` parameter:
-
-```php
-<?php
-use Attributes\Strictify\CallConfigs;
-use Attributes\Strictify\Fields\ConfigAwareConstraint;
-use Attributes\Strictify\ModelConfigs;
-
-#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
-final class Accepted implements ConfigAwareConstraint
-{
-    private ModelConfigs|CallConfigs $configs;
-
-    public function setConfigs(ModelConfigs|CallConfigs $configs): void
-    {
-        $this->configs = $configs;
-    }
-
-    public function validate(mixed $value): bool
-    {
-        return $this->configs->isStrict() || is_string($value);
-    }
-
-    public function message(): string
-    {
-        return 'Must be a string';
-    }
-}
-```
-
-The parameter is typed `ModelConfigs|CallConfigs`, so an implementation that declares one of the two alone does not satisfy the interface.
-
 ## Custom constraints
-
 Write a constraint in PHP userland by implementing `Attributes\Strictify\Fields\Constraint`. Any attribute class implementing it is applied during `validate()` exactly like the built-ins — the same run order, error collection and `stopFirstError` handling. PHP enforces the interface methods and their signatures at class declaration time.
 
 ```php
@@ -909,3 +824,37 @@ The built-in constraint classes are final: custom constraints implement the `Con
 Unlike the built-ins, userland constraints may declare `Attribute::IS_REPEATABLE` and be declared multiple times on one property. Instances are compiled once per property and reused for every `validate()` call of the request.
 
 Attribute classes that do not exist or do not implement `Constraint` are ignored, exactly like any other attribute the validation engine does not know — a property can carry unrelated documentation attributes without affecting validation.
+
+### Config-aware constraints
+Implement `Attributes\Strictify\Fields\ConfigAwareConstraint` instead of `Constraint` to read the resolved configs of what the constraint is declared on. `setConfigs()` runs before `validate()` and `message()`, and it receives the [`ModelConfigs`](/model-configs/) of the model for a property and the [`CallConfigs`](/call-configs/) of the callable for a `call()` parameter:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Fields\ConfigAwareConstraint;
+use Attributes\Strictify\ModelConfigs;
+
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
+final class Accepted implements ConfigAwareConstraint
+{
+    private ModelConfigs|CallConfigs $configs;
+
+    public function setConfigs(ModelConfigs|CallConfigs $configs): void
+    {
+        $this->configs = $configs;
+    }
+
+    public function validate(mixed $value): bool
+    {
+        return $this->configs->isStrict() || is_string($value);
+    }
+
+    public function message(): string
+    {
+        return 'Must be a string';
+    }
+}
+```
+
+The parameter is typed `ModelConfigs|CallConfigs`, so an implementation that declares one of the two alone does not satisfy the interface.
+

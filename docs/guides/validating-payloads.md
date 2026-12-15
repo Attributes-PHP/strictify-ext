@@ -5,7 +5,7 @@ description: "How validate() checks raw data: required fields, strict vs loose m
 
 # Validating payloads
 
-`validate($rawData, $model)` checks a raw array against the model's public property type hints and attributes, and returns the hydrated model. See the [validate() reference](/validate/) for the signature.
+Turn raw request data into a populated, type-checked model in one call: `validate($rawData, $model)` returns the model instance with every property set, or throws with one error per failing field. See the [validate() reference](/validate/) for the signature.
 
 ## Required fields
 

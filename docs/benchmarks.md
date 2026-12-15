@@ -5,7 +5,7 @@ description: "How Strictify compares with other PHP validation frameworks: bench
 
 # Benchmarks
 
-Strictify ships as a pure-PHP library and as a C extension with the same API. The extension validates in C, so its per-call cost is close to the engine's own type checks.
+The extension is on average **~47x faster** than the pure-PHP library (20x–148x per scenario) and **~16x faster** than the fastest framework tested, up to **8,288x** on large union and nested-list payloads. Both flavors expose the same API and validate the same data; the extension does the work in C instead of the interpreter.
 
 ## Running the benchmarks
 
@@ -13,29 +13,25 @@ The suite uses [PHPBench](https://phpbench.readthedocs.io) and lives in `tests/B
 
 ```bash
 composer install
-task build        # phpize && ./configure --enable-attributes-strictify && make
-task bench        # phpbench run — the strictify scenarios
-```
+task build
 
-PHPBench forks a child process per subject, so the extension must be loaded through php.ini. A `-d extension=…` on the phpbench command line only reaches the parent, and the strictify subjects fail with `BaseModel` not found:
-
-```bash
+# PHPBench forks a child process per subject, so the extension must be loaded
+# through php.ini: a -d flag on the command line only reaches the parent.
 mkdir -p /tmp/strictify-ini
 echo "extension=$(pwd)/modules/attributes_strictify.so" > /tmp/strictify-ini/strictify.ini
 PHP_INI_SCAN_DIR=/tmp/strictify-ini php vendor/bin/phpbench run
+
+# cross-framework comparison: Symfony Validator, Respect/Validation, Laravel
+PHP_INI_SCAN_DIR=/tmp/strictify-ini php vendor/bin/phpbench run --group=frameworks
 ```
 
 Each scenario validates the same input arrays defined once in `tests/Benchmark/Scenarios.php`, so every implementation validates identical data. Models and framework validators are built once per benchmark class. The compiled validation plan is built lazily, on the first `validate()` call, which falls in the first measured iteration.
 
-The cross-framework comparison benches live in `tests/Benchmark/Frameworks` (Symfony Validator, Respect/Validation, Laravel's validator) and run with:
-
-```bash
-vendor/bin/phpbench run --group=frameworks
-```
+The cross-framework benches live in `tests/Benchmark/Frameworks`.
 
 ## Measured comparison
 
-Environment: PHP 8.3.37 (NTS, no opcache/xdebug), Apple M2, no core pinning. Times are PHPBench's mean per validation call over 5 iterations — what `task bench` prints — so the first iteration of each subject is cold and carries the one-off plan compilation. Strictify (ext) = the extension built from `main`. strictify (pure PHP) = [attributes-php/strictify](https://github.com/Attributes-PHP/strictify) `main`, measured in a separate process (it redeclares the same API, so it cannot be autoloaded alongside the extension). Framework versions come from `composer install` on PHP 8.3: **symfony/validator 7.4.25**, **illuminate/validation 13.45.0** (Laravel), **respect/validation 2.5.0** (3.x requires PHP >= 8.5). Columns run fastest first. Each framework cell reads as its cost in multiples of the Strictify call, with its absolute time beneath.
+PHP 8.3.37 (NTS, no opcache/xdebug) on an Apple M2, no core pinning. Columns run fastest first; each framework cell is its cost as a multiple of the Strictify call, with its absolute time beneath.
 
 | Scenario | Strictify (ext) | strictify (pure PHP) | respect/validation 2.5.0 | symfony/validator 7.4.25 | illuminate/validation 13.45.0 | Strictify vs slowest |
 |---|---:|---:|---:|---:|---:|---:|
@@ -50,7 +46,11 @@ Environment: PHP 8.3.37 (NTS, no opcache/xdebug), Apple M2, no core pinning. Tim
 | UnionExactScalars (100 int/string/bool) | 106ns | 23.8x <sub>2.52µs</sub> | 225x <sub>23.84µs</sub> | 1,969x <sub>208.69µs</sub> | 8,288x <sub>878.48µs</sub> | 8,288x |
 | NineDistinctModels | 1.24µs | 51.2x <sub>63.28µs</sub> | 9.8x <sub>12.15µs</sub> | 74.7x <sub>92.32µs</sub> | 170x <sub>210.72µs</sub> | 170x |
 
+How the numbers were taken: PHPBench means per validation call over 5 iterations — what `task bench` prints — so the first iteration of each subject is cold and carries the one-off plan compilation. Strictify (ext) is the extension built from `main`; strictify (pure PHP) is [attributes-php/strictify](https://github.com/Attributes-PHP/strictify) `main`, measured in a separate process, because it redeclares the same API and cannot be autoloaded alongside the extension. Framework versions come from `composer install` on PHP 8.3: **symfony/validator 7.4.25**, **illuminate/validation 13.45.0** (Laravel), **respect/validation 2.5.0** (3.x requires PHP >= 8.5).
+
 Against the pure-PHP library the extension is on average **~47x faster** (geomean; 20x–148x per scenario). Against the **fastest** framework per scenario, Respect/Validation in all ten, it is on average **~16x faster** (geomean; 0.9x–225x). Against Symfony Validator, the second fastest, it is on average **~149x faster** (28x–1,969x). Against the slowest framework, Laravel, it is on average **~501x faster**, up to **8,288x** on the union scenario. The gap grows with payload size — nested lists and unions — because the pure-PHP implementations pay per-element interpreter overhead while Strictify walks the hash table in C.
+
+How the numbers were taken: PHPBench means per validation call over 5 iterations — what `task bench` prints — so the first iteration of each subject is cold and carries the one-off plan compilation. Strictify (ext) is the extension built from `main`; strictify (pure PHP) is [attributes-php/strictify](https://github.com/Attributes-PHP/strictify) `main`, measured in a separate process, because it redeclares the same API and cannot be autoloaded alongside the extension. Framework versions come from `composer install` on PHP 8.3: **symfony/validator 7.4.25**, **illuminate/validation 13.45.0** (Laravel), **respect/validation 2.5.0** (3.x requires PHP >= 8.5).
 
 One exception: on the *failing* constrained case Respect completes in 1.63µs against Strictify's 1.91µs. Its `validate()` returns `false` and stops; Strictify builds the error collection and renders message templates.
 

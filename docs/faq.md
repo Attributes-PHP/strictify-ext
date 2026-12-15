@@ -19,7 +19,7 @@ Validation is **strict by default**: a value must already have the declared type
 
 ## I get "Extra inputs are not permitted" — what does that mean?
 
-Your input contains a key that resolves to no property of the model. Control this with the `extra` option of [`#[ModelConfigs]`](/model-configs/#extra): `'ignore'` (default) silently drops unknown keys, `'allow'` stores them as dynamic properties, `'forbid'` reports them as errors.
+Your input contains a key that resolves to no property of the model. Control this with the `extra` option of [`#[ModelConfigs]`](/model-configs/#extra): `'ignore'` drops unknown keys, `'allow'` stores them as dynamic properties, `'forbid'` reports them as errors. Left unset, `extra` resolves to `'allow'` on a class marked `#[\AllowDynamicProperties]` and to `'ignore'` otherwise.
 
 ## Why do error keys look like `address.street` or `users.0.email`?
 

@@ -71,12 +71,7 @@ class Signup extends BaseModel
 try {
     validate(['email' => 123, 'age' => 'old'], new Signup());
 } catch (ValidationException $e) {
-    print_r($e->getErrors());
-    // Array
-    // (
-    //     [email] => Array ( [0] => Must be string )
-    //     [age] => Array ( [0] => Must be integer )
-    // )
+    echo json_encode($e->getErrors()), "\n"; // {"email":["Must be string"],"age":["Must be integer"]}
 }
 ```
 
