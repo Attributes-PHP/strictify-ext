@@ -5,28 +5,10 @@
 #include "helpers/as_wrappers.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
-#include "Zend/zend_closures.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_execute.h"
 
 zend_class_entry *AS_Depends_ce;
-
-/*
- * The #[Depends] marker of the closure's function, the attribute that turns a
- * closure dependency into a factory. A closure built from a named function or
- * method (Closure::fromCallable(), first-class callable syntax) reports that
- * declaration's attributes, so the marker on the declaration counts too.
- */
-static zend_attribute *closure_depends_attribute(zend_object *closure)
-{
-    const zend_function *function = zend_get_closure_method_def(closure);
-
-    if (function == NULL || function->common.attributes == NULL) {
-        return NULL;
-    }
-
-    return zend_get_attribute_str(function->common.attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1);
-}
 
 /* Whether the marker carries cache: true, as a positional or a named argument */
 static bool depends_caches(zend_attribute *attribute)
@@ -53,51 +35,46 @@ static bool depends_caches(zend_attribute *attribute)
     return false;
 }
 
-/*
- * The value a cached factory already returned. The entry holds a reference to
- * the closure in its first slot, so the handle it is filed under cannot be
- * reused by another closure while the entry lives.
- */
-static bool depends_cache_fetch(zend_object *closure, zval *out)
+static zend_attribute *parameter_depends_attribute(const zend_function *function, uint32_t index)
 {
-    HashTable *cache = AS_G(as_depends_cache);
-
-    if (cache == NULL) {
-        return false;
+    if (function->common.attributes == NULL) {
+        return NULL;
     }
 
-    zval *entry = zend_hash_index_find(cache, (zend_ulong)(uintptr_t)closure);
-    zval *cached = entry != NULL && Z_TYPE_P(entry) == IS_ARRAY ? zend_hash_index_find(Z_ARRVAL_P(entry), 1) : NULL;
-
-    if (cached == NULL) {
-        return false;
-    }
-
-    ZVAL_COPY(out, cached);
-
-    return true;
+    return zend_get_parameter_attribute_str(function->common.attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1, index);
 }
 
-static void depends_cache_store(zend_object *closure, zval *value)
+static zend_attribute *property_depends_attribute(const zend_property_info *property)
 {
-    if (AS_G(as_depends_cache) == NULL) {
-        ALLOC_HASHTABLE(AS_G(as_depends_cache));
-        zend_hash_init(AS_G(as_depends_cache), 8, NULL, ZVAL_PTR_DTOR, 0);
+    if (property->attributes == NULL) {
+        return NULL;
     }
 
-    zval entry;
-    array_init_size(&entry, 2);
+    return zend_get_attribute_str(property->attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1);
+}
 
-    zval factory;
-    ZVAL_OBJ(&factory, closure);
-    GC_ADDREF(closure);
-    add_next_index_zval(&entry, &factory);
+bool as_parameter_depends(const zend_function *function, uint32_t index)
+{
+    return parameter_depends_attribute(function, index) != NULL;
+}
 
-    zval cached;
-    ZVAL_COPY(&cached, value);
-    add_next_index_zval(&entry, &cached);
+bool as_parameter_caches(const zend_function *function, uint32_t index)
+{
+    zend_attribute *attribute = parameter_depends_attribute(function, index);
 
-    zend_hash_index_update(AS_G(as_depends_cache), (zend_ulong)(uintptr_t)closure, &entry);
+    return attribute != NULL && depends_caches(attribute);
+}
+
+bool as_property_depends(const zend_property_info *property)
+{
+    return property_depends_attribute(property) != NULL;
+}
+
+bool as_property_caches(const zend_property_info *property)
+{
+    zend_attribute *attribute = property_depends_attribute(property);
+
+    return attribute != NULL && depends_caches(attribute);
 }
 
 void as_clear_depends_cache(void)
@@ -112,10 +89,10 @@ void as_clear_depends_cache(void)
 }
 
 /*
- * The value a parameter marked #[Depends(cache: true)] receives, filed under the
- * id it resolved: the first injection builds it, the later ones of that id reuse
- * it. The key is the id and not the factory, so a parameter that does not ask
- * for a cache still gets a value of its own from the same factory.
+ * The value a marker asking for cache: true filed, keyed by the field name it
+ * resolved: the first injection builds it, the later ones of that field reuse
+ * it. The key is the field and not the factory, so a marker without the flag
+ * still builds a value of its own from the same definition.
  */
 bool as_depends_value_fetch(zend_string *id, zval *out)
 {
@@ -145,18 +122,6 @@ void as_depends_value_store(zend_string *id, zval *value)
     ZVAL_COPY(&cached, value);
 
     zend_hash_update(AS_G(as_depends_cache), id, &cached);
-}
-
-/* Whether the parameter declares #[Depends], and asks its value to be cached */
-bool as_parameter_caches(const zend_function *function, uint32_t index)
-{
-    if (function->common.attributes == NULL) {
-        return false;
-    }
-
-    zend_attribute *attribute = zend_get_parameter_attribute_str(function->common.attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1, index);
-
-    return attribute != NULL && depends_caches(attribute);
 }
 
 /*
@@ -215,13 +180,14 @@ typedef enum {
  * $id, its #[Alias] name or its own, while the argument travels under the
  * parameter name the call itself needs. A parameter the source holds no
  * definition for is skipped when it declares a default, and fails when it is
- * required. The value a #[Depends(cache: true)] parameter filed under $id
- * answers before the source is asked again.
+ * required. A parameter marked #[Depends] is built like any other marked point;
+ * an unmarked one receives the definition as it is.
  */
 static as_argument_result depends_argument(const zend_function *function, uint32_t index, zend_string *id, zval *factory, zval *source, const char *factory_name, HashTable *arguments)
 {
     zend_string *name = function->common.arg_info[index].name;
-    const bool caches = as_parameter_caches(function, index);
+    const bool depends = as_parameter_depends(function, index);
+    const bool caches = depends && as_parameter_caches(function, index);
     zval argument;
 
     if (caches && as_depends_value_fetch(id, &argument)) {
@@ -245,15 +211,16 @@ static as_argument_result depends_argument(const zend_function *function, uint32
         return AS_ARGUMENT_FAILED;
     }
 
-    // A definition holding a factory of its own is built here
-    if (!as_dependency_value(&resolved, source, &argument)) {
-        zval_ptr_dtor(&resolved);
-        return AS_ARGUMENT_FAILED;
+    if (depends) {
+        if (!as_dependency_build(&resolved, source, "factory parameter", id, &argument)) {
+            zval_ptr_dtor(&resolved);
+            return AS_ARGUMENT_FAILED;
+        }
+    } else {
+        ZVAL_COPY_VALUE(&argument, &resolved);
     }
 
-    zval_ptr_dtor(&resolved);
-
-    if (caches) {
+    if (depends && caches) {
         as_depends_value_store(id, &argument);
     }
 
@@ -263,15 +230,13 @@ static as_argument_result depends_argument(const zend_function *function, uint32
 }
 
 /*
- * The arguments of a factory: each declared parameter names a definition of
- * the same source, resolved exactly as the parameter of a call() target is.
- * The arguments travel as named arguments, so a parameter left to its default
- * costs nothing.
+ * The arguments of a factory: each declared parameter names a definition of the
+ * same source, resolved exactly as the parameter of a call() target is. The
+ * arguments travel as named arguments, so a parameter left to its default costs
+ * nothing.
  */
-static bool depends_arguments(zval *factory, zval *source, HashTable *arguments)
+static bool depends_arguments(const zend_function *function, zval *factory, zval *source, HashTable *arguments)
 {
-    const zend_function *function = zend_get_closure_method_def(Z_OBJ_P(factory));
-
     if (function == NULL || function->type == ZEND_INTERNAL_FUNCTION) {
         return true;
     }
@@ -308,31 +273,12 @@ static bool depends_arguments(zval *factory, zval *source, HashTable *arguments)
     return true;
 }
 
-bool as_dependency_value(zval *value, zval *source, zval *out)
+bool as_dependency_build(zval *definition, zval *source, const char *kind, zend_string *id, zval *out)
 {
-    if (Z_TYPE_P(value) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(value), zend_ce_closure)) {
-        ZVAL_COPY(out, value);
-        return true;
-    }
-
-    zend_object *closure = Z_OBJ_P(value);
-    zend_attribute *attribute = closure_depends_attribute(closure);
-
-    if (attribute == NULL) {
-        ZVAL_COPY(out, value);
-        return true;
-    }
-
-    const bool caches = depends_caches(attribute);
-
-    if (caches && depends_cache_fetch(closure, out)) {
-        return true;
-    }
-
-    zend_fcall_info fci;
-    zend_fcall_info_cache fcc;
-
-    if (zend_fcall_info_init(value, 0, &fci, &fcc, NULL, NULL) != SUCCESS) {
+    if (!zend_is_callable(definition, 0, NULL)) {
+        zend_throw_exception_ex(
+            class_AS_Exceptions_InvalidDependencyException, 0, "The #[Depends] %s needs a callable factory for \"%s\", %s given.", kind, id != NULL ? ZSTR_VAL(id) : "", zend_zval_type_name(definition)
+        );
         return false;
     }
 
@@ -345,6 +291,17 @@ bool as_dependency_value(zval *value, zval *source, zval *out)
         return false;
     }
 
+    zend_fcall_info fci;
+    zend_fcall_info_cache fcc;
+
+    if (zend_fcall_info_init(definition, 0, &fci, &fcc, NULL, NULL) != SUCCESS) {
+        return false;
+    }
+
+    // The definition may be dropped while it runs: keep the callable alive
+    zval factory;
+    ZVAL_COPY(&factory, definition);
+
     HashTable arguments;
     zend_hash_init(&arguments, 4, NULL, ZVAL_PTR_DTOR, 0);
 
@@ -352,9 +309,9 @@ bool as_dependency_value(zval *value, zval *source, zval *out)
     // factories, and the call itself may reach back into this function
     AS_G(validation_depth)++;
 
-    bool called = false;
+    bool built = false;
 
-    if (depends_arguments(value, source, &arguments)) {
+    if (depends_arguments(fcc.function_handler, &factory, source, &arguments)) {
         ZVAL_UNDEF(out);
         fci.size = sizeof(fci);
         fci.retval = out;
@@ -362,23 +319,14 @@ bool as_dependency_value(zval *value, zval *source, zval *out)
         fci.params = NULL;
         fci.named_params = zend_hash_num_elements(&arguments) == 0 ? NULL : &arguments;
 
-        // The factory may drop the definition holding it: keep it reachable until
-        // its value is filed in the cache
-        GC_ADDREF(closure);
-
-        called = zend_call_function(&fci, &fcc) == SUCCESS && EG(exception) == NULL;
-
-        if (called && caches) {
-            depends_cache_store(closure, out);
-        }
-
-        OBJ_RELEASE(closure);
+        built = zend_call_function(&fci, &fcc) == SUCCESS && EG(exception) == NULL;
     }
 
     AS_G(validation_depth)--;
     zend_hash_destroy(&arguments);
+    zval_ptr_dtor(&factory);
 
-    return called;
+    return built;
 }
 
 ZEND_METHOD(AS_Depends, __construct)
@@ -413,7 +361,7 @@ void as_register_Depends_class(void)
      * constructor's single write would fail. The constructor always sets it. */
     as_declare_typed_property(AS_Depends_ce, "cache", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, (zend_type)ZEND_TYPE_INIT_MASK(MAY_BE_BOOL));
 
-    /* Register as an internal attribute for factories and for the parameters
-     * they fill: #[Depends(cache: true)] on a parameter caches its value */
-    zend_internal_attribute_register(AS_Depends_ce, ZEND_ATTRIBUTE_TARGET_FUNCTION | ZEND_ATTRIBUTE_TARGET_METHOD | ZEND_ATTRIBUTE_TARGET_PARAMETER);
+    /* The marker belongs to the point that consumes a dependency, not to the
+     * factory: a function or method carrying it reports a compile error. */
+    zend_internal_attribute_register(AS_Depends_ce, ZEND_ATTRIBUTE_TARGET_PARAMETER | ZEND_ATTRIBUTE_TARGET_PROPERTY);
 }

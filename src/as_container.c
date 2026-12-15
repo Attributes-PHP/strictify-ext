@@ -189,6 +189,13 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
         return AS_CONTAINER_MISSING;
     }
 
+    const bool depends = as_property_depends(field->prop);
+    const bool caches = depends && as_property_caches(field->prop);
+
+    if (caches && as_depends_value_fetch(field->name, out)) {
+        return AS_CONTAINER_FOUND;
+    }
+
     zval reflection;
     if (!as_reflection_property(field->declaring_ce, field->prop->name, &reflection)) {
         return AS_CONTAINER_FAILED;
@@ -197,11 +204,33 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
     zval id;
     ZVAL_STR(&id, field->name);
 
-    const as_container_result result = as_container_get(container, &id, &reflection, out);
+    zval definition;
+    const as_container_result result = as_container_get(container, &id, &reflection, &definition);
 
     zval_ptr_dtor(&reflection);
 
-    return result;
+    if (result != AS_CONTAINER_FOUND) {
+        return result;
+    }
+
+    if (!depends) {
+        ZVAL_COPY_VALUE(out, &definition);
+        return AS_CONTAINER_FOUND;
+    }
+
+    const bool built = as_dependency_build(&definition, container, "property", field->name, out);
+
+    zval_ptr_dtor(&definition);
+
+    if (!built) {
+        return AS_CONTAINER_FAILED;
+    }
+
+    if (caches) {
+        as_depends_value_store(field->name, out);
+    }
+
+    return AS_CONTAINER_FOUND;
 }
 
 zval *as_apply_dependencies(zval *dependencies)
@@ -277,12 +306,9 @@ ZEND_METHOD(AS_Container, get)
         RETURN_THROWS();
     }
 
-    zval resolved;
-    if (!as_dependency_value(definition, getThis(), &resolved)) {
-        RETURN_THROWS();
-    }
-
-    RETURN_COPY_VALUE(&resolved);
+    /* A definition is handed over as it is: the #[Depends] marker of the
+     * parameter or property that consumes it is what asks for a build. */
+    RETURN_COPY(definition);
 }
 
 void as_register_Container_class(void)

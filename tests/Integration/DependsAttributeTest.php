@@ -4,292 +4,206 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration;
 
+use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Container;
 use Attributes\Strictify\Depends;
-use Attributes\Strictify\Exceptions\InvalidBaseModelException;
+use Attributes\Strictify\Exceptions\InvalidDependencyException;
 use Attributes\Strictify\Exceptions\MaxDepthException;
 use Attributes\Strictify\Fields\Alias;
+use Closure;
 use ReflectionFunction;
-use ReflectionMethod;
 use ReflectionParameter;
 use ReflectionProperty;
 
 use function Attributes\Strictify\call;
 
-it('Depends is a valid PHP Attribute for functions and methods', function () {
-    $function = new ReflectionFunction(depends_test_target(...));
-    $method = new ReflectionMethod(DependsTestTarget::class, 'handle');
-    $closure = new ReflectionFunction(#[Depends] fn (): int => 123);
+it('marks a parameter and a property, and the cache flag is readable', function () {
+    $factory = new ReflectionFunction(fn (): int => 123);
+    $parameter = (new ReflectionFunction(fn (#[Depends(cache: true)] int $value) => $value))->getParameters()[0];
+    $property = (new ReflectionProperty(DependsMarkedModel::class, 'service'))->getAttributes(Depends::class);
 
-    expect($function->getAttributes(Depends::class))->toHaveCount(1);
-    expect($method->getAttributes(Depends::class))->toHaveCount(1);
-    expect($closure->getAttributes(Depends::class))->toHaveCount(1);
+    expect($factory->getAttributes(Depends::class))->toHaveCount(0);
+    expect($parameter->getAttributes(Depends::class))->toHaveCount(1);
+    expect($property)->toHaveCount(1);
 
-    expect($function->getAttributes()[0]->newInstance())->toBeInstanceOf(Depends::class);
-    expect($method->getAttributes()[0]->newInstance())->toBeInstanceOf(Depends::class);
+    expect($parameter->getAttributes(Depends::class)[0]->newInstance()->cache)->toBeTrue();
+    expect($property[0]->newInstance()->cache)->toBeFalse();
 });
 
-it('exposes the cache flag, false by default', function () {
-    $flagged = (new ReflectionFunction(#[Depends(cache: true)] fn (): int => 123))->getAttributes(Depends::class)[0]->newInstance();
-    $default = (new ReflectionFunction(#[Depends] fn (): int => 123))->getAttributes(Depends::class)[0]->newInstance();
+it('builds the definition of a marked parameter', function () {
+    $definitions = ['value' => fn (): string => 'built'];
 
-    expect($flagged->cache)->toBeTrue();
-    expect($default->cache)->toBeFalse();
+    expect(call(depends_marked_target(...), [], $definitions))->toBe('built');
 });
 
-it('calls a #[Depends(cache: true)] factory once and injects its value for every parameter', function () {
+it('injects the definition of an unmarked parameter as it is', function () {
+    $factory = fn (): string => 'built';
+
+    expect(call(depends_plain_target(...), [], ['value' => $factory]))->toBe($factory);
+});
+
+it('fails when a marked parameter holds a value it cannot build', function () {
+    expect(fn () => call(depends_marked_target(...), [], ['value' => 'raw']))
+        ->toThrow(InvalidDependencyException::class, 'needs a callable factory for "value", string given');
+});
+
+it('fails when a marked property holds a value it cannot build', function () {
+    $container = new Container(['service' => 'raw']);
+
+    expect(fn () => call(depends_model_target(...), ['payload' => ['name' => 'x']], $container))
+        ->toThrow(InvalidDependencyException::class, 'needs a callable factory for "service", string given');
+});
+
+it('builds the marked property the payload leaves out', function () {
+    $container = new Container(['service' => fn (): DependsService => new DependsService(7)]);
+
+    $model = call(depends_model_target(...), ['payload' => ['name' => 'x']], $container);
+
+    expect($model->service->value)->toBe(7);
+});
+
+it('lets the payload win over a marked property', function () {
+    $container = new Container(['service' => fn (): DependsService => new DependsService(7)]);
+
+    $model = call(depends_model_target(...), ['payload' => ['name' => 'x', 'service' => new DependsService(99)]], $container);
+
+    expect($model->service->value)->toBe(99);
+});
+
+it('builds a field shared by two marked parameters once with the flag', function () {
     $calls = 0;
-    $factory = #[Depends(cache: true)] function () use (&$calls): int {
+    $factory = function () use (&$calls): int {
         return ++$calls;
     };
 
-    expect(call(depends_pair_target(...), [], ['first' => $factory, 'second' => $factory]))->toBe([1, 1]);
+    expect(call(depends_shared_target(...), [], ['one' => $factory]))->toBe([1, 1]);
 });
 
-it('calls a #[Depends] factory once per injection without the flag', function () {
+it('builds a field for every marked parameter without the flag', function () {
     $calls = 0;
-    $factory = #[Depends] function () use (&$calls): int {
+    $factory = function () use (&$calls): int {
         return ++$calls;
     };
 
-    expect(call(depends_pair_target(...), [], ['first' => $factory, 'second' => $factory]))->toBe([1, 2]);
+    expect(call(depends_repeated_target(...), [], ['one' => $factory]))->toBe([1, 2]);
 });
 
-it('reuses the cached value of a container definition', function () {
+it('keeps the cached field for one run', function () {
     $calls = 0;
-    $container = new Container([
-        'value' => #[Depends(cache: true)] function () use (&$calls): int {
-            return ++$calls;
-        },
-    ]);
-    $parameter = new ReflectionParameter(fn (int $value) => $value, 0);
-
-    expect($container->get('value', $parameter))->toBe(1);
-    expect($container->get('value', $parameter))->toBe(1);
-});
-
-it('keeps calling a container definition without the flag', function () {
-    $calls = 0;
-    $container = new Container([
-        'value' => #[Depends] function () use (&$calls): int {
-            return ++$calls;
-        },
-    ]);
-    $parameter = new ReflectionParameter(fn (int $value) => $value, 0);
-
-    expect($container->get('value', $parameter))->toBe(1);
-    expect($container->get('value', $parameter))->toBe(2);
-});
-
-it('drops the cached values on demand', function () {
-    $calls = 0;
-    $factory = #[Depends(cache: true)] function () use (&$calls): int {
+    $factory = function () use (&$calls): int {
         return ++$calls;
     };
 
-    expect(call(depends_pair_target(...), [], ['first' => $factory, 'second' => $factory]))->toBe([1, 1]);
+    expect(call(depends_shared_target(...), [], ['one' => $factory]))->toBe([1, 1]);
+    expect(call(depends_shared_target(...), [], ['one' => $factory]))->toBe([2, 2]);
+});
+
+it('drops the cached fields on demand', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): int {
+        return ++$calls;
+    };
+
+    expect(call(depends_int_target(...), [], ['value' => $factory]))->toBe(1);
 
     Depends::clearCache();
 
-    expect(call(depends_pair_target(...), [], ['first' => $factory, 'second' => $factory]))->toBe([2, 2]);
+    expect(call(depends_int_target(...), [], ['value' => $factory]))->toBe(2);
 });
 
-it('resolves the parameters of a factory from the same dependencies', function () {
+it('hands the container definition over for the marked point to build', function () {
+    $factory = fn (): DependsService => new DependsService(1);
+    $container = new Container(['service' => $factory]);
+
+    expect($container->get('service', new ReflectionParameter(fn (DependsService $service) => $service, 0)))->toBe($factory);
+});
+
+it('resolves the parameters of a factory as definitions of the same source', function () {
     $definitions = [
-        'value' => #[Depends] fn (string $dsn): string => strtoupper($dsn),
-        'dsn' => 'pdo:x',
+        'value' => fn (string $name): string => "hello {$name}",
+        'name' => 'andre',
     ];
 
-    expect(call(depends_value_target(...), [], $definitions))->toBe('PDO:X');
-});
-
-it('resolves a chain of factories', function () {
-    $definitions = [
-        'value' => #[Depends] fn (string $one): string => $one . '-two',
-        'one' => #[Depends] fn (string $base): string => $base . '-one',
-        'base' => 'base',
-    ];
-
-    expect(call(depends_value_target(...), [], $definitions))->toBe('base-one-two');
-});
-
-it('builds a definition shared by two factories once per run', function () {
-    $calls = 0;
-
-    $definitions = [
-        'rows' => #[Depends(cache: true)] function () use (&$calls): int {
-            return ++$calls;
-        },
-        'first' => #[Depends] fn (int $rows): int => $rows,
-        'second' => #[Depends] fn (int $rows): int => $rows,
-    ];
-
-    expect(call(depends_pair_target(...), [], $definitions))->toBe([1, 1]);
-    expect($calls)->toBe(1);
-});
-
-it('hands the container the declaration of the factory parameter it resolves', function () {
-    $container = new DependsTaggedContainer([
-        'db.read' => 'replica',
-        'value' => #[Depends] fn (#[DependsRoute('db.read')] string $db): string => $db,
-    ]);
-
-    expect(call(depends_value_target(...), [], $container))->toBe('replica');
-});
-
-it('keeps the declared default of a factory parameter without a definition', function () {
-    $definitions = ['value' => #[Depends] fn (string $dsn = 'fallback'): string => $dsn];
-
-    expect(call(depends_value_target(...), [], $definitions))->toBe('fallback');
-});
-
-it('fails when a required parameter of a factory has no definition', function () {
-    $definitions = ['value' => #[Depends] fn (string $dsn): string => $dsn];
-
-    expect(fn () => call(depends_value_target(...), [], $definitions))
-        ->toThrow(InvalidBaseModelException::class, 'needs a definition for "dsn"');
-});
-
-it('rejects a factory parameter taken by reference', function () {
-    $definitions = [
-        'value' => #[Depends] fn (string &$dsn): string => $dsn,
-        'dsn' => 'pdo:x',
-    ];
-
-    expect(fn () => call(depends_value_target(...), [], $definitions))
-        ->toThrow(InvalidBaseModelException::class, 'cannot take $dsn by reference');
-});
-
-it('passes no argument to a variadic factory parameter', function () {
-    $definitions = [
-        'value' => #[Depends] fn (string ...$dsn): int => count($dsn),
-        'dsn' => 'pdo:x',
-    ];
-
-    expect(call(depends_count_target(...), [], $definitions))->toBe(0);
-});
-
-it('stops a cyclic chain of factories with MaxDepthException', function () {
-    $definitions = [
-        'value' => #[Depends] fn (string $other): string => $other,
-        'other' => #[Depends] fn (string $value): string => $value,
-    ];
-
-    expect(fn () => call(depends_value_target(...), [], $definitions, 4))
-        ->toThrow(MaxDepthException::class, 'Maximum dependency nesting depth of 4 exceeded');
+    expect(call(depends_marked_target(...), [], $definitions))->toBe('hello andre');
 });
 
 it('resolves a factory parameter through its #[Alias]', function () {
     $container = new Container([
         'db.read' => 'replica',
-        'value' => #[Depends] fn (#[Alias('db.read')] string $db): string => $db,
+        'value' => fn (#[Alias('db.read')] string $db): string => $db,
     ]);
 
-    expect(call(depends_value_target(...), [], $container))->toBe('replica');
+    expect(call(depends_marked_target(...), [], $container))->toBe('replica');
 });
 
-it('caches the value of a parameter marked #[Depends(cache: true)]', function () {
-    $calls = 0;
-    $factory = #[Depends] function () use (&$calls): int {
-        return ++$calls;
-    };
+it('keeps the declared default of a factory parameter without a definition', function () {
+    $definitions = ['value' => fn (string $db = 'fallback'): string => $db];
 
-    expect(call(depends_marked_target(...), [], ['first' => $factory]))->toBe([1, 2, 2]);
+    expect(call(depends_marked_target(...), [], $definitions))->toBe('fallback');
 });
 
-it('keeps the parameter cache for one run', function () {
-    $calls = 0;
-    $factory = #[Depends] function () use (&$calls): int {
-        return ++$calls;
-    };
+it('rejects a factory parameter taken by reference', function () {
+    $definitions = ['value' => fn (string &$db): string => $db];
 
-    expect(call(depends_marked_target(...), [], ['first' => $factory]))->toBe([1, 2, 2]);
-    expect(call(depends_marked_target(...), [], ['first' => $factory]))->toBe([3, 4, 4]);
+    expect(fn () => call(depends_marked_target(...), [], $definitions))
+        ->toThrow(\Attributes\Strictify\Exceptions\InvalidBaseModelException::class, 'cannot take $db by reference');
 });
 
-it('resolves a parameter marked #[Depends] without a cache every time', function () {
-    $calls = 0;
-    $factory = #[Depends] function () use (&$calls): int {
-        return ++$calls;
-    };
+it('builds a marked argument of a factory before calling it', function () {
+    $definitions = [
+        'value' => fn (#[Depends] string $inner): string => "[{$inner}]",
+        'inner' => fn (): string => 'deep',
+    ];
 
-    expect(call(depends_plain_target(...), [], ['first' => $factory]))->toBe([1, 2]);
+    expect(call(depends_marked_target(...), [], $definitions))->toBe('[deep]');
 });
 
-it('caches a marked parameter resolved from a container', function () {
-    $calls = 0;
-    $container = new Container([
-        'first' => #[Depends] function () use (&$calls): int {
-            return ++$calls;
-        },
-    ]);
+it('stops a cyclic chain of factories with MaxDepthException', function () {
+    $definitions = ['value' => fn (#[Depends] string $value): string => $value];
 
-    expect(call(depends_marked_target(...), [], $container))->toBe([1, 2, 2]);
+    expect(fn () => call(depends_marked_target(...), [], $definitions, 4))
+        ->toThrow(MaxDepthException::class, 'Maximum dependency nesting depth of 4 exceeded');
 });
 
-it('keeps the declared default of a marked parameter without a definition', function () {
-    expect(call(depends_default_target(...), [], []))->toBe(7);
-});
-
-#[Depends]
-function depends_test_target(): int
-{
-    return 123;
-}
-
-function depends_marked_target(#[Depends] int $first, #[Depends(cache: true)] #[Alias('first')] int $second, #[Depends(cache: true)] #[Alias('first')] int $third): array
-{
-    return [$first, $second, $third];
-}
-
-function depends_plain_target(#[Depends] int $first, #[Depends] #[Alias('first')] int $second): array
-{
-    return [$first, $second];
-}
-
-function depends_default_target(#[Depends(cache: true)] int $missing = 7): int
-{
-    return $missing;
-}
-
-function depends_pair_target(int $first, int $second): array
-{
-    return [$first, $second];
-}
-
-function depends_value_target(string $value): string
+function depends_marked_target(#[Depends] string $value): string
 {
     return $value;
 }
 
-function depends_count_target(int $value): int
+function depends_plain_target(Closure $value): Closure
 {
     return $value;
 }
 
-#[\Attribute(\Attribute::TARGET_PARAMETER)]
-final class DependsRoute
+function depends_int_target(#[Depends(cache: true)] int $value): int
 {
-    public function __construct(public string $id) {}
+    return $value;
 }
 
-final class DependsTaggedContainer extends Container
+function depends_shared_target(#[Depends(cache: true)] int $one, #[Depends(cache: true)] #[Alias('one')] int $two): array
 {
-    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
-    {
-        foreach ($reflection->getAttributes(DependsRoute::class) as $attribute) {
-            $id = $attribute->newInstance()->id;
-        }
-
-        return parent::get($id, $reflection);
-    }
+    return [$one, $two];
 }
 
-class DependsTestTarget
+function depends_repeated_target(#[Depends] int $one, #[Depends] #[Alias('one')] int $two): array
 {
+    return [$one, $two];
+}
+
+function depends_model_target(array $payload): DependsMarkedModel
+{
+    return \Attributes\Strictify\validate($payload, new DependsMarkedModel());
+}
+
+final class DependsService
+{
+    public function __construct(public int $value) {}
+}
+
+final class DependsMarkedModel extends BaseModel
+{
+    public string $name;
+
     #[Depends]
-    public function handle(): int
-    {
-        return 123;
-    }
+    public DependsService $service;
 }

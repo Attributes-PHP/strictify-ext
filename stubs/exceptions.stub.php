@@ -16,4 +16,6 @@ namespace Attributes\Strictify\Exceptions {
     class CallException extends \ArgumentCountError implements StrictifyThrowable {}
 
     class NotFoundException extends \Exception implements StrictifyThrowable {}
+
+    class InvalidDependencyException extends \Error implements StrictifyThrowable {}
 }
