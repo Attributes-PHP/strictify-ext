@@ -3,8 +3,8 @@ title: "Overview"
 description: "Strictify brings data validation via type-hinting to PHP — as a pure-PHP Composer library or, at native speed, as a C extension."
 ---
 
-![Strictify](assets/images/strictify-ext-wallpaper-white.jpeg#only-light)
-![Strictify](assets/images/strictify-ext-wallpaper-black.jpeg#only-dark)
+![Strictify](assets/images/strictify-wallpaper-white.jpeg#only-light)
+![Strictify](assets/images/strictify-wallpaper-black.jpeg#only-dark)
 
 **Strictify** validates your data against the type hints of a model class. Your models are the schema — no configuration files, no YAML.
 
