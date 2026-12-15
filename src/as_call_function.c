@@ -762,9 +762,10 @@ static bool fetch_next_positional_dependency(as_dependencies *dependencies, uint
 /*
  * The value the parameter takes from the dependencies: the memo of a parameter
  * marked #[Depends(cache: true)] answers first, keyed by the id it resolves, so
- * a second injection of that id reuses the value. Returns false when the
- * dependencies hold no definition for the parameter; a factory that failed
- * leaves an exception pending.
+ * a second injection of that id reuses the value. Every build is filed, so a
+ * cached point reuses what an earlier point of the field produced. Returns
+ * false when the dependencies hold no definition for the parameter; a factory
+ * that failed leaves an exception pending.
  */
 static bool resolve_dependency(as_dependencies *dependencies, const zend_function *function, uint32_t index, zend_string *field_name, zval *out)
 {
@@ -793,7 +794,7 @@ static bool resolve_dependency(as_dependencies *dependencies, const zend_functio
 
         as_dependency_release(&dependency);
 
-        if (built && caches) {
+        if (built && field_name != NULL) {
             as_depends_value_store(field_name, out);
         }
 

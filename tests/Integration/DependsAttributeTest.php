@@ -124,6 +124,15 @@ it('builds a field for every marked parameter without the flag', function () {
     expect(call(depends_repeated_target(...), [], ['one' => $factory]))->toBe([1, 2]);
 });
 
+it('reuses the value an unmarked point of the field built', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): int {
+        return ++$calls;
+    };
+
+    expect(call(depends_mixed_target(...), [], ['one' => $factory]))->toBe([1, 1]);
+});
+
 it('keeps the cached field for one run', function () {
     $calls = 0;
     $factory = function () use (&$calls): int {
@@ -222,6 +231,11 @@ function depends_shared_target(#[Depends(cache: true)] int $one, #[Depends(cache
 }
 
 function depends_repeated_target(#[Depends] int $one, #[Depends] #[Alias('one')] int $two): array
+{
+    return [$one, $two];
+}
+
+function depends_mixed_target(#[Depends] int $one, #[Depends(cache: true)] #[Alias('one')] int $two): array
 {
     return [$one, $two];
 }

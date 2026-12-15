@@ -25,19 +25,19 @@ void as_register_Depends_class(void);
 /*
  * The two places #[Depends] marks: the parameter of a callable the run feeds,
  * and the property of a model it hydrates. The marker asks for the definition
- * to be built by a callable factory, and cache: true files that value under the
- * field name for the rest of the run.
+ * to be built by a callable factory. Every build is filed under the field name
+ * for the rest of the run, and cache: true makes a marker read that file.
  */
 bool as_parameter_depends(const zend_function *function, uint32_t index);
 bool as_parameter_caches(const zend_function *function, uint32_t index);
 bool as_property_depends(const zend_property_info *property);
 bool as_property_caches(const zend_property_info *property);
 
-/* The values the cache: true markers filed, keyed by the field name */
+/* The values the builds filed, keyed by the field name; only a cache: true marker reads one */
 bool as_depends_value_fetch(zend_string *id, zval *out);
 void as_depends_value_store(zend_string *id, zval *value);
 
-/* Drops the values the cached markers filed, at each run start and at request shutdown */
+/* Drops the filed values, at each run start and at request shutdown */
 void as_clear_depends_cache(void);
 
 /*

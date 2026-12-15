@@ -104,7 +104,7 @@ echo call('buildGreeting', [], [
 ]), "\n"; // HELLO
 ```
 
-The `cache` flag belongs to the point that consumes the definition: a marked parameter without it builds a value of its own every time, with it the value is filed under the field name for the run, so a second injection of that field reuses it:
+The `cache` flag belongs to the point that consumes the definition. Every build is filed under the field name for the run: a marked parameter without the flag ignores that file and builds a value of its own every time, with the flag it reuses the filed value instead of calling the factory again:
 
 ```php
 <?php
@@ -123,7 +123,7 @@ $factory = function () use (&$builds): string {
     return 'v' . ++$builds;
 };
 
-echo call('greetTwice', [], ['name' => $factory]), "\n"; // v1/v2
+echo call('greetTwice', [], ['name' => $factory]), "\n"; // v1/v1
 ```
 
 A `BaseModel` property takes the marker as well, and is built the same way when the payload leaves it out. The [call() reference](/call/#containers) shows the property side.

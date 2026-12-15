@@ -89,10 +89,10 @@ void as_clear_depends_cache(void)
 }
 
 /*
- * The value a marker asking for cache: true filed, keyed by the field name it
- * resolved: the first injection builds it, the later ones of that field reuse
- * it. The key is the field and not the factory, so a marker without the flag
- * still builds a value of its own from the same definition.
+ * The values the builds filed, keyed by the field name each one resolved. Every
+ * marked point files what it built, so a marker carrying cache: true finds the
+ * value an earlier point of that field produced. A marker without the flag
+ * never reads the file, so it still builds a value of its own.
  */
 bool as_depends_value_fetch(zend_string *id, zval *out)
 {
@@ -216,12 +216,10 @@ static as_argument_result depends_argument(const zend_function *function, uint32
             zval_ptr_dtor(&resolved);
             return AS_ARGUMENT_FAILED;
         }
+
+        as_depends_value_store(id, &argument);
     } else {
         ZVAL_COPY_VALUE(&argument, &resolved);
-    }
-
-    if (depends && caches) {
-        as_depends_value_store(id, &argument);
     }
 
     zend_hash_update(arguments, name, &argument);

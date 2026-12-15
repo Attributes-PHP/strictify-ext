@@ -232,17 +232,14 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
         return AS_CONTAINER_FOUND;
     }
 
-    const bool built = as_dependency_build(&definition, container, "property", field->name, out);
-
-    zval_ptr_dtor(&definition);
-
-    if (!built) {
+    if (!as_dependency_build(&definition, container, "property", field->name, out)) {
+        zval_ptr_dtor(&definition);
         return AS_CONTAINER_FAILED;
     }
 
-    if (caches) {
-        as_depends_value_store(field->name, out);
-    }
+    zval_ptr_dtor(&definition);
+
+    as_depends_value_store(field->name, out);
 
     return AS_CONTAINER_FOUND;
 }

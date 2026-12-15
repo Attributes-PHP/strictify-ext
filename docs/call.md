@@ -147,7 +147,7 @@ Non-model parameters take a `$params` entry named after their field name, the ne
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A definition is injected as it is — an array, an object, a closure included. Mark the parameter `#[Depends]` to build it instead: the definition must then be a callable factory, and its result is the value. A marked point whose definition is not callable throws an [`InvalidDependencyException`](/exceptions/#invaliddependencyexception).
-- `#[Depends(cache: true)]` files the value the marked point built under its field name for the run, so a later injection of that field reuses it instead of calling the factory again. The flag belongs to the point: an `#[Alias]` lets two parameters read one definition while only one of them caches it.
+- Every marked point files the value it built under its field name for the run. `#[Depends(cache: true)]` reads that file, so the point reuses the value an earlier point of the field produced instead of calling the factory again; without the flag a marked point ignores the file and builds a value of its own. The flag belongs to the point, so an `#[Alias]` lets a second consumer read what the first one built.
 - A model the call hydrates reads the properties its payload omits from the same source, and the payload always wins. A marked property builds its definition like a marked parameter does; an unmarked one is only served by a `Container`. Only a public instance property is part of the schema, so a marker on a static, protected or private property does nothing.
 - A factory declares what it needs as its parameters. Each parameter name is a definition of the same `$dependencies`, and an `#[Alias]` names the definition when the id is not a valid parameter name (`#[Alias('db.read')]`). A factory parameter receives its definition as it is unless it is marked `#[Depends]` as well. A parameter the dependencies hold no definition for keeps its declared default, a required one without a definition is an `InvalidBaseModelException`, a parameter taken by reference is rejected, and a variadic parameter receives nothing.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
@@ -172,7 +172,7 @@ call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]); // $id = 
 call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]); // $notifier = the Closure
 ```
 
-A factory builds its value from the other definitions, and `cache: true` makes two points share one build:
+A factory builds its value from the other definitions, and `cache: true` lets a second point reuse the build:
 
 ```php
 <?php
