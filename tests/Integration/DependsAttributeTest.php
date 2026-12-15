@@ -77,6 +77,19 @@ it('keeps calling a container definition without the flag', function () {
     expect($container->get('value', $parameter))->toBe(2);
 });
 
+it('drops the cached values on demand', function () {
+    $calls = 0;
+    $factory = #[Depends(cache: true)] function () use (&$calls): int {
+        return ++$calls;
+    };
+
+    expect(call(depends_pair_target(...), [], ['first' => $factory, 'second' => $factory]))->toBe([1, 1]);
+
+    Depends::clearCache();
+
+    expect(call(depends_pair_target(...), [], ['first' => $factory, 'second' => $factory]))->toBe([2, 2]);
+});
+
 #[Depends]
 function depends_test_target(): int
 {

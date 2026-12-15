@@ -8,5 +8,7 @@ namespace Attributes\Strictify {
       public bool $cache;
 
       public function __construct(bool $cache = false) {}
+
+      public static function clearCache(): void {}
    }
 }

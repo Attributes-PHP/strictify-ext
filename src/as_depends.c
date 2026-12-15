@@ -1,4 +1,5 @@
 #include "as_depends.h"
+#include "as_container.h"
 #include "helpers/as_wrappers.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
@@ -15,6 +16,13 @@ ZEND_METHOD(AS_Depends, __construct)
     ZEND_PARSE_PARAMETERS_END();
 
     zend_update_property_bool(AS_Depends_ce, Z_OBJ_P(getThis()), "cache", sizeof("cache") - 1, cache);
+}
+
+ZEND_METHOD(AS_Depends, clearCache)
+{
+    ZEND_PARSE_PARAMETERS_NONE();
+
+    as_clear_depends_cache();
 }
 
 void as_register_Depends_class(void)
