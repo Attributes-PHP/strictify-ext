@@ -146,82 +146,48 @@ A `#[\SensitiveParameter]` or `#[Sensitive]` parameter keeps its value out of th
 Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name, then the next positional dependency — in that order:
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
-- A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
-- Every parameter of a factory names a definition of the same `$dependencies`, resolved the way a parameter of the callable is: the definition's value is handed over as it is, a built definition included, and an `#[Alias]` names the definition when the id is not a valid parameter name (`#[Alias('db.read')]`). A parameter the dependencies hold no definition for keeps its declared default, a required one without a definition is an `InvalidBaseModelException`, and a parameter taken by reference is rejected. A variadic parameter receives nothing.
-- A factory tagged `#[Depends(cache: true)]` runs once per run: every later injection of the same closure reuses the value it returned. The flag defaults to `false`, so an untagged factory runs for every parameter that takes it. `Depends::clearCache()` drops the cached values, so the next injection calls the factory again.
-- A parameter marked `#[Depends]` takes its value from `$dependencies`, and `#[Depends(cache: true)]` files the value it resolved under the parameter's field name for the run: a later injection of that id reuses it instead of calling the factory again. The flag belongs to the injection, so an `#[Alias]` lets two parameters read one definition while only one of them caches it.
+- A definition is injected as it is — an array, an object, a closure included. Mark the parameter `#[Depends]` to build it instead: the definition must then be a callable factory, and its result is the value. A marked point whose definition is not callable throws an [`InvalidDependencyException`](/exceptions/#invaliddependencyexception).
+- `#[Depends(cache: true)]` files the value the marked point built under its field name for the run, so a later injection of that field reuses it instead of calling the factory again. The flag belongs to the point: an `#[Alias]` lets two parameters read one definition while only one of them caches it.
+- A factory declares what it needs as its parameters. Each parameter name is a definition of the same `$dependencies`, and an `#[Alias]` names the definition when the id is not a valid parameter name (`#[Alias('db.read')]`). A factory parameter receives its definition as it is unless it is marked `#[Depends]` as well. A parameter the dependencies hold no definition for keeps its declared default, a required one without a definition is an `InvalidBaseModelException`, a parameter taken by reference is rejected, and a variadic parameter receives nothing.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter is a field error, like any other failure of that parameter: `call(fn (int $id) => $id, [])` throws a `ValidationException` with `['id' => ['Field is required']]`. It uses the `required` catalogue key, so an `ErrorTranslator` translates it with the rest.
 - Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
 
-The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
+The marker belongs to the point that consumes the dependency, never to the factory. On a function or method it is a compile error:
 
 ```php
 <?php
 use Attributes\Strictify\Depends;
 
-// tagged: call() invokes the closure and injects the result
-call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']], ['id' => #[Depends] fn (): int => 20]);
-// $id = 20
+function registerUser(string $name, #[Depends] int $id): string
+{
+    return "{$name}#{$id}";
+}
 
-// untagged: the closure itself is the value
-call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]);
-// $notifier = the Closure
+// marked: call() invokes the definition and injects its result
+call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]); // $id = 20
+
+// unmarked: the closure itself is the value
+call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]); // $notifier = the Closure
 ```
 
-A factory declares what it needs as parameters, so a definition builds a service from the other definitions instead of reaching into the container:
-
-```php
-<?php
-use Attributes\Strictify\Depends;
-
-call(
-    'registerUser',
-    ['user' => ['age' => 30, 'name' => 'Andre']],
-    [
-        'id' => #[Depends] fn (string $tenant): int => strlen($tenant),
-        'tenant' => 'acme',
-    ],
-);
-// $id = 4
-```
-
-A definition shared by several factories is built once per run when it is marked `cache: true`, so two services can consume the same expensive query:
+A factory builds its value from the other definitions, and `cache: true` makes two points share one build:
 
 ```php
 <?php
 use Attributes\Strictify\Container;
 use Attributes\Strictify\Depends;
 
+function ship(#[Depends(cache: true)] array $rows, #[Depends] Repo $repo) {}
+
 $container = new Container([
     'dsn' => 'pdo:sqlite::memory:',
-    'db' => #[Depends] fn (string $dsn): PDO => new PDO($dsn),
-    'rows' => #[Depends(cache: true)] fn (PDO $db): array => $db->query('SELECT id FROM users')->fetchAll(),
-    'repo' => #[Depends] fn (array $rows): Repo => new Repo($rows),
-    'report' => #[Depends] fn (array $rows): Report => new Report($rows),
+    'db' => fn (string $dsn): PDO => new PDO($dsn),
+    'rows' => fn (#[Depends] PDO $db): array => $db->query('SELECT id FROM users')->fetchAll(),
+    'repo' => fn (#[Depends(cache: true)] array $rows): Repo => new Repo($rows),
 ]);
 
-call('ship', [], $container); // 'rows' runs once for both factories
-```
-
-The marker works on a parameter too, which puts the cache flag at the injection point instead of the definition:
-
-```php
-<?php
-use Attributes\Strictify\Depends;
-use Attributes\Strictify\Fields\Alias;
-
-function helloWorld(#[Depends] $name, #[Depends(cache: true)] #[Alias('name')] $cached) {}
-
-$builds = 0;
-$factory = #[Depends] function () use (&$builds): int {
-    return ++$builds;
-};
-
-call('helloWorld', [], ['name' => $factory]);
-// $name = 1: no flag, so the factory runs for this parameter
-// $cached = 2: it builds once and files the value under "name", so the next
-// injection of "name" in this run reuses it
+call('ship', [], $container); // the query runs once, for both marked points
 ```
 
 ## Containers
@@ -245,7 +211,7 @@ function ship(stdClass $logger): string
 call('ship', [], $container);
 ```
 
-A definition is the value the parameter receives, or a `#[Depends]` closure the container invokes to build it. A definition the container does not hold is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error, so an absent service never changes the shape of a payload. Any other exception thrown by the container propagates as-is.
+A definition is handed over as it is: `Container::get()` does not invoke it. The `#[Depends]` marker of the parameter or property that consumes the definition is what asks for a build, so a subclass overriding `get()` still chooses the definition while the marker decides what happens to it. A definition the container does not hold is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error, so an absent service never changes the shape of a payload. Any other exception thrown by the container propagates as-is.
 
 A `ReflectionParameter` exposes the parameter's own attributes through `getAttributes()`, which is what lets a container read a marker such as `#[Inject('db')]` and pick the definition from the declaration instead of the name:
 
@@ -269,7 +235,7 @@ $container = new class(['db' => $db]) extends Container {
 };
 ```
 
-The container of the call also answers for the properties of a model the call hydrates: a `BaseModel` parameter whose payload omits a property reads it from the same container, so a nested model or a service can hydrate without being part of the payload. The container is asked with the `ReflectionProperty` of the field, and the payload always wins. `validate()` on its own takes no container: the wiring belongs to the `call()` run.
+The container of the call also answers for the properties of a model the call hydrates: a `BaseModel` parameter whose payload omits a property reads it from the same container, so a nested model or a service can hydrate without being part of the payload. The container is asked with the `ReflectionProperty` of the field, and the payload always wins. A property marked `#[Depends]` is built from its callable definition the way a marked parameter is, and `#[Depends(cache: true)]` files its value under the property's field name for the run. `validate()` on its own takes no container: the wiring belongs to the `call()` run.
 
 Passing anything other than an `array` or a `Container` (an integer, a plain object, a string) throws a `TypeError`.
 

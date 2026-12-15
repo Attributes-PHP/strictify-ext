@@ -1,6 +1,6 @@
 ---
 title: "Exceptions"
-description: "Reference for the exceptions Strictify throws: ValidationException and its getErrors() structure, InvalidBaseModelException, MaxDepthException, CallException, NotFoundException, and the ValueError/TypeError cases left to the engine."
+description: "Reference for the exceptions Strictify throws: ValidationException and its getErrors() structure, InvalidBaseModelException, InvalidDependencyException, MaxDepthException, CallException, NotFoundException, and the ValueError/TypeError cases left to the engine."
 ---
 
 # Exceptions
@@ -14,7 +14,8 @@ description: "Reference for the exceptions Strictify throws: ValidationException
 | `MaxDepthException` | `\Error` | the payload nests models deeper than the limit (512 by default, or `$maxDepth`), or `#[Depends]` factories resolve each other deeper than it |
 | `CallException` | `\ArgumentCountError` | `call()` cannot name the parameter that has no value because it is a `#[\SensitiveParameter]` (`No value provided for parameter 2 of f().`) |
 | `NotFoundException` | `\Exception` | a [Container](/call/#containers) holds no definition for the id it was asked for. `call()` catches it and falls back to its own `Field is required` / `Must be <class>` errors, so userland sees it only from `Container::get()` |
-| `StrictifyThrowable` | `\Throwable` | an interface, not a class: the five above implement it, so one catch covers every extension error |
+| `StrictifyThrowable` | `\Throwable` | an interface, not a class: the six above implement it, so one catch covers every extension error |
+| `InvalidDependencyException` | `\Error` | a point marked `#[Depends]` holds a definition that cannot build a value — the marker asks for a callable factory, and the definition is not one |
 | `ValueError` | `\ValueError` | a call argument is unusable (`$maxDepth` below 1), or a constraint constructor called directly in userland rejects an argument as a value |
 | `TypeError` | `\TypeError` | a value or callback PHP refuses by type — a `$dependencies` that is neither `array` nor `Container`, a non-callable translator or one returning something other than `?string`, a non-string `#[ErrorMessage]`, or an attribute object built in userland with a wrong argument type. Detailed below |
 | `Error` | `\Error` | an unknown argument to `#[ModelConfigs]`/`#[CallConfigs]`, or an `Error` thrown inside the callable or a dependency container, which propagates as-is. Neither is a `StrictifyThrowable`, so `catch (StrictifyThrowable $e)` misses them |
@@ -102,6 +103,20 @@ A `TypeError` covers the wrong-type and wrong-return cases PHP reports that way:
 
 The `ErrorTranslator` return and the non-string `#[ErrorMessage]` value surface during a run rather than while the model is compiled, so they are not rewritten into `InvalidBaseModelException`.
 
+## InvalidDependencyException
+
+`Attributes\Strictify\Exceptions\InvalidDependencyException` extends `\Error` and is thrown when a point marked `#[Depends]` resolves a definition that cannot build a value. The marker asks for a callable factory, so a definition holding a plain value is a wiring mistake rather than a data error:
+
+```php
+<?php
+function ship(#[Depends] PDO $db) {}
+
+call('ship', [], ['db' => 'pdo:sqlite::memory:']);
+// InvalidDependencyException: The #[Depends] parameter needs a callable factory for "db", string given.
+```
+
+The message names the marker's kind — `parameter`, `property` or `factory parameter` — and the field it resolved. `validate()` never throws it: a marked property it cannot build is a `Field is required` error instead.
+
 ## MaxDepthException
 
 `Attributes\Strictify\Exceptions\MaxDepthException` extends `\Error` and is thrown when the payload nests models deeper than the limit:
@@ -131,7 +146,7 @@ Every other missing parameter of a call is a field error: `ValidationException` 
 
 ## StrictifyThrowable
 
-`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all five classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods of its own; the `Extends` column above lists each parent class.
+`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all six classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods of its own; the `Extends` column above lists each parent class.
 
 ## See also
 

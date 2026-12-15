@@ -59,7 +59,7 @@ echo call('signup', ['form' => ['email' => 'a@b.c']], ['mailer' => $mailer]), "\
 
 Dependencies come from `$dependencies`, keyed by the parameter name, so a service is wired without touching the payload. The [call() reference](/call/#dependencies) covers the positional fallback, internal functions, variadics and caching.
 
-A closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. Without the marker the closure itself is the value — and the marker is read from the closure's function, so a tagged function or method reached through `Closure::fromCallable()` counts too:
+`#[Depends]` on a parameter asks for its definition to be built: the definition must be a callable factory, and its result is the value. Without the marker the definition is injected as it is — a closure included:
 
 ```php
 <?php
@@ -67,7 +67,7 @@ A closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the 
 use Attributes\Strictify\Depends;
 use function Attributes\Strictify\call;
 
-function registerUser(string $name, int $id): string
+function registerUser(string $name, #[Depends] int $id): string
 {
     return "{$name}#{$id}";
 }
@@ -77,15 +77,15 @@ function chooseStrategy(Closure $strategy): Closure
     return $strategy;
 }
 
-// tagged: call() invokes the closure and injects the result
-echo call('registerUser', ['name' => 'Andre'], ['id' => #[Depends] fn (): int => 20]), "\n"; // Andre#20
+// marked: call() invokes the definition and injects its result
+echo call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]), "\n"; // Andre#20
 
-// untagged: the closure itself is the value
+// unmarked: the closure itself is the value
 $strategy = fn (): int => 20;
 echo call('chooseStrategy', [], ['strategy' => $strategy]) === $strategy ? 'same closure' : 'not the closure', "\n"; // same closure
 ```
 
-The parameters of a factory name the definitions it builds from, so a service is wired without reaching into the container:
+A factory declares the definitions it builds from as its parameters, so a service is wired without reaching into the container:
 
 ```php
 <?php
@@ -93,18 +93,18 @@ The parameters of a factory name the definitions it builds from, so a service is
 use Attributes\Strictify\Depends;
 use function Attributes\Strictify\call;
 
-function buildGreeting(string $message): string
+function buildGreeting(#[Depends] string $message): string
 {
     return $message;
 }
 
 echo call('buildGreeting', [], [
-    'message' => #[Depends] fn (string $greeting): string => strtoupper($greeting),
+    'message' => fn (string $greeting): string => strtoupper($greeting),
     'greeting' => 'hello',
 ]), "\n"; // HELLO
 ```
 
-`#[Depends]` also marks a parameter of the callable, where its `cache` flag belongs to that injection rather than to the definition. A marked parameter without the flag resolves a value of its own every time; with it, the value is filed under the parameter's field name for the run:
+The `cache` flag belongs to the point that consumes the definition: a marked parameter without it builds a value of its own every time, with it the value is filed under the field name for the run, so a second injection of that field reuses it:
 
 ```php
 <?php
@@ -119,12 +119,14 @@ function greetTwice(#[Depends] string $name, #[Depends(cache: true)] #[Alias('na
 }
 
 $builds = 0;
-$factory = #[Depends] function () use (&$builds): string {
+$factory = function () use (&$builds): string {
     return 'v' . ++$builds;
 };
 
 echo call('greetTwice', [], ['name' => $factory]), "\n"; // v1/v2
 ```
+
+A `BaseModel` property takes the marker as well, and is built the same way when the payload leaves it out. The [call() reference](/call/#containers) shows the property side.
 
 A missing value for an optional parameter lets the engine apply its default:
 
@@ -227,7 +229,7 @@ function ship(stdClass $logger): string
 echo call('ship', [], $container), "\n"; // shipping with app
 ```
 
-`Container::get()` receives the `ReflectionParameter` of the parameter it serves, so a subclass can read a marker declared on the parameter — an `#[Inject('db')]`, say — and choose the definition from the declaration rather than the name. A `#[Depends]` closure in a definition is invoked to build the value; every other value is handed over as it is.
+`Container::get()` receives the `ReflectionParameter` of the parameter it serves, so a subclass can read a marker declared on the parameter — an `#[Inject('db')]`, say — and choose the definition from the declaration rather than the name. The definition comes back as it is: the `#[Depends]` marker on the parameter decides whether it is invoked.
 
 The container also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same container, with the payload always winning. `validate()` on its own takes no container.
 

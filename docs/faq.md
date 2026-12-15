@@ -47,7 +47,7 @@ The library is a plain Composer package; without Composer, clone its repository 
 
 ## Why is my closure dependency injected instead of being called?
 
-Only a closure tagged `#[Depends]` is a factory that `call()` invokes; any other closure is injected as the value itself. Add the marker to the closure, or to the function or method it is built from. The [call() reference](/call/) shows both outcomes.
+`#[Depends]` marks the parameter or property that consumes a definition, not the factory. Without the marker the definition is injected as it is, a closure included. Mark the parameter `#[Depends]` and the definition must then be a callable, whose result is injected. The [call() reference](/call/#dependencies) shows both outcomes.
 
 ## Where do I report bugs or request features?
 
