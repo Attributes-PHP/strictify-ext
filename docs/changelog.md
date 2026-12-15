@@ -19,7 +19,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   call('ship', [], ['db' => fn (): PDO => new PDO('pdo:sqlite::memory:')]); // $db = the PDO
   ```
 
-  A marked property is built when the payload leaves the key out, and the payload wins when it carries a value. The marker belongs to the consumer: `#[Depends]` on a function or method is a compile error.
+  A marked property is built when the payload leaves the key out, and it reads its definition from a `Container` or from a definitions array. An unmarked property is only served by a `Container`, and the payload wins over both. The marker belongs to the consumer: `#[Depends]` on a function or method is a compile error.
 
 - A factory declares the definitions it builds from as its parameters. Each parameter name is an id of the same `$dependencies`, so a service is wired without reaching into the container. An `#[Alias]` names the definition when the id is not a valid parameter name. A factory parameter receives its definition as it is unless it is marked `#[Depends]` as well, and a parameter the dependencies hold no definition for keeps its declared default.
 

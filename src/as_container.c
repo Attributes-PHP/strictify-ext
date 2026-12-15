@@ -196,21 +196,35 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
         return AS_CONTAINER_FOUND;
     }
 
-    zval reflection;
-    if (!as_reflection_property(field->declaring_ce, field->prop->name, &reflection)) {
-        return AS_CONTAINER_FAILED;
-    }
-
-    zval id;
-    ZVAL_STR(&id, field->name);
-
     zval definition;
-    const as_container_result result = as_container_get(container, &id, &reflection, &definition);
+    ZVAL_UNDEF(&definition);
 
-    zval_ptr_dtor(&reflection);
+    if (Z_TYPE_P(container) == IS_ARRAY) {
+        /* A plain map of definitions serves a marked property only: the
+         * payload stays the only source of an unmarked one. */
+        zval *entry = depends ? zend_hash_find(Z_ARRVAL_P(container), field->name) : NULL;
 
-    if (result != AS_CONTAINER_FOUND) {
-        return result;
+        if (entry == NULL) {
+            return AS_CONTAINER_MISSING;
+        }
+
+        ZVAL_COPY(&definition, entry);
+    } else {
+        zval reflection;
+        if (!as_reflection_property(field->declaring_ce, field->prop->name, &reflection)) {
+            return AS_CONTAINER_FAILED;
+        }
+
+        zval id;
+        ZVAL_STR(&id, field->name);
+
+        const as_container_result result = as_container_get(container, &id, &reflection, &definition);
+
+        zval_ptr_dtor(&reflection);
+
+        if (result != AS_CONTAINER_FOUND) {
+            return result;
+        }
     }
 
     if (!depends) {
@@ -240,7 +254,9 @@ zval *as_apply_dependencies(zval *dependencies)
     /* A cached factory value is built against one source: it lives for one run */
     as_clear_depends_cache();
 
-    AS_G(dependencies) = dependencies != NULL && Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce) ? dependencies : NULL;
+    const bool source = dependencies != NULL && (Z_TYPE_P(dependencies) == IS_ARRAY || (Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce)));
+
+    AS_G(dependencies) = source ? dependencies : NULL;
 
     return previous;
 }

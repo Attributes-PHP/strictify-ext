@@ -9,6 +9,7 @@ use Attributes\Strictify\Container;
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\Exceptions\InvalidDependencyException;
 use Attributes\Strictify\Exceptions\MaxDepthException;
+use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Closure;
 use ReflectionFunction;
@@ -68,6 +69,32 @@ it('lets the payload win over a marked property', function () {
     $model = call(depends_model_target(...), ['payload' => ['name' => 'x', 'service' => new DependsService(99)]], $container);
 
     expect($model->service->value)->toBe(99);
+});
+
+it('builds the marked property from a definitions array', function () {
+    $definitions = ['service' => fn (): DependsService => new DependsService(3)];
+
+    $model = call(depends_model_target(...), ['payload' => ['name' => 'x']], $definitions);
+
+    expect($model->service->value)->toBe(3);
+});
+
+it('keeps an unmarked property of a model out of the definitions array', function () {
+    $definitions = ['service' => fn (): DependsService => new DependsService(3)];
+
+    expect(fn () => call(depends_plain_model_target(...), ['payload' => ['name' => 'x']], $definitions))
+        ->toThrow(ValidationException::class);
+});
+
+it('builds a cached property once per run', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): DependsService {
+        return new DependsService(++$calls);
+    };
+
+    $models = call(depends_cached_model_target(...), ['one' => ['name' => 'a'], 'two' => ['name' => 'b']], ['service' => $factory]);
+
+    expect([$models[0]->service->value, $models[1]->service->value])->toBe([1, 1]);
 });
 
 it('builds a field shared by two marked parameters once with the flag', function () {
@@ -195,6 +222,19 @@ function depends_model_target(array $payload): DependsMarkedModel
     return \Attributes\Strictify\validate($payload, new DependsMarkedModel());
 }
 
+function depends_plain_model_target(array $payload): DependsPlainModel
+{
+    return \Attributes\Strictify\validate($payload, new DependsPlainModel());
+}
+
+function depends_cached_model_target(array $one, array $two): array
+{
+    return [
+        \Attributes\Strictify\validate($one, new DependsCachedModel()),
+        \Attributes\Strictify\validate($two, new DependsCachedModel()),
+    ];
+}
+
 final class DependsService
 {
     public function __construct(public int $value) {}
@@ -205,5 +245,20 @@ final class DependsMarkedModel extends BaseModel
     public string $name;
 
     #[Depends]
+    public DependsService $service;
+}
+
+final class DependsPlainModel extends BaseModel
+{
+    public string $name;
+
+    public DependsService $service;
+}
+
+final class DependsCachedModel extends BaseModel
+{
+    public string $name;
+
+    #[Depends(cache: true)]
     public DependsService $service;
 }
