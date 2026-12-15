@@ -1,7 +1,10 @@
 # Strictify Extension
 
 <p align="center">
-    <img src="https://raw.githubusercontent.com/Attributes-PHP/strictify-ext/main/docs/assets/images/strictify-wallpaper.png" alt="strictify logo" width="300">
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Attributes-PHP/strictify-ext/main/docs/assets/images/strictify-ext-wallpaper-black.jpeg">
+        <img src="https://raw.githubusercontent.com/Attributes-PHP/strictify-ext/main/docs/assets/images/strictify-ext-wallpaper-white.jpeg" alt="strictify logo" width="300">
+    </picture>
 </p>
 <p align="center">
     <a href="https://codecov.io/gh/Attributes-PHP/strictify-ext"><img src="https://codecov.io/gh/Attributes-PHP/strictify-ext/graph/badge.svg?token=Ssfro5iA0n"/></a>
