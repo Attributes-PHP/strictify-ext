@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Container;
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
@@ -12,6 +13,7 @@ use Attributes\Strictify\Exceptions\InvalidDependencyException;
 use Attributes\Strictify\Exceptions\MaxDepthException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\ModelConfigs;
 use Closure;
 use ReflectionFunction;
 use ReflectionParameter;
@@ -74,6 +76,23 @@ it('checks the built value against the parameter type', function () {
     }
 });
 
+it('coerces a built value in loose mode', function () {
+    $target = #[CallConfigs(strict: false)] fn (#[Depends] int $value): int => $value;
+
+    expect(call($target, [], ['value' => fn (): string => '42']))->toBe(42);
+});
+
+it('still rejects a built value no arm can take in loose mode', function () {
+    $target = #[CallConfigs(strict: false)] fn (#[Depends] int $value): int => $value;
+
+    try {
+        call($target, [], ['value' => fn (): string => 'oops']);
+        expect(false)->toBeTrue();
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['value' => ['Must be integer']]);
+    }
+});
+
 it('fails when a marked property holds a value it cannot build', function () {
     $container = new Container(['service' => 'raw']);
 
@@ -90,6 +109,19 @@ it('checks a built property value against the property type', function () {
     } catch (ValidationException $e) {
         expect($e->getErrors())->toBe(['model.service' => ['Must be ' . DependsService::class]]);
     }
+});
+
+it('coerces the arms of a built value in a loose model', function () {
+    $definitions = [
+        'count' => fn (): string => '42',
+        'enabled' => fn (): string => '1',
+        'label' => fn (): int => 7,
+        'ratio' => fn (): string => '1.5',
+    ];
+
+    $model = call(fn (DependsLooseModel $model): DependsLooseModel => $model, [['name' => 'x']], $definitions);
+
+    expect([$model->count, $model->enabled, $model->label, $model->ratio])->toBe([42, true, '7', 1.5]);
 });
 
 it('builds the marked property the payload leaves out', function () {
@@ -311,6 +343,24 @@ final class DependsPlainModel extends BaseModel
     public string $name;
 
     public DependsService $service;
+}
+
+#[ModelConfigs(strict: false)]
+final class DependsLooseModel extends BaseModel
+{
+    public string $name;
+
+    #[Depends]
+    public int $count;
+
+    #[Depends]
+    public bool $enabled;
+
+    #[Depends]
+    public string $label;
+
+    #[Depends]
+    public float $ratio;
 }
 
 final class DependsCachedModel extends BaseModel
