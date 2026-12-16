@@ -48,6 +48,7 @@ Transforms parameter names into the keys `call()` expects, so a payload can use 
 <?php
 // doctest: run
 use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Exceptions\ValidationException;
 use function Attributes\Strictify\call;
 
 #[CallConfigs(aliasGenerator: 'snake')]
@@ -57,23 +58,12 @@ function greet(string $firstName): string
 }
 
 echo call('greet', ['first_name' => 'Andre']), "\n"; // Hello Andre
-```
 
-A payload keyed the PHP way then resolves to no entry, and the parameter reports `Field is required` under its generated name:
-
-```php
-<?php
-use Attributes\Strictify\CallConfigs;
-use function Attributes\Strictify\call;
-
-#[CallConfigs(aliasGenerator: 'snake')]
-function greet(string $firstName): string
-{
-    return "Hello {$firstName}";
+try {
+    call('greet', ['firstName' => 'Andre']); // the PHP spelling resolves to no entry
+} catch (ValidationException $e) {
+    echo json_encode($e->getErrors()), "\n"; // {"first_name":["Field is required"]}
 }
-
-call('greet', ['firstName' => 'Andre']);
-// ValidationException: ['first_name' => ['Field is required']]
 ```
 
 ## strict

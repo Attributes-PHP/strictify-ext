@@ -19,7 +19,7 @@ Validation is **strict by default**: a value must already have the declared type
 
 ## I get "Extra inputs are not permitted" — what does that mean?
 
-Your input contains a key that resolves to no property of the model. Control this with the `extra` option of [`#[ModelConfigs]`](/model-configs/#extra): `'ignore'` (default) silently drops unknown keys, `'allow'` stores them as dynamic properties, `'forbid'` reports them as errors.
+Your input contains a key that resolves to no property of the model. Control this with the `extra` option of [`#[ModelConfigs]`](/model-configs/#extra): `'ignore'` drops unknown keys, `'allow'` stores them as dynamic properties, `'forbid'` reports them as errors. Left unset, `extra` resolves to `'allow'` on a class marked `#[\AllowDynamicProperties]` and to `'ignore'` otherwise.
 
 ## Why do error keys look like `address.street` or `users.0.email`?
 
@@ -47,7 +47,7 @@ The library is a plain Composer package; without Composer, clone its repository 
 
 ## Why is my closure dependency injected instead of being called?
 
-Only a closure tagged `#[Depends]` is a factory that `call()` invokes; any other closure is injected as the value itself. Add the marker to the closure, or to the function or method it is built from. The [call() reference](/call/) shows both outcomes.
+`#[Depends]` marks the parameter or property that consumes a definition, not the factory. Without the marker the definition is injected as it is, a closure included. Mark the parameter `#[Depends]` and the definition must then be a callable, whose result is injected. The [call() reference](/call/#dependencies) shows both outcomes.
 
 ## Where do I report bugs or request features?
 

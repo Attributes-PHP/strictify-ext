@@ -57,11 +57,9 @@ echo call('signup', ['form' => ['email' => 'a@b.c']], ['mailer' => $mailer]), "\
 
 ## Dependencies
 
-Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name (an array or a `Container`), then the next positional dependency. The [call() reference](/call/#dependencies) lists the rules for internal functions, optional and required parameters, and variadic targets.
+Dependencies come from `$dependencies`, keyed by the parameter name, so a service is wired without touching the payload. The [call() reference](/call/#dependencies) covers the positional fallback, internal functions, variadics and caching.
 
-A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself. A `#[Depends(cache: true)]` factory runs once per request: every later injection of the same closure reuses the value it returned, and `Depends::clearCache()` drops those values.
-
-The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
+`#[Depends]` on a parameter asks for its definition to be built: the definition must be a callable factory, and its result is the value. Without the marker the definition is injected as it is — a closure included:
 
 ```php
 <?php
@@ -69,7 +67,7 @@ The marker is read from the closure's function, so a `#[Depends]` function or me
 use Attributes\Strictify\Depends;
 use function Attributes\Strictify\call;
 
-function registerUser(string $name, int $id): string
+function registerUser(string $name, #[Depends] int $id): string
 {
     return "{$name}#{$id}";
 }
@@ -79,13 +77,63 @@ function chooseStrategy(Closure $strategy): Closure
     return $strategy;
 }
 
-// tagged: call() invokes the closure and injects the result
-echo call('registerUser', ['name' => 'Andre'], ['id' => #[Depends] fn (): int => 20]), "\n"; // Andre#20
+// marked: call() invokes the definition and injects its result
+echo call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]), "\n"; // Andre#20
 
-// untagged: the closure itself is the value
+// unmarked: the closure itself is the value
 $strategy = fn (): int => 20;
 echo call('chooseStrategy', [], ['strategy' => $strategy]) === $strategy ? 'same closure' : 'not the closure', "\n"; // same closure
 ```
+
+A factory declares the definitions it builds from as its parameters, so a service is wired without reaching into the container:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\Depends;
+use function Attributes\Strictify\call;
+
+function buildGreeting(#[Depends] string $message): string
+{
+    return $message;
+}
+
+echo call('buildGreeting', [], [
+    'message' => fn (string $greeting): string => strtoupper($greeting),
+    'greeting' => 'hello',
+]), "\n"; // HELLO
+```
+
+The `cache` flag belongs to the point that consumes the definition. Every build is filed under the field name for the run: a marked parameter without the flag ignores that file and builds a value of its own every time, with the flag it reuses the filed value instead of calling the factory again:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\Depends;
+use Attributes\Strictify\Fields\Alias;
+use function Attributes\Strictify\call;
+
+function greetTwice(#[Depends] string $name, #[Depends(cache: true)] #[Alias('name')] string $cached): string
+{
+    return "{$name}/{$cached}";
+}
+
+$builds = 0;
+$factory = function () use (&$builds): string {
+    return 'v' . ++$builds;
+};
+
+echo call('greetTwice', [], ['name' => $factory]), "\n"; // v1/v1
+
+// the filed values belong to the run, so the next call builds again
+$anotherFactory = function () use (&$builds): string {
+    return 'v' . ++$builds;
+};
+
+echo call('greetTwice', [], ['name' => $anotherFactory]), "\n"; // v2/v2
+```
+
+A `BaseModel` property takes the marker as well, and is built the same way when the payload leaves it out. The [call() reference](/call/#containers) shows the property side.
 
 A missing value for an optional parameter lets the engine apply its default:
 
@@ -188,9 +236,9 @@ function ship(stdClass $logger): string
 echo call('ship', [], $container), "\n"; // shipping with app
 ```
 
-`Container::get()` receives the `ReflectionParameter` of the parameter it serves, so a subclass can read a marker declared on the parameter — an `#[Inject('db')]`, say — and choose the definition from the declaration rather than the name. A `#[Depends]` closure in a definition is invoked to build the value; every other value is handed over as it is.
+`Container::get()` receives the `ReflectionParameter` of the parameter it serves, so a subclass can read a marker declared on the parameter — an `#[Inject('db')]`, say — and choose the definition from the declaration rather than the name. The definition comes back as it is: the `#[Depends]` marker on the parameter decides whether it is invoked.
 
-The container also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same container, with the payload always winning. `validate()` on its own takes no container.
+The source also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same `Container` or definitions array, with the payload always winning. An unmarked property is only served by a `Container`; a property marked `#[Depends]` reads either source and builds its definition. `validate()` on its own takes no source.
 
 A lookup the container cannot satisfy is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error. Any other exception thrown by the container propagates as-is. Passing anything other than an `array` or a `Container` throws a `TypeError`.
 

@@ -55,6 +55,13 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
 as_container_result as_container_fetch_property(as_compiled_field *field, zval *out);
 
 /*
+ * Resolves $id from a dependencies source: a plain array, or a Container asked
+ * with the declaration behind the id, the ReflectionParameter of $callable's
+ * $index-th parameter. On AS_CONTAINER_FOUND, $out owns the value.
+ */
+as_container_result as_dependency_fetch(zval *source, zend_string *id, zval *callable, uint32_t index, zval *out);
+
+/*
  * Builds the ReflectionParameter of $callable's $index-th parameter, or the
  * ReflectionProperty of $ce::$name. Returns false with a pending exception
  * when the object cannot be built.

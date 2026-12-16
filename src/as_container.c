@@ -148,6 +148,39 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
     return AS_CONTAINER_FOUND;
 }
 
+as_container_result as_dependency_fetch(zval *source, zend_string *id, zval *callable, uint32_t index, zval *out)
+{
+    if (source == NULL || id == NULL) {
+        return AS_CONTAINER_MISSING;
+    }
+
+    if (Z_TYPE_P(source) == IS_ARRAY) {
+        zval *entry = zend_hash_find(Z_ARRVAL_P(source), id);
+
+        if (entry == NULL) {
+            return AS_CONTAINER_MISSING;
+        }
+
+        ZVAL_COPY(out, entry);
+
+        return AS_CONTAINER_FOUND;
+    }
+
+    zval reflection;
+    if (!as_reflection_parameter(callable, index, &reflection)) {
+        return AS_CONTAINER_FAILED;
+    }
+
+    zval offset;
+    ZVAL_STR(&offset, id);
+
+    const as_container_result result = as_container_get(source, &offset, &reflection, out);
+
+    zval_ptr_dtor(&reflection);
+
+    return result;
+}
+
 as_container_result as_container_fetch_property(as_compiled_field *field, zval *out)
 {
     zval *container = AS_G(dependencies);
@@ -156,26 +189,70 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
         return AS_CONTAINER_MISSING;
     }
 
-    zval reflection;
-    if (!as_reflection_property(field->declaring_ce, field->prop->name, &reflection)) {
+    const bool depends = as_property_depends(field->prop);
+    const bool caches = depends && as_property_caches(field->prop);
+    if (caches && as_depends_value_fetch(field->name, out)) {
+        return AS_CONTAINER_FOUND;
+    }
+
+    zval definition;
+    ZVAL_UNDEF(&definition);
+
+    if (Z_TYPE_P(container) == IS_ARRAY) {
+        /* A plain map of definitions serves a marked property only: the
+         * payload stays the only source of an unmarked one. */
+        zval *entry = depends ? zend_hash_find(Z_ARRVAL_P(container), field->name) : NULL;
+
+        if (entry == NULL) {
+            return AS_CONTAINER_MISSING;
+        }
+
+        ZVAL_COPY(&definition, entry);
+    } else {
+        zval reflection;
+        if (!as_reflection_property(field->declaring_ce, field->prop->name, &reflection)) {
+            return AS_CONTAINER_FAILED;
+        }
+
+        zval id;
+        ZVAL_STR(&id, field->name);
+
+        const as_container_result result = as_container_get(container, &id, &reflection, &definition);
+
+        zval_ptr_dtor(&reflection);
+
+        if (result != AS_CONTAINER_FOUND) {
+            return result;
+        }
+
+        if (!depends) {
+            ZVAL_COPY_VALUE(out, &definition);
+            return AS_CONTAINER_FOUND;
+        }
+    }
+
+    if (!as_dependency_build(&definition, container, "property", field->name, out)) {
+        zval_ptr_dtor(&definition);
         return AS_CONTAINER_FAILED;
     }
 
-    zval id;
-    ZVAL_STR(&id, field->name);
+    zval_ptr_dtor(&definition);
 
-    const as_container_result result = as_container_get(container, &id, &reflection, out);
+    as_depends_value_store(field->name, out);
 
-    zval_ptr_dtor(&reflection);
-
-    return result;
+    return AS_CONTAINER_FOUND;
 }
 
 zval *as_apply_dependencies(zval *dependencies)
 {
     zval *previous = AS_G(dependencies);
 
-    AS_G(dependencies) = dependencies != NULL && Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce) ? dependencies : NULL;
+    /* A cached factory value is built against one source: it lives for one run */
+    as_clear_depends_cache();
+
+    const bool source = dependencies != NULL && (Z_TYPE_P(dependencies) == IS_ARRAY || (Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce)));
+
+    AS_G(dependencies) = source ? dependencies : NULL;
 
     return previous;
 }
@@ -241,12 +318,9 @@ ZEND_METHOD(AS_Container, get)
         RETURN_THROWS();
     }
 
-    zval resolved;
-    if (!as_dependency_value(definition, &resolved)) {
-        RETURN_THROWS();
-    }
-
-    RETURN_COPY_VALUE(&resolved);
+    /* A definition is handed over as it is: the #[Depends] marker of the
+     * parameter or property that consumes it is what asks for a build. */
+    RETURN_COPY(definition);
 }
 
 void as_register_Container_class(void)

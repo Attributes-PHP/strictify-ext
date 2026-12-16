@@ -28,7 +28,7 @@ New to Strictify? Start with the [Quickstart](/quickstart/), then the [guides](/
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `$rawData` | `array` | The input data, keyed by property name (or by [alias](/guides/aliases/)). Missing keys fail validation unless the property is nullable or declares a default value. |
-| `$model` | `BaseModel` | The model instance to hydrate. Its public property type hints and attribute declarations define the validation schema. |
+| `$model` | `BaseModel` | The model instance to hydrate. Its public property type hints and attribute declarations define the validation schema. A static, protected or private property is not part of it, so neither the payload nor a dependency fills it, and an attribute on it does nothing. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the payload may nest before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. The limit only applies to this call — a nested `validate()` from a hook starts from the default again. |
 
 ## Return value

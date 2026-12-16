@@ -204,7 +204,8 @@ validate([
 ```
 
 The bitmask form loses the declaration order that a `new Union(...)` argument list keeps: values that already match an arm are still accepted as-is, but in loose mode coercions then run in the fixed order described there (int, float, string, bool) instead of declaration order — see [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode).
-Arguments of a composed `new` expression, such as the `Sequence(of: new Union(...))` above, are validated at construction: an unsupported argument type and a string that names no loadable class, interface or enum both throw an `InvalidBaseModelException`.
+
+A composed `new` expression, such as the `Sequence(of: new Union(...))` above, is checked when the model is declared: an unsupported argument type and a string that names no loadable class, interface or enum both throw an `InvalidBaseModelException`.
 
 ## Recursion and the depth limit
 

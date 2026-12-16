@@ -8,7 +8,7 @@ description: "Strictify brings data validation via type-hinting to PHP — as a 
 
 **Strictify** validates your data against the type hints of a model class. Your models are the schema — no configuration files, no YAML.
 
-The same `Attributes\Strictify` API ships as two interchangeable packages, and this documentation covers both:
+The same `Attributes\Strictify` API ships as two interchangeable packages:
 
 | | Package | Install |
 |---|---|---|

@@ -5,7 +5,7 @@ description: "Reference for the #[ModelConfigs] attribute on a model class: ever
 
 # ModelConfigs
 
-Declare `#[ModelConfigs(...)]` on the model class to change how `validate()` resolves and checks input. A callable takes its own attribute, [CallConfigs](/call-configs/). Every option is optional, and a child class inherits its parent's `ModelConfigs` unless it declares its own:
+Declare `#[ModelConfigs(...)]` on the model class to change how `validate()` resolves and checks input. A callable takes its own attribute, [CallConfigs](/call-configs/). Every option is optional:
 
 ```php
 <?php
@@ -24,10 +24,8 @@ class ChildModel extends ParentModel {} // inherits strict: false
 class OtherChildModel extends ParentModel {}
 ```
 
-Inheritance is all-or-nothing: a child without its own `#[ModelConfigs]` uses the closest ancestor's declaration as a whole, and a child that declares one uses **only** that declaration — the options it omits fall back to the defaults in the table below, not to the parent's values.
-
-!!! note "Inheritance is class-based only"
-    `ModelConfigs` is inherited **only through the class hierarchy** (a child class from its parent class). A nested model — a `BaseModel` used as a property of another model — **never** inherits the enclosing model's configs: each model class resolves its own `#[ModelConfigs]` (or its parent class's), so `aliasGenerator`, `strict`, `extra`, the string normalizations and `stopAtFirstError` apply per model class.
+!!! note "Inheritance"
+    A child class inherits the closest ancestor's `#[ModelConfigs]` as a whole. Declaring its own replaces that declaration entirely, and the options it omits fall back to the defaults in the table below, not to the parent's values. Inheritance follows the class hierarchy only: a nested model (a `BaseModel` used as a property of another model) never inherits the enclosing model's configs, so `aliasGenerator`, `strict`, `extra`, the string normalizations and `stopAtFirstError` apply per model class.
 
 ## Options
 
@@ -108,8 +106,6 @@ Controls what happens with input keys that resolve to no property of the model:
 - `'ignore'`: unknown keys are silently dropped.
 - `'allow'`: unknown keys are stored as dynamic properties on the model instance. Integer keys have no property name and keys naming a declared property (e.g. the raw property name when `aliasGenerator` renames the expected key) are never stored.
 - `'forbid'`: every unknown key produces an error keyed by the raw key (dot path for nested models), with the default message `Extra inputs are not permitted`, translatable under the `extra` key. Keys produced by `aliasGenerator`/`Alias` count as known, integer keys are reported under their numeric name, and `stopAtFirstError` reports only the first one.
-
-A subclass without its own `#[ModelConfigs]` inherits the ancestor's `extra` along with the rest of the declaration; when nothing in the chain declares it, it stays `null` and each class resolves it against its own `#[\AllowDynamicProperties]` flag.
 
 ```php
 <?php

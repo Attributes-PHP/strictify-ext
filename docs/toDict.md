@@ -33,12 +33,13 @@ By default the output is keyed by the raw PHP property names. Pass `useAlias: tr
 ## Value serialization
 
 - Scalars and arrays (including `Sequence`/`Dict` shapes) are returned as-is, recursing into nested elements.
-- `DateTimeInterface` values are formatted as ISO 8601 strings in the default `'json'` mode, and returned as-is in `'php'` mode (`Y-m-d\TH:i:sP`).
+- `DateTimeInterface` values become ISO 8601 strings (`Y-m-d\TH:i:sP`) in the default `'json'` mode and stay untouched objects in `'php'` mode. A `#[DateTime(format:)]` constraint overrides the default format.
 - Enum values serialize to their own value in `'json'` mode (backing value for backed enums, case name for pure enums) and stay case objects in `'php'` mode.
 - Nested `BaseModel` properties are serialized recursively, with the same `$mode`.
 - Properties marked with [`#[Sensitive]`](/guides/sensitive-data/) are omitted from the output. Pass `includeSensitive: true` to `toDict()` to serialize their real values (the flag propagates into nested models and arrays). The key is the property name by default and the resolved alias with `useAlias: true`.
 - Uninitialized typed properties are omitted from the output.
 - `null` values are kept by default. Pass `includeNulls: false` to omit them, which reaches nested models. Null array elements are always kept, so a list never changes shape.
+- Any `$mode` other than `'json'` or `'php'` throws a `ValueError`.
 
 ```php
 <?php
@@ -97,10 +98,6 @@ $agenda->toDict();
 // ['dates' => ['1994-01-01', '2024-02-29']]
 ```
 
-
-## Modes: `json` vs `php`
-
-The `$mode` argument controls how `DateTimeInterface` and enum values are serialized. Any other value throws a `ValueError`. The [serializing models guide](/guides/serializing-models/) shows both modes on the same model.
 
 ## See also
 

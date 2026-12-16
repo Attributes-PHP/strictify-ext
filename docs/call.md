@@ -29,7 +29,7 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | `$function` | `string\|callable` | The function name or callable to invoke. |
 | `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
 | `$dependencies` | `array\|Container` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) is asked for the declaration behind every parameter it serves. |
-| `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
+| `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest, and how deep `#[Depends]` factories may resolve each other, before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
 
 ## Model hydration
 
@@ -146,25 +146,49 @@ A `#[\SensitiveParameter]` or `#[Sensitive]` parameter keeps its value out of th
 Non-model parameters take a `$params` entry named after their field name, the next positional `$params` entry, a `$dependencies` entry named after their field name, then the next positional dependency — in that order:
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
-- A dependency holding a closure tagged `#[Depends]` is a factory: `call()` invokes it and injects the result. A closure without the marker is injected as the value itself.
-- A factory tagged `#[Depends(cache: true)]` runs once per request: every later injection of the same closure reuses the value it returned. The flag defaults to `false`, so an untagged factory runs for every parameter that takes it. `Depends::clearCache()` drops the cached values, so the next injection calls the factory again.
+- A definition is injected as it is — an array, an object, a closure included. Mark the parameter `#[Depends]` to build it instead: the definition must then be a callable factory, and its result is the value. The result goes through the same type check as any other value: a loose call coerces it, and a factory returning the wrong type is a field error on that parameter. A marked point whose definition is not callable throws an [`InvalidDependencyException`](/exceptions/#invaliddependencyexception).
+- Every marked point files the value it built under its field name for the run. `#[Depends(cache: true)]` reads that file, so the point reuses the value an earlier point of the field produced instead of calling the factory again; without the flag a marked point ignores the file and builds a value of its own. The flag belongs to the point, so an `#[Alias]` lets a second consumer read what the first one built.
+- A model the call hydrates reads the properties its payload omits from the same source, and the payload always wins. A marked property builds its definition like a marked parameter does; an unmarked one is only served by a `Container`. Only a public instance property is part of the schema, so a marker on a static, protected or private property does nothing.
+- A factory declares what it needs as its parameters. Each parameter name is a definition of the same `$dependencies`, and an `#[Alias]` names the definition when the id is not a valid parameter name (`#[Alias('db.read')]`). A factory parameter receives its definition as it is unless it is marked `#[Depends]` as well. A parameter the dependencies hold no definition for keeps its declared default, a required one without a definition is an `InvalidBaseModelException`, a parameter taken by reference is rejected, and a variadic parameter receives nothing.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter is a field error, like any other failure of that parameter: `call(fn (int $id) => $id, [])` throws a `ValidationException` with `['id' => ['Field is required']]`. It uses the `required` catalogue key, so an `ErrorTranslator` translates it with the rest.
 - Variadic targets receive the leftover positional `$params` entries, then the leftover positional dependencies.
 
-The marker is read from the closure's function, so a `#[Depends]` function or method reached through `Closure::fromCallable()` or `$object->factory(...)` is a factory too. Every other callable — an untagged closure, an invokable object, a first-class callable whose declaration carries no marker — is injected as the value:
+The marker belongs to the point that consumes the dependency, never to the factory. On a function or method it is a compile error:
 
 ```php
 <?php
 use Attributes\Strictify\Depends;
 
-// tagged: call() invokes the closure and injects the result
-call('registerUser', ['user' => ['age' => 30, 'name' => 'Andre']], ['id' => #[Depends] fn (): int => 20]);
-// $id = 20
+function registerUser(string $name, #[Depends] int $id): string
+{
+    return "{$name}#{$id}";
+}
 
-// untagged: the closure itself is the value
-call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]);
-// $notifier = the Closure
+// marked: call() invokes the definition and injects its result
+call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]); // $id = 20
+
+// unmarked: the closure itself is the value
+call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]); // $notifier = the Closure
+```
+
+A factory builds its value from the other definitions, and `cache: true` lets a second point reuse the build:
+
+```php
+<?php
+use Attributes\Strictify\Container;
+use Attributes\Strictify\Depends;
+
+function ship(#[Depends(cache: true)] array $rows, #[Depends] Repo $repo) {}
+
+$container = new Container([
+    'dsn' => 'pdo:sqlite::memory:',
+    'db' => fn (string $dsn): PDO => new PDO($dsn),
+    'rows' => fn (#[Depends] PDO $db): array => $db->query('SELECT id FROM users')->fetchAll(),
+    'repo' => fn (#[Depends(cache: true)] array $rows): Repo => new Repo($rows),
+]);
+
+call('ship', [], $container); // the query runs once, for both marked points
 ```
 
 ## Containers
@@ -188,7 +212,7 @@ function ship(stdClass $logger): string
 call('ship', [], $container);
 ```
 
-A definition is the value the parameter receives, or a `#[Depends]` closure the container invokes to build it. A definition the container does not hold is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error, so an absent service never changes the shape of a payload. Any other exception thrown by the container propagates as-is.
+A definition is handed over as it is: `Container::get()` does not invoke it. The `#[Depends]` marker of the parameter or property that consumes the definition is what asks for a build, so a subclass overriding `get()` still chooses the definition while the marker decides what happens to it. A definition the container does not hold is a `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error, so an absent service never changes the shape of a payload. Any other exception thrown by the container propagates as-is.
 
 A `ReflectionParameter` exposes the parameter's own attributes through `getAttributes()`, which is what lets a container read a marker such as `#[Inject('db')]` and pick the definition from the declaration instead of the name:
 
@@ -212,7 +236,7 @@ $container = new class(['db' => $db]) extends Container {
 };
 ```
 
-The container of the call also answers for the properties of a model the call hydrates: a `BaseModel` parameter whose payload omits a property reads it from the same container, so a nested model or a service can hydrate without being part of the payload. The container is asked with the `ReflectionProperty` of the field, and the payload always wins. `validate()` on its own takes no container: the wiring belongs to the `call()` run.
+The source of the call also answers for the properties of a model it hydrates, so a nested model or a service can hydrate without being part of the payload. A container is asked with the `ReflectionProperty` of the field, so a subclass reads the property's own markers; a definitions array is read under the field name, and only for a property marked `#[Depends]`. `#[Depends(cache: true)]` files the value under the property's field name for the run. `validate()` on its own takes no source: the wiring belongs to the `call()` run.
 
 Passing anything other than an `array` or a `Container` (an integer, a plain object, a string) throws a `TypeError`.
 

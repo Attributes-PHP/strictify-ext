@@ -85,7 +85,7 @@ Null elements of an array are always kept, so a list never changes shape.
 
 ## Value serialization
 
-The [toDict() reference](/toDict/#value-serialization) lists what each value type becomes. The example below shows nesting, recursion and a `#[DateTime]` format together:
+Values come out as plain data: nested models become arrays, and `#[DateTime]` properties use their declared format. The [toDict() reference](/toDict/#value-serialization) lists every type.
 
 ```php
 <?php

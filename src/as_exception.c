@@ -10,6 +10,7 @@ zend_class_entry *class_AS_Exceptions_InvalidBaseModelException;
 zend_class_entry *class_AS_Exceptions_MaxDepthException;
 zend_class_entry *class_AS_Exceptions_CallException;
 zend_class_entry *class_AS_Exceptions_NotFoundException;
+zend_class_entry *class_AS_Exceptions_InvalidDependencyException;
 
 static void register_StrictifyThrowable_interface(void);
 static void register_ValidationException_class(void);
@@ -17,6 +18,7 @@ static void register_InvalidBaseModelException_class(void);
 static void register_MaxDepthException_class(void);
 static void register_CallException_class(void);
 static void register_NotFoundException_class(void);
+static void register_InvalidDependencyException_class(void);
 
 void as_register_all_exception_classes(void)
 {
@@ -26,6 +28,7 @@ void as_register_all_exception_classes(void)
     register_MaxDepthException_class();
     register_CallException_class();
     register_NotFoundException_class();
+    register_InvalidDependencyException_class();
     ZEND_ASSERT(class_AS_Exceptions_StrictifyThrowable != NULL && class_AS_Exceptions_ValidationException != NULL && class_AS_Exceptions_InvalidBaseModelException != NULL);
 }
 
@@ -75,6 +78,19 @@ static void register_CallException_class(void)
     INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify\\Exceptions", "CallException", class_AS_Exceptions_CallException_methods);
     class_AS_Exceptions_CallException = zend_register_internal_class_ex(&ce, zend_ce_argument_count_error);
     zend_class_implements(class_AS_Exceptions_CallException, 1, class_AS_Exceptions_StrictifyThrowable);
+}
+
+/*
+ * A point marked #[Depends] whose definition cannot build a value: the marker
+ * asks for a callable factory, so a definition holding a plain value is a
+ * wiring mistake rather than a data error.
+ */
+static void register_InvalidDependencyException_class(void)
+{
+    zend_class_entry ce;
+    INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify\\Exceptions", "InvalidDependencyException", class_AS_Exceptions_InvalidDependencyException_methods);
+    class_AS_Exceptions_InvalidDependencyException = zend_register_internal_class_ex(&ce, zend_ce_error);
+    zend_class_implements(class_AS_Exceptions_InvalidDependencyException, 1, class_AS_Exceptions_StrictifyThrowable);
 }
 
 /*

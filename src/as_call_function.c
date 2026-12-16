@@ -700,28 +700,23 @@ static bool fetch_container_dependency(as_dependencies *dependencies, zval *id, 
     return true;
 }
 
-/* Fetches a dependency by parameter name, without touching the cursor */
+/*
+ * Fetches a dependency by parameter name, without touching the cursor. The
+ * container is handed the declaration of the parameter being filled.
+ */
 static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, uint32_t parameter_index, as_dependency *dependency)
 {
     if (dependencies->source == NULL || name == NULL) {
         return false;
     }
 
-    if (dependencies->is_array) {
-        zval *entry = zend_hash_find(Z_ARRVAL_P(dependencies->source), name);
-        if (entry == NULL) {
-            return false;
-        }
-
-        ZVAL_COPY_VALUE(&dependency->value, entry);
-        dependency->owned = false;
-        return true;
+    if (as_dependency_fetch(dependencies->source, name, dependencies->callable, parameter_index, &dependency->value) != AS_CONTAINER_FOUND) {
+        return false;
     }
 
-    zval offset;
-    ZVAL_STR(&offset, name);
+    dependency->owned = true;
 
-    return fetch_container_dependency(dependencies, &offset, parameter_index, dependency);
+    return true;
 }
 
 /*
@@ -762,6 +757,60 @@ static bool fetch_next_positional_dependency(as_dependencies *dependencies, uint
     dependencies->positional_cursor = cursor + 1;
 
     return fetch_container_dependency(dependencies, &offset, parameter_index, dependency);
+}
+
+/*
+ * The value the parameter takes from the dependencies: the memo of a parameter
+ * marked #[Depends(cache: true)] answers first, keyed by the id it resolves, so
+ * a second injection of that id reuses the value. Every build is filed, so a
+ * cached point reuses what an earlier point of the field produced. Returns
+ * false when the dependencies hold no definition for the parameter; a factory
+ * that failed leaves an exception pending.
+ */
+static bool resolve_dependency(as_dependencies *dependencies, const zend_function *function, uint32_t index, zend_string *field_name, zval *out)
+{
+    const bool depends = as_parameter_depends(function, index);
+    const bool caches = depends && field_name != NULL && as_parameter_caches(function, index);
+
+    if (caches && as_depends_value_fetch(field_name, out)) {
+        return true;
+    }
+
+    as_dependency dependency;
+    bool found = false;
+
+    if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, index, &dependency)) {
+        found = true;
+    } else if (fetch_next_positional_dependency(dependencies, index, &dependency)) {
+        found = true;
+    }
+
+    if (!found) {
+        return false;
+    }
+
+    if (depends) {
+        const bool built = as_dependency_build(&dependency.value, dependencies->source, "parameter", field_name, out);
+
+        as_dependency_release(&dependency);
+
+        if (built && field_name != NULL) {
+            as_depends_value_store(field_name, out);
+        }
+
+        return built;
+    }
+
+    if (dependency.owned) {
+        ZVAL_COPY_VALUE(out, &dependency.value);
+        ZVAL_UNDEF(&dependency.value);
+    } else {
+        ZVAL_COPY(out, &dependency.value);
+    }
+
+    as_dependency_release(&dependency);
+
+    return true;
 }
 
 /*
@@ -886,13 +935,7 @@ static as_model_argument_result model_argument(
     bool has_dependency = false;
 
     if (raw == NULL && field_name != NULL) {
-        as_dependency fetched;
-        if (fetch_dependency_by_name(dependencies, field_name, index, &fetched)) {
-            if (!as_dependency_value(&fetched.value, &dependency)) {
-                as_dependency_release(&fetched);
-                return AS_MODEL_ARGUMENT_FAILED;
-            }
-            as_dependency_release(&fetched);
+        if (resolve_dependency(dependencies, function, index, field_name, &dependency)) {
             has_dependency = true;
             raw = &dependency;
         } else if (UNEXPECTED(EG(exception) != NULL)) {
@@ -1139,40 +1182,23 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             continue;
         }
 
-        as_dependency dependency;
-        bool has_dependency = false;
+        zval resolved;
 
-        if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, i, &dependency)) {
-            has_dependency = true;
-        } else if (fetch_next_positional_dependency(dependencies, i, &dependency)) {
-            has_dependency = true;
-        }
-
-        if (has_dependency) {
-            zval resolved;
-            if (!as_dependency_value(&dependency.value, &resolved)) {
-                as_dependency_release(&dependency);
-                result = false;
-                break;
-            }
-
+        if (resolve_dependency(dependencies, function, i, field_name, &resolved)) {
             if (hint.unsatisfiable && Z_TYPE(resolved) != IS_NULL) {
                 zval_ptr_dtor(&resolved);
-                as_dependency_release(&dependency);
                 result = report_missing_class_error(function, i, field_name, &hint.missing, raw_name, callable_name);
                 break;
             }
 
             if (!validate_parameter(function, i, field_name, &resolved, configs)) {
                 zval_ptr_dtor(&resolved);
-                as_dependency_release(&dependency);
                 result = false;
                 break;
             }
 
             arguments_push(arguments, &resolved, raw_name, raw_name_len);
             zval_ptr_dtor(&resolved);
-            as_dependency_release(&dependency);
             continue;
         }
 
@@ -1203,13 +1229,27 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             arguments_push_positional(arguments, leftover);
         }
 
+        const bool variadic_depends = as_parameter_depends(function, variadic_index);
+
         as_dependency dependency;
         while (result && fetch_next_positional_dependency(dependencies, variadic_index, &dependency)) {
             zval resolved;
-            if (!as_dependency_value(&dependency.value, &resolved)) {
+
+            if (variadic_depends) {
+                const bool built = as_dependency_build(&dependency.value, dependencies->source, "parameter", variadic_field_name, &resolved);
                 as_dependency_release(&dependency);
-                result = false;
-                break;
+
+                if (!built) {
+                    result = false;
+                    break;
+                }
+            } else if (dependency.owned) {
+                ZVAL_COPY_VALUE(&resolved, &dependency.value);
+                ZVAL_UNDEF(&dependency.value);
+                as_dependency_release(&dependency);
+            } else {
+                ZVAL_COPY(&resolved, &dependency.value);
+                as_dependency_release(&dependency);
             }
 
             if (!validate_parameter(function, variadic_index, variadic_field_name, &resolved, configs)) {
@@ -1289,6 +1329,22 @@ ZEND_FUNCTION(call)
  * model ones and dispatch the call. */
 static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies)
 {
+    // The target is checked before any dependency work: a name that resolves to
+    // no function or method reports the call itself, not a field of it
+    char *error = NULL;
+    zend_fcall_info fci;
+    zend_fcall_info_cache fcc;
+
+    if (zend_fcall_info_init(function, 0, &fci, &fcc, NULL, &error) != SUCCESS) {
+        if (error != NULL) {
+            zend_throw_exception(zend_ce_type_error, error, 0);
+            efree(error);
+        }
+        RETURN_THROWS();
+    }
+
+    zend_function *target = fcc.function_handler;
+
     as_dependencies dependencies_source = {
         .source = dependencies,
         .callable = function,
@@ -1303,20 +1359,6 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
         zend_argument_type_error(3, "must be of type array|Attributes\\Strictify\\Container, %s given", zend_zval_type_name(dependencies));
         RETURN_THROWS();
     }
-
-    char *error = NULL;
-    zend_fcall_info fci;
-    zend_fcall_info_cache fcc;
-
-    if (zend_fcall_info_init(function, 0, &fci, &fcc, NULL, &error) != SUCCESS) {
-        if (error != NULL) {
-            zend_throw_exception(zend_ce_type_error, error, 0);
-            efree(error);
-        }
-        RETURN_THROWS();
-    }
-
-    zend_function *target = fcc.function_handler;
 
     as_model_configs_properties configs;
 

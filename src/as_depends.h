@@ -23,15 +23,29 @@ static const zend_function_entry class_AS_Depends_methods[] = {ZEND_ME(AS_Depend
 void as_register_Depends_class(void);
 
 /*
- * A dependency holding a #[Depends] closure is a factory: it is called and its
- * result is injected. A #[Depends(cache: true)] factory is called once per
- * request: later injections of the same closure reuse the value it returned.
- * Any other value, an untagged closure included, is injected as it is: the
- * closure is the value.
+ * The two places #[Depends] marks: the parameter of a callable the run feeds,
+ * and the property of a model it hydrates. The marker asks for the definition
+ * to be built by a callable factory. Every build is filed under the field name
+ * for the rest of the run, and cache: true makes a marker read that file.
  */
-bool as_dependency_value(zval *value, zval *out);
+bool as_parameter_depends(const zend_function *function, uint32_t index);
+bool as_parameter_caches(const zend_function *function, uint32_t index);
+bool as_property_depends(const zend_property_info *property);
+bool as_property_caches(const zend_property_info *property);
 
-/* Drops the values the cached factories returned, at request shutdown */
+/* The values the builds filed, keyed by the field name; only a cache: true marker reads one */
+bool as_depends_value_fetch(zend_string *id, zval *out);
+void as_depends_value_store(zend_string *id, zval *value);
+
+/* Drops the filed values, at each run start and at request shutdown */
 void as_clear_depends_cache(void);
+
+/*
+ * Builds the value a marked point receives. The definition must be a callable
+ * factory: it is invoked, with the definitions its own parameters name as its
+ * arguments, and the result is the value. A definition that is not callable is
+ * an InvalidDependencyException, reported against the marked point.
+ */
+bool as_dependency_build(zval *definition, zval *source, const char *kind, zend_string *id, zval *out);
 
 #endif /* AS_DEPENDS_H */
