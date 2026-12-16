@@ -61,11 +61,35 @@ it('fails when a marked parameter holds a value it cannot build', function () {
         ->toThrow(InvalidDependencyException::class, 'needs a callable factory for "value", string given');
 });
 
+it('accepts a built value of the declared type', function () {
+    expect(call(fn (#[Depends] int $value): int => $value, [], ['value' => fn (): int => 42]))->toBe(42);
+});
+
+it('checks the built value against the parameter type', function () {
+    try {
+        call(fn (#[Depends] int $value): int => $value, [], ['value' => fn (): string => 'oops']);
+        expect(false)->toBeTrue();
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['value' => ['Must be integer']]);
+    }
+});
+
 it('fails when a marked property holds a value it cannot build', function () {
     $container = new Container(['service' => 'raw']);
 
     expect(fn () => call(fn (DependsMarkedModel $model): DependsMarkedModel => $model, [['name' => 'x']], $container))
         ->toThrow(InvalidDependencyException::class, 'needs a callable factory for "service", string given');
+});
+
+it('checks a built property value against the property type', function () {
+    $container = new Container(['service' => fn (): object => new \stdClass()]);
+
+    try {
+        call(fn (DependsMarkedModel $model): DependsMarkedModel => $model, [['name' => 'x']], $container);
+        expect(false)->toBeTrue();
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['model.service' => ['Must be ' . DependsService::class]]);
+    }
 });
 
 it('builds the marked property the payload leaves out', function () {
