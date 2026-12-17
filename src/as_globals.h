@@ -31,9 +31,12 @@ zval *dependencies;
  * whole tree of runs; the outermost one resolves it from strict_types. */
 bool run_strict;
 bool run_strict_active;
-/* The values #[Depends(cache: true)] factories returned, keyed by the factory
- * closure, so each one is built once per run. */
+/* The values #[Depends(cache: true)] factories returned, keyed by the field
+ * name each one resolved, so each one is built once per run. */
 HashTable *as_depends_cache;
+/* call() entries in progress. A nested run shares the depends cache of the run
+ * it was called from, so only the outermost one starts from an empty cache. */
+uint32_t call_depth;
 ZEND_END_MODULE_GLOBALS(strictify)
 
 #define AS_G(v) ZEND_MODULE_GLOBALS_ACCESSOR(strictify, v)
