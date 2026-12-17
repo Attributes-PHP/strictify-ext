@@ -488,6 +488,27 @@ it('rejects a factory parameter taken by reference', function () {
         ->toThrow(InvalidBaseModelException::class, 'cannot take $db by reference');
 });
 
+it('reuses the cached value across a nested call', function () {
+    $builds = 0;
+    $definitions = [
+        'one' => function () use (&$builds): int {
+            return ++$builds;
+        },
+        'middle' => function (#[Depends(cache: true)] #[Alias('one')] int $one): string {
+            // A nested run without dependencies of its own, and one with them
+            call(fn (string $value): string => $value, ['value' => 'inner']);
+            call(fn (string $value): string => $value, [], ['value' => 'inner']);
+
+            return "middle:{$one}";
+        },
+    ];
+
+    $target = fn (#[Depends(cache: true)] #[Alias('one')] int $first, #[Depends] string $middle, #[Depends(cache: true)] #[Alias('one')] int $last): array => [$first, $middle, $last];
+
+    expect(call($target, [], $definitions))->toBe([1, 'middle:1', 1]);
+    expect($builds)->toBe(1);
+});
+
 it('builds a marked argument of a factory before calling it', function () {
     $definitions = [
         'value' => fn (#[Depends] string $inner): string => "[{$inner}]",

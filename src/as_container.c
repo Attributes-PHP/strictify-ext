@@ -247,8 +247,13 @@ zval *as_apply_dependencies(zval *dependencies)
 {
     zval *previous = AS_G(dependencies);
 
-    /* A cached factory value is built against one source: it lives for one run */
-    as_clear_depends_cache();
+    // A nested call() reuses the values the run it was called from filed, so
+    // only a fresh run starts from an empty cache
+    if (AS_G(call_depth) == 0) {
+        as_clear_depends_cache();
+    }
+
+    AS_G(call_depth)++;
 
     const bool source = dependencies != NULL && (Z_TYPE_P(dependencies) == IS_ARRAY || (Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce)));
 
@@ -260,6 +265,7 @@ zval *as_apply_dependencies(zval *dependencies)
 void as_restore_dependencies(zval *previous)
 {
     AS_G(dependencies) = previous;
+    AS_G(call_depth)--;
 }
 
 ZEND_METHOD(AS_Container, __construct)

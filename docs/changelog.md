@@ -67,7 +67,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   call('run', [], $strict); // ValidationException: ['count' => ['Must be integer']]
   ```
 
-- `#[Depends]` takes a `cache` flag, `false` by default. Every build files its value under the field name for the run, and a point carrying the flag reuses the filed value instead of calling the factory again. The flag belongs to the point, so an `#[Alias]` lets two consumers read one definition while only one of them caches it. A later run builds again, since the value belongs to the `$dependencies` it was built from, and `Depends::clearCache()` drops the filed values mid-run.
+- `#[Depends]` takes a `cache` flag, `false` by default. Every build files its value under the field name for the run, and a point carrying the flag reuses the filed value instead of calling the factory again. The flag belongs to the point, so an `#[Alias]` lets two consumers read one definition while only one of them caches it. A later top-level run builds again, since the value belongs to the run it was built in, and `Depends::clearCache()` drops the filed values mid-run. A nested `call()` shares the file of the run it was called from, so a factory that calls `call()` itself still reads what its caller filed.
 
   ```php
   $container = new Container(['mailer' => fn (): Mailer => new Mailer()]);

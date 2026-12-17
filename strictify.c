@@ -198,6 +198,7 @@ PHP_RINIT_FUNCTION(strictify)
     AS_G(dependencies) = NULL;
     AS_G(run_strict) = false;
     AS_G(run_strict_active) = false;
+    AS_G(call_depth) = 0;
     return SUCCESS;
 }
 
