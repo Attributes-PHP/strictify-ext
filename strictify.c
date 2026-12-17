@@ -196,6 +196,8 @@ PHP_RINIT_FUNCTION(strictify)
     // Default nesting limit; validate()/call() override it per run
     AS_G(validation_depth_limit) = AS_MAX_VALIDATION_DEPTH;
     AS_G(dependencies) = NULL;
+    AS_G(run_strict) = false;
+    AS_G(run_strict_active) = false;
     return SUCCESS;
 }
 
