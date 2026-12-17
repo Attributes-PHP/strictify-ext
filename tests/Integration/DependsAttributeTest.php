@@ -355,6 +355,16 @@ it('rejects a definition that does not match the hint of a factory parameter', f
     }
 });
 
+it('follows the strict mode of the run for a factory parameter', function () {
+    $definitions = [
+        'count' => '30',
+        'value' => fn (int $count): int => $count,
+    ];
+
+    // this file declares strict_types, so only the run makes the coercion happen
+    expect(call(fn (#[Depends] int $value): int => $value, [], $definitions, strict: false))->toBe(30);
+});
+
 it('coerces a definition under the loose CallConfigs of the factory', function () {
     $definitions = [
         'count' => '30',

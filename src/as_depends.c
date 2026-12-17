@@ -334,6 +334,13 @@ static bool depends_arguments(zend_function *function, zval *factory, zval *sour
         return false;
     }
 
+    // A factory that declares no strict follows the run it builds in, the way a
+    // parameter of the call() target does
+    if (!configs.strict_declared) {
+        configs.strict = AS_G(run_strict);
+        configs.strict_declared = true;
+    }
+
     const char *factory_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the factory";
 
     for (uint32_t i = 0; i < function->common.num_args; i++) {
