@@ -155,7 +155,8 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(bool $cache = false)` |
-| `public static function clearCache(): void` |
+| `public static function cacheScope(string $per = 'run'): void` |
+| `public static function cacheClear(): void` |
 
 ## `Attributes\Strictify\Exceptions`
 

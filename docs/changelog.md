@@ -67,7 +67,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   call('run', [], $strict); // ValidationException: ['count' => ['Must be integer']]
   ```
 
-- `#[Depends]` takes a `cache` flag, `false` by default. Every build files its value under the field name for the run, and a point carrying the flag reuses the filed value instead of calling the factory again. The flag belongs to the point, so an `#[Alias]` lets two consumers read one definition while only one of them caches it. A later top-level run builds again, since the value belongs to the run it was built in, and `Depends::clearCache()` drops the filed values mid-run. A nested `call()` shares the file of the run it was called from, so a factory that calls `call()` itself still reads what its caller filed.
+- `#[Depends]` takes a `cache` flag, `false` by default. Every build files its value under the field name for the run, and a point carrying the flag reuses the filed value instead of calling the factory again. The flag belongs to the point, so an `#[Alias]` lets two consumers read one definition while only one of them caches it. A later top-level run builds again, since the value belongs to the run it was built in, and `Depends::cacheClear()` drops the filed values mid-run. A nested `call()` shares the file of the run it was called from, so a factory that calls `call()` itself still reads what its caller filed. `Depends::cacheScope(per: 'request')` widens the lifetime to the request: a later run reuses what an earlier one built, a model property included, until `cacheClear()` or the request end drops it. `per: 'run'` is the default, and an unknown value is a `ValueError`. Changing the scope drops the filed values, so the new lifetime starts from an empty file.
 
   ```php
   $container = new Container(['mailer' => fn (): Mailer => new Mailer()]);
@@ -75,7 +75,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   function ship(#[Depends(cache: true)] Mailer $mailer) {}
 
   call('ship', [], $container);
-  Depends::clearCache(); // the next injection builds a new Mailer
+  Depends::cacheClear(); // the next injection builds a new Mailer
   ```
 
 - `Exceptions\InvalidDependencyException`: thrown when a point marked `#[Depends]` holds a definition it cannot build. The marker asks for a callable factory, so a plain value there is a wiring mistake. It extends `\Error` and implements `StrictifyThrowable`.

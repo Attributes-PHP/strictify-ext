@@ -9,6 +9,8 @@ namespace Attributes\Strictify {
 
       public function __construct(bool $cache = false) {}
 
-      public static function clearCache(): void {}
+      public static function cacheScope(string $per = 'run'): void {}
+
+      public static function cacheClear(): void {}
    }
 }
