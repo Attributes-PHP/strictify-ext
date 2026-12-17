@@ -10,14 +10,20 @@ ZEND_BEGIN_ARG_INFO_EX(arginfo_class_AS_Depends___construct, 0, 0, 0)
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, cache, _IS_BOOL, 0, "false")
 ZEND_END_ARG_INFO()
 
-ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Depends_clearCache, 0, 0, IS_VOID, 0)
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Depends_cacheScope, 0, 0, IS_VOID, 0)
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, per, IS_STRING, 0, "\"run\"")
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Depends_cacheClear, 0, 0, IS_VOID, 0)
 ZEND_END_ARG_INFO()
 
 ZEND_METHOD(AS_Depends, __construct);
-ZEND_METHOD(AS_Depends, clearCache);
+ZEND_METHOD(AS_Depends, cacheScope);
+ZEND_METHOD(AS_Depends, cacheClear);
 
 static const zend_function_entry class_AS_Depends_methods[] = {ZEND_ME(AS_Depends, __construct, arginfo_class_AS_Depends___construct, ZEND_ACC_PUBLIC)
-                                                                   ZEND_ME(AS_Depends, clearCache, arginfo_class_AS_Depends_clearCache, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC) ZEND_FE_END};
+                                                                   ZEND_ME(AS_Depends, cacheScope, arginfo_class_AS_Depends_cacheScope, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
+                                                                       ZEND_ME(AS_Depends, cacheClear, arginfo_class_AS_Depends_cacheClear, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC) ZEND_FE_END};
 
 /* Registration function */
 void as_register_Depends_class(void);
@@ -37,7 +43,10 @@ bool as_property_caches(const zend_property_info *property);
 bool as_depends_value_fetch(zend_string *id, zval *out);
 void as_depends_value_store(zend_string *id, zval *value);
 
-/* Drops the filed values, at each run start and at request shutdown */
+/*
+ * Drops the filed values: on demand, when a run starts in the default "run"
+ * scope, and at request shutdown whatever the scope.
+ */
 void as_clear_depends_cache(void);
 
 /*

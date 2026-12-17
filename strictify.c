@@ -199,6 +199,7 @@ PHP_RINIT_FUNCTION(strictify)
     AS_G(run_strict) = false;
     AS_G(run_strict_active) = false;
     AS_G(call_depth) = 0;
+    AS_G(depends_cache_per_request) = false;
     return SUCCESS;
 }
 

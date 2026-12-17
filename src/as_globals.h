@@ -37,6 +37,9 @@ HashTable *as_depends_cache;
 /* call() entries in progress. A nested run shares the depends cache of the run
  * it was called from, so only the outermost one starts from an empty cache. */
 uint32_t call_depth;
+/* Lifetime of the depends cache: false drops the filed values when a run
+ * starts, true keeps them for the request. Set through Depends::cacheScope(). */
+bool depends_cache_per_request;
 ZEND_END_MODULE_GLOBALS(strictify)
 
 #define AS_G(v) ZEND_MODULE_GLOBALS_ACCESSOR(strictify, v)

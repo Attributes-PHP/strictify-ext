@@ -248,8 +248,9 @@ zval *as_apply_dependencies(zval *dependencies)
     zval *previous = AS_G(dependencies);
 
     // A nested call() reuses the values the run it was called from filed, so
-    // only a fresh run starts from an empty cache
-    if (AS_G(call_depth) == 0) {
+    // only a fresh run starts from an empty cache. In "request" scope the filed
+    // values outlive the run, and only cacheClear() or the request end drop them
+    if (AS_G(call_depth) == 0 && !AS_G(depends_cache_per_request)) {
         as_clear_depends_cache();
     }
 

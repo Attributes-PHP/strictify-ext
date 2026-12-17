@@ -441,7 +441,37 @@ ZEND_METHOD(AS_Depends, __construct)
     zend_update_property_bool(AS_Depends_ce, Z_OBJ_P(getThis()), "cache", sizeof("cache") - 1, cache);
 }
 
-ZEND_METHOD(AS_Depends, clearCache)
+ZEND_METHOD(AS_Depends, cacheScope)
+{
+    zend_string *per = NULL;
+
+    ZEND_PARSE_PARAMETERS_START(0, 1)
+    Z_PARAM_OPTIONAL
+    Z_PARAM_STR(per)
+    ZEND_PARSE_PARAMETERS_END();
+
+    bool per_request;
+
+    if (per == NULL || zend_string_equals_literal_ci(per, "run")) {
+        per_request = false;
+    } else if (zend_string_equals_literal_ci(per, "request")) {
+        per_request = true;
+    } else {
+        zend_argument_value_error(1, "must be \"request\" or \"run\", \"%s\" given", ZSTR_VAL(per));
+        RETURN_THROWS();
+    }
+
+    // A scope change starts from an empty file: a value filed under the other
+    // lifetime is not the value this one promises. RSHUTDOWN still drops the
+    // values of the request scope
+    if (per_request != AS_G(depends_cache_per_request)) {
+        as_clear_depends_cache();
+    }
+
+    AS_G(depends_cache_per_request) = per_request;
+}
+
+ZEND_METHOD(AS_Depends, cacheClear)
 {
     ZEND_PARSE_PARAMETERS_NONE();
 
