@@ -78,29 +78,20 @@ describe('call() follows the #[CallConfigs] of the callable', function () {
             ->toThrow(ValidationException::class);
     });
 
-    it('populates the strict mode of a nested call', function () {
+    it('resolves a nested call from its own file, not from the enclosing run', function () {
         $nested = fn (int $age): int => $age;
 
-        // this file declares strict_types, so the nested run would be strict alone
-        expect(call(fn (): int => call($nested, ['age' => '30']), [], strict: false))->toBe(30);
+        // the outer run is loose, the nested call still follows this file
+        expect(fn () => call(fn (): int => call($nested, ['age' => '30']), [], strict: false))
+            ->toThrow(ValidationException::class);
     });
 
-    it('keeps the mode of the enclosing run after a nested one', function () {
+    it('lets a nested call pass its own argument', function () {
         $nested = fn (int $age): int => $age;
 
-        $outer = function () use ($nested): array {
-            $inner = null;
-
-            try {
-                $inner = call($nested, ['age' => '30'], strict: true);
-            } catch (ValidationException) {
-                $inner = 'rejected';
-            }
-
-            return [$inner, call($nested, ['age' => '30'])];
-        };
-
-        expect(call($outer, [], strict: false))->toBe(['rejected', 30]);
+        expect(call(fn (): int => call($nested, ['age' => '30'], strict: false), [], strict: true))->toBe(30);
+        expect(fn () => call(fn (): int => call($nested, ['age' => '30'], strict: true), [], strict: false))
+            ->toThrow(ValidationException::class);
     });
 
     it('keeps the resolved mode under a null $strict', function () {

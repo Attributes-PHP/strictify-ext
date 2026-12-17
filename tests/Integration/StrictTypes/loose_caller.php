@@ -43,7 +43,8 @@ function call_loose_bool_flag(): bool
     return call(#[CallConfigs(strict: false)] fn (bool $flag): bool => $flag, ['flag' => 'yes']);
 }
 
-// The $strict argument of a run reaches the calls nested in it
+// A nested call stands on its own: this file omits strict_types, so the inner
+// call coerces even though the run around it passes strict: true
 function call_nested_bool_flag(): bool
 {
     // @mago-ignore lint:no-boolean-flag-parameter

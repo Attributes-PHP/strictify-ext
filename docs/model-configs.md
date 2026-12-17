@@ -83,7 +83,7 @@ The default is `null`: the model then follows the run it is validated in, and `i
 
 1. `#[ModelConfigs(strict:)]` of the model class.
 2. The `$strict` argument of the [`call()`](/call/) that hydrates the model, when it is a parameter of that call.
-3. The `strict_types` of the file that started the run — the one calling `validate()`, or the outermost `call()`.
+3. The `strict_types` of the file that calls `validate()`, or the `call()` that hydrates the model — a `call()` nested in another run does not inherit its mode.
 
 ```php
 <?php

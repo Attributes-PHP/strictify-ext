@@ -132,21 +132,18 @@ void as_restore_validation_depth_limit(uint32_t previous)
 
 /*
  * The mode of the run, resolved before it is entered: the $strict argument,
- * else the mode of the run that called this one, else the strict_types of the
- * file that started the run at the top. A #[CallConfigs(strict:)] or
- * #[ModelConfigs(strict:)] of the target still wins.
+ * else the strict_types of the file that calls call() or validate(). A run
+ * nested in another does not inherit its mode — each one stands on its own, the
+ * way a #[CallConfigs(strict:)] or a #[ModelConfigs(strict:)] of its target
+ * always wins. Only the parameters of a #[Depends] factory follow the run that
+ * resolves them, since they are not the caller's own call.
  */
 bool as_apply_run_strict(const bool *explicit_mode, as_run_strict_state *previous)
 {
     previous->strict = AS_G(run_strict);
     previous->active = AS_G(run_strict_active);
 
-    if (explicit_mode != NULL) {
-        AS_G(run_strict) = *explicit_mode;
-    } else if (!previous->active) {
-        AS_G(run_strict) = ZEND_ARG_USES_STRICT_TYPES();
-    }
-
+    AS_G(run_strict) = explicit_mode != NULL ? *explicit_mode : ZEND_ARG_USES_STRICT_TYPES();
     AS_G(run_strict_active) = true;
 
     return AS_G(run_strict);

@@ -11,7 +11,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which falls through to the next level. A `#[CallConfigs(strict:)]` of the callable always wins, so the argument only applies when the attribute leaves `strict` null or is absent. A `call()` nested in the run inherits the mode, so the calls a hook or the callable itself triggers follow the same mode until one passes its own argument. Model parameters keep their own `#[ModelConfigs]` either way.
+- `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which falls through to the next level. A `#[CallConfigs(strict:)]` of the callable always wins, so the argument only applies when the attribute leaves `strict` null or is absent. A `call()` nested in the run does not inherit the mode: it resolves its own, from its `$strict` argument, the `#[CallConfigs(strict:)]` of its callable and the `strict_types` of the file that writes it. Model parameters keep their own `#[ModelConfigs]` either way.
 
   ```php
   call(fn (int $amount): int => $amount, ['amount' => '100'], strict: false); // 100
