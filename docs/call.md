@@ -30,7 +30,7 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
 | `$dependencies` | `array\|Container` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) is asked for the declaration behind every parameter it serves. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest, and how deep `#[Depends]` factories may resolve each other, before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
-| `$strict` | `?bool` | Strictness of the scalar parameters of the callable for this run, overriding its [`#[CallConfigs]`](/call-configs/#strict). `true` requires the exact type, `false` coerces like a loose-mode property. Defaults to `null`, which keeps the resolved mode: the attribute when the callable declares one, strict otherwise. Model parameters keep their own [`#[ModelConfigs]`](/model-configs/). |
+| `$strict` | `?bool` | Strictness of the scalar parameters of the callable for this run, when its [`#[CallConfigs]`](/call-configs/#strict) leaves `strict` null. `true` requires the exact type, `false` coerces like a loose-mode property. Defaults to `null`, which falls through to the `strict_types` of the calling file. Model parameters keep their own [`#[ModelConfigs]`](/model-configs/). |
 
 ## Model hydration
 
@@ -73,7 +73,13 @@ A nullable hint still accepts `null`; it reports its missing class only once it 
 
 ## Strict and loose parameters
 
-A scalar parameter is strict by default: the value must already have the declared type. The callable's own [`#[CallConfigs]`](/call-configs/#strict) turns on loose mode.
+A scalar parameter takes its mode from the first of these that applies:
+
+1. the [`#[CallConfigs(strict:)]`](/call-configs/#strict) of the callable, when it declares `true` or `false`. It always wins, the `$strict` argument included.
+2. the `$strict` argument of the call, when the attribute leaves it `null` or is absent.
+3. the `strict_types` of the file that calls `call()`, read the way the engine reads it for a direct call.
+
+So a callable with no attribute is strict in a file that declares `strict_types=1`, and coerces in a file that omits it. The examples below run in a file without the declaration:
 
 ```php
 <?php
@@ -85,7 +91,7 @@ function withdraw(int $amount): int
     return $amount;
 }
 
-call('withdraw', ['amount' => '100']);
+call('withdraw', ['amount' => '100'], strict: true);
 // ValidationException: ['amount' => ['Must be integer']]
 ```
 
@@ -95,22 +101,14 @@ call('withdraw', ['amount' => '100']);
 use Attributes\Strictify\CallConfigs;
 use function Attributes\Strictify\call;
 
-echo call(#[CallConfigs(strict: false)] fn (int $amount): int => $amount, ['amount' => '100']), "\n"; // 100
+// no strict_types in this file, so the parameter coerces
+echo call(fn (int $amount): int => $amount, ['amount' => '100']), "\n"; // 100
+
+// the attribute of the callable decides, whatever the call asks for
+echo call(#[CallConfigs(strict: false)] fn (int $amount): int => $amount, ['amount' => '100'], strict: true), "\n"; // 100
 ```
 
 Loose mode coerces with the [rules a property follows](/validate/#coercion-in-loose-mode), a `bool` parameter included. A failed parameter reports under its field name — the `#[Alias]` name when it declares one — and a coerced value replaces its entry in `$params`. The [string normalizations](/call-configs/#string-normalizations) and the [alias generator](/call-configs/#aliasgenerator) of the callable apply to a parameter the way they apply to a model property.
-
-The `$strict` argument sets the mode for one call without touching the callable:
-
-```php
-<?php
-// doctest: run
-use function Attributes\Strictify\call;
-
-echo call(fn (int $amount): int => $amount, ['amount' => '100'], strict: false), "\n"; // 100
-```
-
-It wins over the attribute too: `strict: true` rejects that value again on a callable declared `#[CallConfigs(strict: false)]`, and a `null` — the default — leaves the resolved mode alone.
 
 Only scalars are checked. An array, an object or a resource is left to the engine and to the model hydration, and a model parameter keeps its own `#[ModelConfigs]`.
 

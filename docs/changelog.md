@@ -11,10 +11,11 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which keeps the resolved mode: the `#[CallConfigs]` of the callable when it declares one, strict otherwise. A value overrides that mode, the attribute included. Model parameters keep their own `#[ModelConfigs]` either way.
+- `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which falls through to the next level. A `#[CallConfigs(strict:)]` of the callable always wins, so the argument only applies when the attribute leaves `strict` null or is absent. Model parameters keep their own `#[ModelConfigs]` either way.
 
   ```php
   call(fn (int $amount): int => $amount, ['amount' => '100'], strict: false); // 100
+  call(#[CallConfigs(strict: true)] fn (int $amount): int => $amount, ['amount' => '100'], strict: false); // ValidationException
   ```
 
 - `#[Depends]` marks the parameter or `BaseModel` property that consumes a dependency. The definition it resolves must be a callable factory: `call()` invokes it and injects the result. A point without the marker takes the definition as it is, a closure included.
@@ -127,7 +128,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   $user->toDict(includeNulls: false); // ['name' => 'John']
   ```
 
-- `Attributes\Strictify\CallConfigs`: the options of a `call()` target, declared on the function, the method or the closure itself. It takes five options — `aliasGenerator`, `strToLower`, `strToUpper`, `stripWhitespace` and `strict` — and applies each one to the parameters the way `ModelConfigs` applies it to the properties of a model: a parameter reads its key from the generated name, keeps its `#[Alias]` when it declares one, and hands over the normalized string. `extra` and `stopAtFirstError` describe a model payload as a whole and stay with `ModelConfigs`, so `#[CallConfigs(extra: 'forbid')]` reports `Unknown named parameter $extra`. `ModelConfigs` targets a class alone; a callable takes `CallConfigs`.
+- `Attributes\Strictify\CallConfigs`: the options of a `call()` target, declared on the function, the method or the closure itself. It takes five options — `aliasGenerator`, `strToLower`, `strToUpper`, `stripWhitespace` and `strict`, the last one `?bool` and `null` by default — and applies each one to the parameters the way `ModelConfigs` applies it to the properties of a model: a parameter reads its key from the generated name, keeps its `#[Alias]` when it declares one, and hands over the normalized string. `extra` and `stopAtFirstError` describe a model payload as a whole and stay with `ModelConfigs`, so `#[CallConfigs(extra: 'forbid')]` reports `Unknown named parameter $extra`. `ModelConfigs` targets a class alone; a callable takes `CallConfigs`.
 
   ```php
   #[CallConfigs(stripWhitespace: true, strToLower: true)]
@@ -136,13 +137,22 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   call('greet', ['name' => '  ANDRE  ']); // Hello andre
   ```
 
-- A scalar parameter of a `call()` target is strict by default: it fails under its own field name instead of being coerced behind your back, and `strict: false` coerces it like a loose-mode property. The models a parameter hydrates keep their own `#[ModelConfigs]`.
+- A scalar parameter of a `call()` target takes its mode from the first of three levels: the `#[CallConfigs(strict:)]` of the callable, the `$strict` argument of the call, then the `strict_types` of the file that calls `call()`. A `CallConfigs` that declares nothing leaves `strict` null, and the mode a level resolves to still reaches the config-aware constraints of a parameter through `isStrict()`.
 
   ```php
   #[CallConfigs(strict: false)]
   function withdraw(int $amount): int { return $amount; }
 
-  call('withdraw', ['amount' => '100']); // 100
+  call('withdraw', ['amount' => '100']); // 100, the attribute says so
+  call('withdraw', ['amount' => '100'], strict: true); // 100, the attribute still wins
+  ```
+
+  A callable that declares no `strict` follows the argument, and then the file: a caller in a file with `declare(strict_types=1)` rejects `'100'` under `amount`, a caller without it coerces. **BC note:** a scalar parameter used to be strict by default whatever the file said, so a call from a file without `strict_types` now coerces where it used to report `Must be integer`. Pass `strict: true` to keep the rejection.
+
+  ```php
+  // in a file without declare(strict_types=1)
+  call(fn (int $amount): int => $amount, ['amount' => '100']); // 100
+  call(fn (int $amount): int => $amount, ['amount' => '100'], strict: true); // ValidationException
   ```
 
 - `#[Sensitive]` is accepted on a parameter of a `call()` target, where it redacts like `#[\SensitiveParameter]`: `{value}` renders as `***` in a constraint message, and a missing value is reported positionally. Only `#[\SensitiveParameter]` reaches the stack trace, since the engine alone substitutes a `SensitiveParameterValue`.

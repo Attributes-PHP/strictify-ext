@@ -16,6 +16,7 @@ void as_set_configs_defaults(as_model_configs_properties *properties)
     properties->strip_whitespace = false;
     properties->extra = '\0'; // null: resolved per model class at validation time
     properties->strict = true;
+    properties->strict_declared = true;
     properties->stop_first_error = false;
 }
 

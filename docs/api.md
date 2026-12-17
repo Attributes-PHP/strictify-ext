@@ -76,18 +76,18 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `private bool $strToLower` | `false` |
 | `private bool $strToUpper` | `false` |
 | `private bool $stripWhitespace` | `false` |
-| `private bool $strict` | `true` |
+| `private ?bool $strict` | `null` |
 
 **Methods**
 
 | Method |
 | ------ |
-| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, bool $strict = true)` |
+| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, ?bool $strict = null)` |
 | `public function getAliasGenerator(): ?string` |
 | `public function isStrToLower(): bool` |
 | `public function isStrToUpper(): bool` |
 | `public function isStripWhitespace(): bool` |
-| `public function isStrict(): bool` |
+| `public function isStrict(): ?bool` |
 
 ### `Attributes\Strictify\ErrorTranslator` — final class
 

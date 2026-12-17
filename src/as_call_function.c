@@ -1295,7 +1295,7 @@ static void release_call_arguments(zval *args, uint32_t args_count)
  * dependencies array or Container. Returns the callable's
  * return value.
  */
-static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, const bool *strict);
+static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, bool run_strict);
 
 /* Function implementation for call */
 ZEND_FUNCTION(call)
@@ -1323,14 +1323,17 @@ ZEND_FUNCTION(call)
 
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
     zval *previous_dependencies = as_apply_dependencies(dependencies);
-    as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies, strict_is_null ? NULL : &strict);
+    // The mode of the run: the $strict argument, else the strict_types of the
+    // file that called call(). A #[CallConfigs(strict:)] of the target still wins
+    const bool run_strict = strict_is_null ? ZEND_ARG_USES_STRICT_TYPES() : strict;
+    as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies, run_strict);
     as_restore_dependencies(previous_dependencies);
     as_restore_validation_depth_limit(previous_limit);
 }
 
 /* The $maxDepth limit is already applied: build the arguments, validate the
  * model ones and dispatch the call. */
-static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, const bool *strict)
+static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, bool run_strict)
 {
     // The target is checked before any dependency work: a name that resolves to
     // no function or method reports the call itself, not a field of it
@@ -1369,10 +1372,12 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
         RETURN_THROWS();
     }
 
-    // A $strict argument overrides the resolved #[CallConfigs] of the callable
-    // for this run; a null keeps it, so the attribute and its default stand
-    if (strict != NULL) {
-        configs.strict = *strict;
+    // A #[CallConfigs(strict:)] the callable declares wins over the run, the
+    // $strict argument included. Without one the run decides, and the configs
+    // object the parameter constraints receive reports that mode
+    if (!configs.strict_declared) {
+        configs.strict = run_strict;
+        configs.strict_declared = true;
     }
 
     // The positional buffer grows on demand: a variadic target can receive

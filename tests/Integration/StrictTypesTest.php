@@ -12,6 +12,7 @@ use TypeError;
 
 use function Attributes\Strictify\call;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_bool_flag;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\call_strict_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_loose_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\direct_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\validate_bool_flag;
@@ -47,8 +48,12 @@ describe('strict_types declaration', function () {
                 ->toThrow(ValidationException::class);
         });
 
-        it('rejects a loose scalar parameter in a file that declares no strict types', function () {
-            expect(fn () => call_bool_flag())->toThrow(ValidationException::class);
+        it('coerces a scalar parameter without the attribute in a file that declares no strict types', function () {
+            expect(call_bool_flag())->toBeTrue();
+        });
+
+        it('rejects a scalar parameter under strict: true in a file that declares no strict types', function () {
+            expect(fn () => call_strict_bool_flag())->toThrow(ValidationException::class);
         });
     });
 

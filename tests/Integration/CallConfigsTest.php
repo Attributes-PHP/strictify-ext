@@ -66,6 +66,18 @@ describe('call() follows the #[CallConfigs] of the callable', function () {
             ->toThrow(ValidationException::class);
     });
 
+    it('keeps the CallConfigs mode over the $strict argument', function () {
+        expect(call(#[CallConfigs(strict: false)] fn (int $age): int => $age, ['age' => '30'], strict: true))->toBe(30);
+        expect(fn () => call(#[CallConfigs(strict: true)] fn (int $age): int => $age, ['age' => '30'], strict: false))
+            ->toThrow(ValidationException::class);
+    });
+
+    it('takes the mode of the call when CallConfigs leaves it null', function () {
+        expect(call(#[CallConfigs(strict: null)] fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
+        expect(fn () => call(#[CallConfigs(strict: null)] fn (int $age): int => $age, ['age' => '30'], strict: true))
+            ->toThrow(ValidationException::class);
+    });
+
     it('keeps the resolved mode under a null $strict', function () {
         expect(fn () => call(fn (int $age): int => $age, ['age' => '30'], strict: null))
             ->toThrow(ValidationException::class);
@@ -74,12 +86,6 @@ describe('call() follows the #[CallConfigs] of the callable', function () {
 
     it('coerces a scalar parameter under strict: false', function () {
         expect(call(fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
-    });
-
-    it('overrides the #[CallConfigs] of the callable', function () {
-        expect(fn () => call(#[CallConfigs(strict: false)] fn (int $age): int => $age, ['age' => '30'], strict: true))
-            ->toThrow(ValidationException::class);
-        expect(call(#[CallConfigs(strict: true)] fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
     });
 
     it('leaves the model parameters to their own ModelConfigs under strict: false', function () {
@@ -251,7 +257,7 @@ describe('CallConfigs attribute', function () {
         expect($configs->isStrToLower())->toBeFalse();
         expect($configs->isStrToUpper())->toBeFalse();
         expect($configs->isStripWhitespace())->toBeFalse();
-        expect($configs->isStrict())->toBeTrue();
+        expect($configs->isStrict())->toBeNull();
     });
 
     it('rejects an unknown alias generator', function () {
