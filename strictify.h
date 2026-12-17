@@ -6,7 +6,7 @@
 #define STRICTIFY_H
 
 #define EXTENSION_NAME    "attributes-strictify"
-#define EXTENSION_VERSION "1.5.1"
+#define EXTENSION_VERSION "1.6.0"
 
 #include "src/as_call_function.h"
 #include "src/as_validate_function.h"
