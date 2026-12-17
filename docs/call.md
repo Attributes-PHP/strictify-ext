@@ -112,7 +112,7 @@ echo call(fn (int $amount): int => $amount, ['amount' => '100']), "\n"; // 100
 echo call(#[CallConfigs(strict: false)] fn (int $amount): int => $amount, ['amount' => '100'], strict: true), "\n"; // 100
 ```
 
-Loose mode coerces with the [rules a property follows](/validate/#coercion-in-loose-mode), a `bool` parameter included. A failed parameter reports under its field name — the `#[Alias]` name when it declares one — and a coerced value replaces its entry in `$params`. The [string normalizations](/call-configs/#string-normalizations) and the [alias generator](/call-configs/#aliasgenerator) of the callable apply to a parameter the way they apply to a model property.
+Loose mode coerces with the [rules a property follows](/validate/#coercion-in-loose-mode), a `bool` parameter included. A failed parameter reports under its field name — the `#[Alias]` name when it declares one. A coerced or normalized value is what the callable receives: `$params` itself is left as it was passed, since it is taken by value and may be an array literal shared with other calls. The [string normalizations](/call-configs/#string-normalizations) and the [alias generator](/call-configs/#aliasgenerator) of the callable apply to a parameter the way they apply to a model property.
 
 Only scalars are checked. An array, an object or a resource is left to the engine and to the model hydration, and a model parameter keeps its own `#[ModelConfigs]`.
 
