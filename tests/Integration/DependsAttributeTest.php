@@ -18,6 +18,7 @@ use Closure;
 use ReflectionFunction;
 use ReflectionParameter;
 use ReflectionProperty;
+use TypeError;
 
 use function Attributes\Strictify\call;
 
@@ -122,6 +123,22 @@ it('coerces the arms of a built value in a loose model', function () {
     $model = call(fn (DependsLooseModel $model): DependsLooseModel => $model, [['name' => 'x']], $definitions);
 
     expect([$model->count, $model->enabled, $model->label, $model->ratio])->toBe([42, true, '7', 1.5]);
+});
+
+it('validates a marked property in the mode of the run', function () {
+    // no ModelConfigs: the run decides, and this file declares strict_types
+    expect(call(fn (DependsRunModel $model): DependsRunModel => $model, [[]], [
+        'count' => fn (): string => '42',
+    ], strict: false)->count)->toBe(42);
+
+    try {
+        call(fn (DependsRunModel $model): DependsRunModel => $model, [[]], [
+            'count' => fn (): string => '42',
+        ], strict: true);
+        expect(false)->toBeTrue('expected a ValidationException');
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['model.count' => ['Must be integer']]);
+    }
 });
 
 it('builds the marked property the payload leaves out', function () {
@@ -278,6 +295,186 @@ it('resolves a factory parameter through its #[Alias]', function () {
     expect(call(fn (#[Depends] string $value): string => $value, [], $container))->toBe('replica');
 });
 
+it('hydrates a model definition of a factory parameter', function () {
+    $definitions = [
+        'post' => ['name' => 'ok'],
+        'value' => fn (DependsFactoryModel $post): string => $post->name,
+    ];
+
+    expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('ok');
+});
+
+it('hydrates the nested models of a factory parameter definition', function () {
+    $definitions = [
+        'post' => ['name' => 'parent', 'child' => ['name' => 'kid']],
+        'value' => fn (DependsFactoryModel $post): string => $post->child->name,
+    ];
+
+    expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('kid');
+});
+
+it('reports an invalid model definition under the definition id', function () {
+    $definitions = [
+        'post' => ['name' => 123],
+        'value' => fn (DependsFactoryModel $post): string => $post->name,
+    ];
+
+    try {
+        call(fn (#[Depends] string $value): string => $value, [], $definitions);
+        expect(false)->toBeTrue('expected a ValidationException');
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['post.name' => ['Must be string']]);
+    }
+});
+
+it('keeps a non-model definition of a factory parameter as it is', function () {
+    $definitions = [
+        'post' => ['name' => 'ok'],
+        'value' => fn (array $post): string => $post['name'],
+    ];
+
+    expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('ok');
+});
+
+it('hands a built model to a factory parameter untouched', function () {
+    $model = new DependsFactoryModel();
+    $model->name = 'pre';
+
+    $definitions = [
+        'post' => $model,
+        'value' => fn (DependsFactoryModel $post): string => $post->name,
+    ];
+
+    expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('pre');
+});
+
+it('keeps null for a nullable model factory parameter', function () {
+    $definitions = [
+        'post' => null,
+        'value' => fn (?DependsFactoryModel $post): string => $post === null ? 'null' : $post->name,
+    ];
+
+    expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('null');
+});
+
+it('rejects a definition that does not match the hint of a factory parameter', function () {
+    $definitions = [
+        'count' => '30',
+        'value' => fn (int $count): int => $count,
+    ];
+
+    try {
+        call(fn (#[Depends] int $value): int => $value, [], $definitions);
+        expect(false)->toBeTrue('expected a ValidationException');
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['count' => ['Must be integer']]);
+    }
+});
+
+it('follows the strict mode of the run for a factory parameter', function () {
+    $definitions = [
+        'count' => '30',
+        'value' => fn (int $count): int => $count,
+    ];
+
+    // this file declares strict_types, so only the run makes the coercion happen
+    expect(call(fn (#[Depends] int $value): int => $value, [], $definitions, strict: false))->toBe(30);
+
+    $strict = [
+        'count' => '30',
+        'value' => fn (int $count): int => $count,
+    ];
+
+    expect(fn () => call(fn (#[Depends] int $value): int => $value, [], $strict, strict: true))
+        ->toThrow(ValidationException::class);
+});
+
+it('hydrates a model factory parameter in the mode of the run', function () {
+    // a loose run coerces the property like any other model of that run
+    expect(call(fn (#[Depends] int $value): int => $value, [], [
+        'post' => ['count' => '30'],
+        'value' => fn (DependsStrictModel $post): int => $post->count,
+    ], strict: false))->toBe(30);
+
+    // a strict run rejects it, still under the definition id
+    try {
+        call(fn (#[Depends] int $value): int => $value, [], [
+            'post' => ['count' => '30'],
+            'value' => fn (DependsStrictModel $post): int => $post->count,
+        ], strict: true);
+        expect(false)->toBeTrue('expected a ValidationException');
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['post.count' => ['Must be integer']]);
+    }
+});
+
+it('lets the ModelConfigs of a model factory parameter win over the run', function () {
+    expect(call(fn (#[Depends] int $value): int => $value, [], [
+        'post' => ['count' => '30'],
+        'value' => fn (DependsLooseCountModel $post): int => $post->count,
+    ], strict: true))->toBe(30);
+});
+
+it('hydrates a marked model parameter in the mode of the run', function () {
+    expect(call(fn (#[Depends] DependsStrictModel $post): int => $post->count, [], [
+        'post' => fn (): array => ['count' => '30'],
+    ], strict: false))->toBe(30);
+
+    try {
+        call(fn (#[Depends] DependsStrictModel $post): int => $post->count, [], [
+            'post' => fn (): array => ['count' => '30'],
+        ], strict: true);
+        expect(false)->toBeTrue('expected a ValidationException');
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['post.count' => ['Must be integer']]);
+    }
+});
+
+it('lets the ModelConfigs of a marked model parameter win over the run', function () {
+    expect(call(fn (#[Depends] DependsLooseCountModel $post): int => $post->count, [], [
+        'post' => fn (): array => ['count' => '30'],
+    ], strict: true))->toBe(30);
+});
+
+it('coerces a definition under the loose CallConfigs of the factory', function () {
+    $definitions = [
+        'count' => '30',
+        'value' => #[CallConfigs(strict: false)] fn (int $count): int => $count,
+    ];
+
+    expect(call(fn (#[Depends] int $value): int => $value, [], $definitions))->toBe(30);
+});
+
+it('checks a built value against the hint of a factory parameter', function () {
+    $definitions = [
+        'count' => fn (): string => '30',
+        'value' => fn (#[Depends] int $count): int => $count,
+    ];
+
+    try {
+        call(fn (#[Depends] int $value): int => $value, [], $definitions);
+        expect(false)->toBeTrue('expected a ValidationException');
+    } catch (ValidationException $e) {
+        expect($e->getErrors())->toBe(['count' => ['Must be integer']]);
+    }
+});
+
+it('coerces a built value of a marked parameter under a loose run', function () {
+    expect(call(fn (#[Depends] int $value): int => $value, [], [
+        'value' => fn (): string => '30',
+    ], strict: false))->toBe(30);
+});
+
+it('leaves a non-scalar hint of a factory parameter to the engine', function () {
+    $definitions = [
+        'rows' => 'nope',
+        'value' => fn (array $rows): int => count($rows),
+    ];
+
+    expect(fn () => call(fn (#[Depends] int $value): int => $value, [], $definitions))
+        ->toThrow(TypeError::class, 'Argument #1 ($rows) must be of type array, string given');
+});
+
 it('keeps the declared default of a factory parameter without a definition', function () {
     $definitions = ['value' => fn (string $db = 'fallback'): string => $db];
 
@@ -343,6 +540,30 @@ final class DependsPlainModel extends BaseModel
     public string $name;
 
     public DependsService $service;
+}
+
+final class DependsFactoryModel extends BaseModel
+{
+    public string $name;
+
+    public ?DependsFactoryModel $child = null;
+}
+
+final class DependsStrictModel extends BaseModel
+{
+    public int $count;
+}
+
+final class DependsRunModel extends BaseModel
+{
+    #[Depends]
+    public int $count;
+}
+
+#[ModelConfigs(strict: false)]
+final class DependsLooseCountModel extends BaseModel
+{
+    public int $count;
 }
 
 #[ModelConfigs(strict: false)]

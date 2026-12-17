@@ -42,6 +42,31 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
   A required parameter without a definition is an `InvalidBaseModelException`, and a parameter taken by reference is rejected. The container is handed the `ReflectionParameter` of the factory parameter it resolves, so a subclass can route it with a marker of its own.
 
+  A factory parameter declaring a `BaseModel` class hydrates an array definition into that model, through the same `validate()` flow a `call()` parameter goes through. Its errors carry the definition id as their prefix.
+
+  ```php
+  $definitions = [
+      'post' => ['title' => 'Hello'],
+      'name' => fn (Post $post): string => strtolower($post->title),
+  ];
+
+  call('slug', [], $definitions); // 'hello', from the hydrated Post
+  ```
+
+  Every other argument passes the type check of its parameter, under the `#[CallConfigs]` of the factory. Strict, the default, requires the declared type. Loose coerces a scalar. A mismatch is a `ValidationException` under the definition id, not an engine `TypeError`. A built value of a marked parameter is checked the same way.
+
+  ```php
+  $definitions = [
+      'count' => '30',
+      'double' => #[CallConfigs(strict: false)] fn (int $count): int => $count * 2,
+  ];
+
+  call('run', [], $definitions); // 60
+
+  $strict = ['count' => '30', 'double' => fn (int $count): int => $count * 2];
+  call('run', [], $strict); // ValidationException: ['count' => ['Must be integer']]
+  ```
+
 - `#[Depends]` takes a `cache` flag, `false` by default. Every build files its value under the field name for the run, and a point carrying the flag reuses the filed value instead of calling the factory again. The flag belongs to the point, so an `#[Alias]` lets two consumers read one definition while only one of them caches it. A later run builds again, since the value belongs to the `$dependencies` it was built from, and `Depends::clearCache()` drops the filed values mid-run.
 
   ```php

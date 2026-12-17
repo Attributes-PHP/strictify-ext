@@ -1,7 +1,11 @@
 #include "as_depends.h"
+#include "as_base_model.h"
+#include "as_call_configs.h"
+#include "as_call_function.h"
 #include "as_container.h"
 #include "as_exception.h"
 #include "as_globals.h"
+#include "as_validate_function.h"
 #include "helpers/as_wrappers.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
@@ -176,14 +180,89 @@ typedef enum {
 } as_argument_result;
 
 /*
+ * The model class a factory parameter declares, or NULL when its hint names
+ * anything else. Only a plain class hint hydrates: a union, an intersection or
+ * a builtin arm keeps its definition as it is, since the engine owns those.
+ */
+static zend_class_entry *factory_parameter_model(zend_function *function, uint32_t index)
+{
+    const zend_type type = function->common.arg_info[index].type;
+
+    if (!ZEND_TYPE_IS_SET(type) || ZEND_TYPE_HAS_LIST(type) || !ZEND_TYPE_HAS_NAME(type)) {
+        return NULL;
+    }
+
+    zend_string *name = ZEND_TYPE_NAME(type);
+    zend_class_entry *ce;
+
+    if (zend_string_equals_literal_ci(name, "self")) {
+        ce = function->common.scope;
+    } else if (zend_string_equals_literal_ci(name, "parent")) {
+        ce = function->common.scope != NULL ? function->common.scope->parent : NULL;
+    } else {
+        // zend_lookup_class_ex() autoloads, so a model the run has not loaded
+        // yet still hydrates
+        ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
+    }
+
+    if (EG(exception) != NULL || ce == NULL || !instanceof_function(ce, AS_BaseModel_ce)) {
+        return NULL;
+    }
+
+    return ce;
+}
+
+/*
+ * Hydrates an array definition into the model a factory parameter declares,
+ * through the validate() flow a call() parameter goes through, so the factory
+ * receives the same model either way. The errors travel under $id, the
+ * definition the parameter resolved.
+ *
+ * Returns false with a pending exception, leaving $definition alone; a
+ * definition that is not an array, or a parameter that declares no model class,
+ * is handed over as it is.
+ */
+static bool depends_hydrate_definition(zend_function *function, uint32_t index, zend_string *id, zval *definition)
+{
+    if (Z_TYPE_P(definition) != IS_ARRAY) {
+        return true;
+    }
+
+    zend_class_entry *ce = factory_parameter_model(function, index);
+
+    if (ce == NULL) {
+        return EG(exception) == NULL;
+    }
+
+    zval model;
+    object_init_ex(&model, ce);
+
+    if (UNEXPECTED(EG(exception) != NULL) || as_hydrate_model(definition, &model, id) == FAILURE) {
+        zval_ptr_dtor(&model);
+        return false;
+    }
+
+    zval_ptr_dtor(definition);
+    ZVAL_COPY_VALUE(definition, &model);
+
+    return true;
+}
+
+/*
  * Resolves one factory parameter into $arguments. The definition is asked for
  * $id, its #[Alias] name or its own, while the argument travels under the
  * parameter name the call itself needs. A parameter the source holds no
  * definition for is skipped when it declares a default, and fails when it is
  * required. A parameter marked #[Depends] is built like any other marked point;
- * an unmarked one receives the definition as it is.
+ * an unmarked one receives the definition as it is, a model parameter hydrating
+ * an array into the model it declares.
+ *
+ * Either way the argument passes the type check of the parameter, under the
+ * #[CallConfigs] of the factory: strict requires the declared type, loose
+ * coerces a scalar, and a mismatch reports under $id.
  */
-static as_argument_result depends_argument(const zend_function *function, uint32_t index, zend_string *id, zval *factory, zval *source, const char *factory_name, HashTable *arguments)
+static as_argument_result
+depends_argument(zend_function *function, uint32_t index, zend_string *id, zval *factory, zval *source, const char *factory_name, HashTable *arguments, const as_model_configs_properties *configs)
 {
     zend_string *name = function->common.arg_info[index].name;
     const bool depends = as_parameter_depends(function, index);
@@ -220,6 +299,16 @@ static as_argument_result depends_argument(const zend_function *function, uint32
         as_depends_value_store(id, &argument);
     } else {
         ZVAL_COPY_VALUE(&argument, &resolved);
+
+        if (!depends_hydrate_definition(function, index, id, &argument)) {
+            zval_ptr_dtor(&argument);
+            return AS_ARGUMENT_FAILED;
+        }
+    }
+
+    if (!as_validate_parameter_type(function, index, id, &argument, configs)) {
+        zval_ptr_dtor(&argument);
+        return AS_ARGUMENT_FAILED;
     }
 
     zend_hash_update(arguments, name, &argument);
@@ -233,10 +322,23 @@ static as_argument_result depends_argument(const zend_function *function, uint32
  * arguments travel as named arguments, so a parameter left to its default costs
  * nothing.
  */
-static bool depends_arguments(const zend_function *function, zval *factory, zval *source, HashTable *arguments)
+static bool depends_arguments(zend_function *function, zval *factory, zval *source, HashTable *arguments)
 {
     if (function == NULL || function->type == ZEND_INTERNAL_FUNCTION) {
         return true;
+    }
+
+    as_model_configs_properties configs;
+
+    if (!as_get_call_configs(function, &configs)) {
+        return false;
+    }
+
+    // A factory that declares no strict follows the run it builds in, the way a
+    // parameter of the call() target does
+    if (!configs.strict_declared) {
+        configs.strict = AS_G(run_strict);
+        configs.strict_declared = true;
     }
 
     const char *factory_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the factory";
@@ -259,7 +361,7 @@ static bool depends_arguments(const zend_function *function, zval *factory, zval
             return false;
         }
 
-        const as_argument_result result = depends_argument(function, i, id, factory, source, factory_name, arguments);
+        const as_argument_result result = depends_argument(function, i, id, factory, source, factory_name, arguments, &configs);
 
         zend_string_release(id);
 

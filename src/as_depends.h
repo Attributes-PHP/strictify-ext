@@ -45,6 +45,12 @@ void as_clear_depends_cache(void);
  * factory: it is invoked, with the definitions its own parameters name as its
  * arguments, and the result is the value. A definition that is not callable is
  * an InvalidDependencyException, reported against the marked point.
+ *
+ * A factory parameter takes its definition as it is, except that one declaring
+ * a BaseModel class hydrates an array definition into that model, the way a
+ * call() parameter hydrates its payload. Either way the argument passes the
+ * type check of its parameter under the #[CallConfigs] of the factory: strict
+ * requires the declared type, loose coerces a scalar.
  */
 bool as_dependency_build(zval *definition, zval *source, const char *kind, zend_string *id, zval *out);
 
