@@ -9,14 +9,14 @@ namespace Attributes\Strictify {
       private bool $strToLower = false;
       private bool $strToUpper = false;
       private bool $stripWhitespace = false;
-      private bool $strict = true;
+      private ?bool $strict = null;
 
       public function __construct(
          ?string $aliasGenerator = null,
          bool $strToLower = false,
          bool $strToUpper = false,
          bool $stripWhitespace = false,
-         bool $strict = true
+         ?bool $strict = null
       ) {}
 
       public function getAliasGenerator(): ?string {}

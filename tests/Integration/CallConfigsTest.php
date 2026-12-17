@@ -66,6 +66,49 @@ describe('call() follows the #[CallConfigs] of the callable', function () {
             ->toThrow(ValidationException::class);
     });
 
+    it('keeps the CallConfigs mode over the $strict argument', function () {
+        expect(call(#[CallConfigs(strict: false)] fn (int $age): int => $age, ['age' => '30'], strict: true))->toBe(30);
+        expect(fn () => call(#[CallConfigs(strict: true)] fn (int $age): int => $age, ['age' => '30'], strict: false))
+            ->toThrow(ValidationException::class);
+    });
+
+    it('takes the mode of the call when CallConfigs leaves it null', function () {
+        expect(call(#[CallConfigs(strict: null)] fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
+        expect(fn () => call(#[CallConfigs(strict: null)] fn (int $age): int => $age, ['age' => '30'], strict: true))
+            ->toThrow(ValidationException::class);
+    });
+
+    it('resolves a nested call from its own file, not from the enclosing run', function () {
+        $nested = fn (int $age): int => $age;
+
+        // the outer run is loose, the nested call still follows this file
+        expect(fn () => call(fn (): int => call($nested, ['age' => '30']), [], strict: false))
+            ->toThrow(ValidationException::class);
+    });
+
+    it('lets a nested call pass its own argument', function () {
+        $nested = fn (int $age): int => $age;
+
+        expect(call(fn (): int => call($nested, ['age' => '30'], strict: false), [], strict: true))->toBe(30);
+        expect(fn () => call(fn (): int => call($nested, ['age' => '30'], strict: true), [], strict: false))
+            ->toThrow(ValidationException::class);
+    });
+
+    it('keeps the resolved mode under a null $strict', function () {
+        expect(fn () => call(fn (int $age): int => $age, ['age' => '30'], strict: null))
+            ->toThrow(ValidationException::class);
+        expect(call(#[CallConfigs(strict: false)] fn (int $age): int => $age, ['age' => '30'], strict: null))->toBe(30);
+    });
+
+    it('coerces a scalar parameter under strict: false', function () {
+        expect(call(fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
+    });
+
+    it('leaves the model parameters to their own ModelConfigs under strict: false', function () {
+        expect(fn () => call(fn (CallConfigsStrictModel $user): int => $user->age, ['user' => ['age' => '30']], strict: false))
+            ->toThrow(ValidationException::class);
+    });
+
     it('reports the error under the parameter alias', function () {
         try {
             call(#[CallConfigs(strict: false)] fn (#[Alias('form')] int $age): int => $age, ['form' => 'oops']);
@@ -230,7 +273,14 @@ describe('CallConfigs attribute', function () {
         expect($configs->isStrToLower())->toBeFalse();
         expect($configs->isStrToUpper())->toBeFalse();
         expect($configs->isStripWhitespace())->toBeFalse();
+        // no mode declared: it resolves through the run, and the strict_types of
+        // this file at the top
         expect($configs->isStrict())->toBeTrue();
+    });
+
+    it('resolves an undeclared mode through the run', function () {
+        expect(call(fn (): bool => (new CallConfigs)->isStrict(), [], strict: false))->toBeFalse();
+        expect(call(fn (): bool => (new CallConfigs(strict: true))->isStrict(), [], strict: false))->toBeTrue();
     });
 
     it('rejects an unknown alias generator', function () {

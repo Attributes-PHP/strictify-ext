@@ -13,13 +13,19 @@ use ValueError;
 use function Attributes\Strictify\validate;
 
 describe('validate function model configs handling', function () {
-    it('is strict by default', function () {
+    it('is strict when the file declares strict types', function () {
         $model = new class extends BaseModel {
             public int $age;
         };
 
         validate(['age' => '30'], $model);
     })->throws(ValidationException::class);
+
+    it('reports the mode in force through isStrict()', function () {
+        // this file declares strict_types, so an undeclared mode is strict here
+        expect((new ModelConfigs)->isStrict())->toBeTrue();
+        expect((new ModelConfigs(strict: false))->isStrict())->toBeFalse();
+    });
 
     it('allows opting out of strict mode', function () {
         $model = new

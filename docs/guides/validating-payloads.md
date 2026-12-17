@@ -33,7 +33,7 @@ try {
 
 ## Strict and loose mode
 
-Validation is **strict by default**: a value must already have the declared type. Declare loose mode on the model to enable scalar coercion:
+Validation **follows the `strict_types` of the file that starts the run**: with `declare(strict_types=1)` a value must already have the declared type, and without it a scalar is coerced. Declare the mode on the model to decide it there instead:
 
 ```php
 <?php

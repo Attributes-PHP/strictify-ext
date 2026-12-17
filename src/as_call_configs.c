@@ -1,5 +1,6 @@
 #include "as_call_configs.h"
 #include "as_exception.h"
+#include "as_validate_function.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_exceptions.h"
@@ -54,7 +55,9 @@ void as_register_CallConfigs_class(void)
     as_declare_configs_bool_property(AS_CallConfigs_ce, "strToLower", sizeof("strToLower") - 1, false);
     as_declare_configs_bool_property(AS_CallConfigs_ce, "strToUpper", sizeof("strToUpper") - 1, false);
     as_declare_configs_bool_property(AS_CallConfigs_ce, "stripWhitespace", sizeof("stripWhitespace") - 1, false);
-    as_declare_configs_bool_property(AS_CallConfigs_ce, "strict", sizeof("strict") - 1, true);
+    zval strict_default;
+    ZVAL_NULL(&strict_default);
+    as_declare_configs_property(AS_CallConfigs_ce, "strict", sizeof("strict") - 1, &strict_default, MAY_BE_BOOL | MAY_BE_NULL, ZEND_ACC_PRIVATE);
 
     /* Register as an internal attribute that targets a callable */
     zend_internal_attribute_register(AS_CallConfigs_ce, ZEND_ATTRIBUTE_TARGET_FUNCTION | ZEND_ATTRIBUTE_TARGET_METHOD);
@@ -67,6 +70,10 @@ void as_register_CallConfigs_class(void)
 bool as_get_call_configs(zend_function *function, as_model_configs_properties *properties)
 {
     as_set_configs_defaults(properties);
+
+    // A CallConfigs that declares no strict leaves the mode to the run: the
+    // $strict argument of call(), else the strict_types of its caller
+    properties->strict_declared = false;
 
     if (function->common.attributes == NULL) {
         return true;
@@ -162,10 +169,16 @@ static bool parse_call_configs_attribute(zend_attribute *configs_attr, zend_clas
                 }
                 break;
             case 4: /* strict */
+                if (Z_TYPE(arg_val) == IS_NULL) {
+                    break;
+                }
+
                 if (!as_parse_configs_bool_option(&arg_val, 5, "strict", AS_CALL_CONFIGS_CLASS_NAME, &properties->strict)) {
                     zval_ptr_dtor(&arg_val);
                     return false;
                 }
+
+                properties->strict_declared = true;
                 break;
             default:
                 zval_ptr_dtor(&arg_val);
@@ -203,7 +216,8 @@ ZEND_METHOD(AS_CallConfigs, __construct)
     bool str_to_lower = false;
     bool str_to_upper = false;
     bool strip_whitespace = false;
-    bool strict = true;
+    bool strict = false;
+    bool strict_is_null = true;
 
     ZEND_PARSE_PARAMETERS_START(0, 5)
     Z_PARAM_OPTIONAL
@@ -211,7 +225,7 @@ ZEND_METHOD(AS_CallConfigs, __construct)
     Z_PARAM_BOOL(str_to_lower)
     Z_PARAM_BOOL(str_to_upper)
     Z_PARAM_BOOL(strip_whitespace)
-    Z_PARAM_BOOL(strict)
+    Z_PARAM_BOOL_OR_NULL(strict, strict_is_null)
     ZEND_PARSE_PARAMETERS_END();
 
     zend_object *this = Z_OBJ_P(getThis());
@@ -231,7 +245,9 @@ ZEND_METHOD(AS_CallConfigs, __construct)
     zend_update_property_bool(AS_CallConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, str_to_lower);
     zend_update_property_bool(AS_CallConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
     zend_update_property_bool(AS_CallConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
-    zend_update_property_bool(AS_CallConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
+    // isStrict() always reports a mode: an undeclared one resolves through the
+    // run, and the strict_types of the calling file at the top
+    zend_update_property_bool(AS_CallConfigs_ce, this, "strict", sizeof("strict") - 1, strict_is_null ? as_run_strict_mode() : strict);
 }
 
 static int get_argument_index_by_name(zend_string *name)

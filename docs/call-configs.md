@@ -22,14 +22,14 @@ function withdraw(int $amount): int
 echo call('withdraw', ['amount' => '100']), "\n"; // 100
 ```
 
-A callable is strict by default, so the same call without the attribute reports `Must be integer` under `amount`. The attribute applies to the callable it is declared on: a method does not inherit the [`ModelConfigs`](/model-configs/) of its class, since that one configures the class as a model, so declare `#[CallConfigs]` on the method itself.
+A callable that declares nothing takes its mode from the `strict_types` of the file that calls `call()`. The doctest files omit it, so a bare call coerces; `call($withdraw, ['amount' => '100'], strict: true)` reports `Must be integer` under `amount`. The attribute applies to the callable it is declared on: a method does not inherit the [`ModelConfigs`](/model-configs/) of its class, since that one configures the class as a model, so declare `#[CallConfigs]` on the method itself.
 
 ## Options
 
 | Option | Type | Default | Description |
 | ------ | ---- | ------- | ----------- |
 | `aliasGenerator` | `?string` | `null` | `'pascal'` \| `'camel'` \| `'snake'` \| `'kebab'` — derives the expected input keys from parameter names, see [Aliases](/guides/aliases/) |
-| `strict` | `bool` | `true` | `false` enables loose-mode coercion, see [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) |
+| `strict` | `?bool` | `null` | `false` enables loose-mode coercion, `true` requires the declared type; `null` leaves the mode to [`call()`'s `$strict`](/call/#parameters), then to `strict_types`. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) |
 | `strToLower` | `bool` | `false` | lowercase string values before validation |
 | `strToUpper` | `bool` | `false` | uppercase string values before validation (wins over `strToLower`) |
 | `stripWhitespace` | `bool` | `false` | trim string values before validation |
@@ -69,6 +69,23 @@ try {
 ## strict
 
 `strict: false` enables loose mode: a scalar value is coerced to the declared type instead of rejected. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) for the coercion rules.
+
+Declared on the callable, it wins over the [`$strict` argument of `call()`](/call/#parameters). Left `null`, the default, it declares nothing, and the mode comes from `call()`'s argument, then from the run that called this one, then from the `strict_types` of the file that calls `call()`:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\CallConfigs;
+use function Attributes\Strictify\call;
+
+// the attribute decides, whatever the call asks for
+echo call(#[CallConfigs(strict: false)] fn (int $amount): int => $amount, ['amount' => '100'], strict: true), "\n"; // 100
+
+// null leaves it to the call
+echo call(#[CallConfigs(strict: null)] fn (int $amount): int => $amount, ['amount' => '100'], strict: false), "\n"; // 100
+```
+
+`isStrict()` always returns a `bool`: an option left at `null` reports the mode in force, resolved from the `$strict` argument of the run and the `strict_types` of the calling file. The mode an attribute resolves to still reaches a [config-aware constraint](/constraints/) of a parameter, through `CallConfigs::isStrict()`.
 
 ## String normalizations
 

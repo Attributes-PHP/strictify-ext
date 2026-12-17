@@ -24,6 +24,10 @@ typedef struct as_model_configs_properties {
     bool strip_whitespace;
     char extra;
     bool strict;
+    /* Whether the attribute declared strict. A CallConfigs that leaves it null
+     * declares nothing, so the run decides the mode; a ModelConfigs always
+     * declares one. */
+    bool strict_declared;
     bool stop_first_error;
 } as_model_configs_properties;
 

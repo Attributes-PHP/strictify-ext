@@ -20,7 +20,7 @@ class ParentModel extends BaseModel
 
 class ChildModel extends ParentModel {} // inherits strict: false
 
-#[ModelConfigs(strToLower: true)] // its own attribute wins: strict is back to the default true
+#[ModelConfigs(strToLower: true)] // its own attribute wins: strict falls back to null
 class OtherChildModel extends ParentModel {}
 ```
 
@@ -32,7 +32,7 @@ class OtherChildModel extends ParentModel {}
 | Option | Type | Default | Description |
 | ------ | ---- | ------- | ----------- |
 | `aliasGenerator` | `?string` | `null` | `'pascal'` \| `'camel'` \| `'snake'` \| `'kebab'` — derives the expected input keys from property names, see [Aliases](/guides/aliases/) |
-| `strict` | `bool` | `true` | `false` enables loose-mode coercion, see [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) |
+| `strict` | `?bool` | `null` | `true` rejects loose scalars, `false` coerces them, `null` follows the file's `strict_types`, see [strict](#strict) |
 | `stopAtFirstError` | `bool` | `false` | `true` aborts the validation run at the first error |
 | `extra` | `?string` | `null` | `null` resolves to `'allow'` when the class is marked `#[\AllowDynamicProperties]`, `'ignore'` otherwise; `'ignore'` \| `'forbid'` \| `'allow'` — what to do with unknown input keys |
 | `strToLower` | `bool` | `false` | lowercase string values before validation |
@@ -77,7 +77,39 @@ validate(['firstName' => 'John'], new User());
 
 ## strict
 
-`strict: false` enables loose mode: scalar values are coerced to the declared type instead of rejected. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) for the coercion rules.
+`strict: true` rejects a scalar that does not match the declared type, `strict: false` coerces it. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) for the coercion rules.
+
+The default is `null`: the model then follows the run it is validated in, and `isStrict()` reports that mode as a `bool` rather than the declared `null`. Three levels decide, the first one set wins:
+
+1. `#[ModelConfigs(strict:)]` of the model class.
+2. The `$strict` argument of the [`call()`](/call/) that hydrates the model, when it is a parameter of that call.
+3. The `strict_types` of the file that calls `validate()`, or the `call()` that hydrates the model — a `call()` nested in another run does not inherit its mode.
+
+```php
+<?php
+declare(strict_types=1);
+
+use Attributes\Strictify\ModelConfigs;
+
+class User extends BaseModel
+{
+    public int $age;
+}
+
+#[ModelConfigs(strict: false)]
+class LooseUser extends BaseModel
+{
+    public int $age;
+}
+
+validate(['age' => '30'], new User());
+// ValidationException: ['age' => ['Must be integer']] — this file declares strict_types
+
+call(fn (User $user): User => $user, ['user' => ['age' => '30']], strict: false);
+// coerced: the $strict argument of the call decides, since ModelConfigs declares nothing
+
+call(fn (LooseUser $user): LooseUser => $user, ['user' => ['age' => '30']], strict: true);
+// coerced: ModelConfigs(strict: false) wins over the $strict argument
 
 ## stopAtFirstError
 

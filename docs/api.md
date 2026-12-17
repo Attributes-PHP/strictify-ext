@@ -15,7 +15,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Function | Signature |
 | -------- | --------- |
 | `validate()` | `function validate(array $rawData, BaseModel $model, int $maxDepth = 512): BaseModel` |
-| `call()` | `function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512): mixed` |
+| `call()` | `function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512, ?bool $strict = null): mixed` |
 
 ### `Attributes\Strictify\BaseModel` — abstract class
 
@@ -48,14 +48,14 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `private bool $strToUpper` | `false` |
 | `private bool $stripWhitespace` | `false` |
 | `private ?string $extra` | `null` |
-| `private bool $strict` | `true` |
+| `private ?bool $strict` | `null` |
 | `private bool $stopAtFirstError` | `false` |
 
 **Methods**
 
 | Method |
 | ------ |
-| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, ?string $extra = null, bool $strict = true, bool $stopAtFirstError = false)` |
+| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, ?string $extra = null, ?bool $strict = null, bool $stopAtFirstError = false)` |
 | `public function getAliasGenerator(): ?string` |
 | `public function isStrToLower(): bool` |
 | `public function isStrToUpper(): bool` |
@@ -76,13 +76,13 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `private bool $strToLower` | `false` |
 | `private bool $strToUpper` | `false` |
 | `private bool $stripWhitespace` | `false` |
-| `private bool $strict` | `true` |
+| `private ?bool $strict` | `null` |
 
 **Methods**
 
 | Method |
 | ------ |
-| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, bool $strict = true)` |
+| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, ?bool $strict = null)` |
 | `public function getAliasGenerator(): ?string` |
 | `public function isStrToLower(): bool` |
 | `public function isStrToUpper(): bool` |

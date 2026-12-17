@@ -1295,7 +1295,7 @@ static void release_call_arguments(zval *args, uint32_t args_count)
  * dependencies array or Container. Returns the callable's
  * return value.
  */
-static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies);
+static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, bool run_strict);
 
 /* Function implementation for call */
 ZEND_FUNCTION(call)
@@ -1304,13 +1304,16 @@ ZEND_FUNCTION(call)
     zval *params;
     zval *dependencies = NULL;
     zend_long max_depth = AS_MAX_VALIDATION_DEPTH;
+    bool strict = false;
+    bool strict_is_null = true;
 
-    ZEND_PARSE_PARAMETERS_START(2, 4)
+    ZEND_PARSE_PARAMETERS_START(2, 5)
     Z_PARAM_ZVAL(function)
     Z_PARAM_ARRAY(params)
     Z_PARAM_OPTIONAL
     Z_PARAM_ZVAL(dependencies)
     Z_PARAM_LONG(max_depth)
+    Z_PARAM_BOOL_OR_NULL(strict, strict_is_null)
     ZEND_PARSE_PARAMETERS_END();
 
     if (max_depth < 1) {
@@ -1318,16 +1321,25 @@ ZEND_FUNCTION(call)
         RETURN_THROWS();
     }
 
+    // The mode of the run, resolved before it is entered: the $strict argument,
+    // else the mode of the run that called this one, else the strict_types of
+    // the file that called call() at the top. A #[CallConfigs(strict:)] or
+    // #[ModelConfigs(strict:)] of the target still wins
+    const bool *explicit_mode = strict_is_null ? NULL : &strict;
+    as_run_strict_state previous_strict;
+    const bool run_strict = as_apply_run_strict(explicit_mode, &previous_strict);
+
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
     zval *previous_dependencies = as_apply_dependencies(dependencies);
-    as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies);
+    as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies, run_strict);
     as_restore_dependencies(previous_dependencies);
     as_restore_validation_depth_limit(previous_limit);
+    as_restore_run_strict(&previous_strict);
 }
 
 /* The $maxDepth limit is already applied: build the arguments, validate the
  * model ones and dispatch the call. */
-static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies)
+static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, bool run_strict)
 {
     // The target is checked before any dependency work: a name that resolves to
     // no function or method reports the call itself, not a field of it
@@ -1364,6 +1376,14 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
 
     if (!as_get_call_configs(target, &configs)) {
         RETURN_THROWS();
+    }
+
+    // A #[CallConfigs(strict:)] the callable declares wins over the run, the
+    // $strict argument included. Without one the run decides, and the configs
+    // object the parameter constraints receive reports that mode
+    if (!configs.strict_declared) {
+        configs.strict = run_strict;
+        configs.strict_declared = true;
     }
 
     // The positional buffer grows on demand: a variadic target can receive

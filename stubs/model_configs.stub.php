@@ -10,7 +10,7 @@ namespace Attributes\Strictify {
       private bool $strToUpper = false;
       private bool $stripWhitespace = false;
       private ?string $extra = null;
-      private bool $strict = true;
+      private ?bool $strict = null;
       private bool $stopAtFirstError = false;
 
       public function __construct(
@@ -19,7 +19,7 @@ namespace Attributes\Strictify {
          bool $strToUpper = false,
          bool $stripWhitespace = false,
          ?string $extra = null,
-         bool $strict = true,
+         ?bool $strict = null,
          bool $stopAtFirstError = false
       ) {}
 

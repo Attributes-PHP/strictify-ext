@@ -26,6 +26,11 @@ uint32_t validation_depth_limit;
  * for their duration so nested models reach the same definitions. Borrowed
  * from the caller's argument, which outlives the run. */
 zval *dependencies;
+/* The strict mode of the run in progress, and whether one is running at all. A
+ * nested call() that passes no $strict inherits it, so one mode governs the
+ * whole tree of runs; the outermost one resolves it from strict_types. */
+bool run_strict;
+bool run_strict_active;
 /* The values #[Depends(cache: true)] factories returned, keyed by the factory
  * closure, so each one is built once per run. */
 HashTable *as_depends_cache;
