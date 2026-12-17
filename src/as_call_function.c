@@ -308,6 +308,27 @@ static bool validate_parameter(zend_function *function, uint32_t index, zend_str
 }
 
 /*
+ * Validates a value the call() does not own, on a copy of it: a loose coercion
+ * or a string normalization rewrites the value in place, and the array it was
+ * read from belongs to the caller — it is taken by value and may be an
+ * immutable literal shared with every other execution of the same expression.
+ *
+ * Returns false with a pending exception, having released the copy. The caller
+ * owns $value on success and must release it.
+ */
+static bool validate_borrowed_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *source, const as_model_configs_properties *configs, zval *value)
+{
+    ZVAL_COPY(value, source);
+
+    if (!validate_parameter(function, index, field_name, value, configs)) {
+        zval_ptr_dtor(value);
+        return false;
+    }
+
+    return true;
+}
+
+/*
  * The name a parameter without an #[Alias] reads its payload from: its own
  * name, or the one the #[CallConfigs] aliasGenerator of the callable derives from
  * it, the way validate() derives the expected key of a model property. The
@@ -956,14 +977,18 @@ static as_model_argument_result model_argument(
 
     if (raw != NULL && Z_TYPE_P(raw) == IS_OBJECT && instanceof_function(Z_OBJCE_P(raw), ce)) {
         // An already built model is passed through as it is
-        if (!validate_parameter(function, index, field_name, raw, configs)) {
+        zval passed;
+
+        if (!validate_borrowed_parameter(function, index, field_name, raw, configs, &passed)) {
             if (has_dependency) {
                 zval_ptr_dtor(&dependency);
             }
             return AS_MODEL_ARGUMENT_FAILED;
         }
 
-        arguments_push(arguments, raw, raw_name, raw_name_len);
+        arguments_push(arguments, &passed, raw_name, raw_name_len);
+        zval_ptr_dtor(&passed);
+
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
         }
@@ -975,14 +1000,18 @@ static as_model_argument_result model_argument(
     if (raw != NULL && Z_TYPE_P(raw) != IS_ARRAY && (union_arm || (nullable && Z_TYPE_P(raw) == IS_NULL))) {
         // Another arm of the hint may accept the payload: an arm of the union,
         // or the null arm of a nullable hint
-        if (!validate_parameter(function, index, field_name, raw, configs)) {
+        zval passed;
+
+        if (!validate_borrowed_parameter(function, index, field_name, raw, configs, &passed)) {
             if (has_dependency) {
                 zval_ptr_dtor(&dependency);
             }
             return AS_MODEL_ARGUMENT_FAILED;
         }
 
-        arguments_push(arguments, raw, raw_name, raw_name_len);
+        arguments_push(arguments, &passed, raw_name, raw_name_len);
+        zval_ptr_dtor(&passed);
+
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
         }
@@ -1178,12 +1207,15 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
-            if (!validate_parameter(function, i, field_name, value, configs)) {
+            zval candidate;
+
+            if (!validate_borrowed_parameter(function, i, field_name, value, configs, &candidate)) {
                 result = false;
                 break;
             }
 
-            arguments_push(arguments, value, raw_name, raw_name_len);
+            arguments_push(arguments, &candidate, raw_name, raw_name_len);
+            zval_ptr_dtor(&candidate);
             continue;
         }
 
@@ -1226,12 +1258,15 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
     if (result && variadic && !arguments->gap) {
         zval *leftover;
         while (result && (leftover = params_next_positional(&params)) != NULL) {
-            if (!validate_parameter(function, variadic_index, variadic_field_name, leftover, configs)) {
+            zval candidate;
+
+            if (!validate_borrowed_parameter(function, variadic_index, variadic_field_name, leftover, configs, &candidate)) {
                 result = false;
                 break;
             }
 
-            arguments_push_positional(arguments, leftover);
+            arguments_push_positional(arguments, &candidate);
+            zval_ptr_dtor(&candidate);
         }
 
         const bool variadic_depends = as_parameter_depends(function, variadic_index);
