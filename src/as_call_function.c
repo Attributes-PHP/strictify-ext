@@ -1295,7 +1295,7 @@ static void release_call_arguments(zval *args, uint32_t args_count)
  * dependencies array or Container. Returns the callable's
  * return value.
  */
-static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies);
+static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, const bool *strict);
 
 /* Function implementation for call */
 ZEND_FUNCTION(call)
@@ -1304,13 +1304,16 @@ ZEND_FUNCTION(call)
     zval *params;
     zval *dependencies = NULL;
     zend_long max_depth = AS_MAX_VALIDATION_DEPTH;
+    bool strict = false;
+    bool strict_is_null = true;
 
-    ZEND_PARSE_PARAMETERS_START(2, 4)
+    ZEND_PARSE_PARAMETERS_START(2, 5)
     Z_PARAM_ZVAL(function)
     Z_PARAM_ARRAY(params)
     Z_PARAM_OPTIONAL
     Z_PARAM_ZVAL(dependencies)
     Z_PARAM_LONG(max_depth)
+    Z_PARAM_BOOL_OR_NULL(strict, strict_is_null)
     ZEND_PARSE_PARAMETERS_END();
 
     if (max_depth < 1) {
@@ -1320,14 +1323,14 @@ ZEND_FUNCTION(call)
 
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
     zval *previous_dependencies = as_apply_dependencies(dependencies);
-    as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies);
+    as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies, strict_is_null ? NULL : &strict);
     as_restore_dependencies(previous_dependencies);
     as_restore_validation_depth_limit(previous_limit);
 }
 
 /* The $maxDepth limit is already applied: build the arguments, validate the
  * model ones and dispatch the call. */
-static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies)
+static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function, zval *params, zval *dependencies, const bool *strict)
 {
     // The target is checked before any dependency work: a name that resolves to
     // no function or method reports the call itself, not a field of it
@@ -1364,6 +1367,12 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
 
     if (!as_get_call_configs(target, &configs)) {
         RETURN_THROWS();
+    }
+
+    // A $strict argument overrides the resolved #[CallConfigs] of the callable
+    // for this run; a null keeps it, so the attribute and its default stand
+    if (strict != NULL) {
+        configs.strict = *strict;
     }
 
     // The positional buffer grows on demand: a variadic target can receive

@@ -12,7 +12,7 @@ Calls a function or callable with validated models: `BaseModel` parameters hydra
 <?php
 namespace Attributes\Strictify;
 
-function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512): mixed
+function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512, ?bool $strict = null): mixed
 ```
 
 ```php
@@ -30,6 +30,7 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
 | `$dependencies` | `array\|Container` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) is asked for the declaration behind every parameter it serves. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest, and how deep `#[Depends]` factories may resolve each other, before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
+| `$strict` | `?bool` | Strictness of the scalar parameters of the callable for this run, overriding its [`#[CallConfigs]`](/call-configs/#strict). `true` requires the exact type, `false` coerces like a loose-mode property. Defaults to `null`, which keeps the resolved mode: the attribute when the callable declares one, strict otherwise. Model parameters keep their own [`#[ModelConfigs]`](/model-configs/). |
 
 ## Model hydration
 
@@ -98,6 +99,18 @@ echo call(#[CallConfigs(strict: false)] fn (int $amount): int => $amount, ['amou
 ```
 
 Loose mode coerces with the [rules a property follows](/validate/#coercion-in-loose-mode), a `bool` parameter included. A failed parameter reports under its field name — the `#[Alias]` name when it declares one — and a coerced value replaces its entry in `$params`. The [string normalizations](/call-configs/#string-normalizations) and the [alias generator](/call-configs/#aliasgenerator) of the callable apply to a parameter the way they apply to a model property.
+
+The `$strict` argument sets the mode for one call without touching the callable:
+
+```php
+<?php
+// doctest: run
+use function Attributes\Strictify\call;
+
+echo call(fn (int $amount): int => $amount, ['amount' => '100'], strict: false), "\n"; // 100
+```
+
+It wins over the attribute too: `strict: true` rejects that value again on a callable declared `#[CallConfigs(strict: false)]`, and a `null` — the default — leaves the resolved mode alone.
 
 Only scalars are checked. An array, an object or a resource is left to the engine and to the model hydration, and a model parameter keeps its own `#[ModelConfigs]`.
 

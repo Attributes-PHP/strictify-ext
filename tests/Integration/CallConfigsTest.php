@@ -66,6 +66,27 @@ describe('call() follows the #[CallConfigs] of the callable', function () {
             ->toThrow(ValidationException::class);
     });
 
+    it('keeps the resolved mode under a null $strict', function () {
+        expect(fn () => call(fn (int $age): int => $age, ['age' => '30'], strict: null))
+            ->toThrow(ValidationException::class);
+        expect(call(#[CallConfigs(strict: false)] fn (int $age): int => $age, ['age' => '30'], strict: null))->toBe(30);
+    });
+
+    it('coerces a scalar parameter under strict: false', function () {
+        expect(call(fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
+    });
+
+    it('overrides the #[CallConfigs] of the callable', function () {
+        expect(fn () => call(#[CallConfigs(strict: false)] fn (int $age): int => $age, ['age' => '30'], strict: true))
+            ->toThrow(ValidationException::class);
+        expect(call(#[CallConfigs(strict: true)] fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
+    });
+
+    it('leaves the model parameters to their own ModelConfigs under strict: false', function () {
+        expect(fn () => call(fn (CallConfigsStrictModel $user): int => $user->age, ['user' => ['age' => '30']], strict: false))
+            ->toThrow(ValidationException::class);
+    });
+
     it('reports the error under the parameter alias', function () {
         try {
             call(#[CallConfigs(strict: false)] fn (#[Alias('form')] int $age): int => $age, ['form' => 'oops']);

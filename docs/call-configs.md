@@ -68,7 +68,7 @@ try {
 
 ## strict
 
-`strict: false` enables loose mode: a scalar value is coerced to the declared type instead of rejected. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) for the coercion rules.
+`strict: false` enables loose mode: a scalar value is coerced to the declared type instead of rejected. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) for the coercion rules. The [`$strict` argument of `call()`](/call/#parameters) overrides the option for a single run.
 
 ## String normalizations
 

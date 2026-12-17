@@ -11,6 +11,12 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which keeps the resolved mode: the `#[CallConfigs]` of the callable when it declares one, strict otherwise. A value overrides that mode, the attribute included. Model parameters keep their own `#[ModelConfigs]` either way.
+
+  ```php
+  call(fn (int $amount): int => $amount, ['amount' => '100'], strict: false); // 100
+  ```
+
 - `#[Depends]` marks the parameter or `BaseModel` property that consumes a dependency. The definition it resolves must be a callable factory: `call()` invokes it and injects the result. A point without the marker takes the definition as it is, a closure included.
 
   ```php
