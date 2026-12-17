@@ -1321,14 +1321,23 @@ ZEND_FUNCTION(call)
         RETURN_THROWS();
     }
 
+    // The mode of the run, resolved before it is entered: the $strict argument,
+    // else the mode of the run that called this one, else the strict_types of
+    // the file that called call() at the top. A #[CallConfigs(strict:)] of the
+    // target still wins
+    const bool run_strict = !strict_is_null ? strict : (AS_G(run_strict_active) ? AS_G(run_strict) : ZEND_ARG_USES_STRICT_TYPES());
+    const bool previous_run_strict = AS_G(run_strict);
+    const bool previous_run_strict_active = AS_G(run_strict_active);
+    AS_G(run_strict) = run_strict;
+    AS_G(run_strict_active) = true;
+
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
     zval *previous_dependencies = as_apply_dependencies(dependencies);
-    // The mode of the run: the $strict argument, else the strict_types of the
-    // file that called call(). A #[CallConfigs(strict:)] of the target still wins
-    const bool run_strict = strict_is_null ? ZEND_ARG_USES_STRICT_TYPES() : strict;
     as_call_with_arguments(INTERNAL_FUNCTION_PARAM_PASSTHRU, function, params, dependencies, run_strict);
     as_restore_dependencies(previous_dependencies);
     as_restore_validation_depth_limit(previous_limit);
+    AS_G(run_strict) = previous_run_strict;
+    AS_G(run_strict_active) = previous_run_strict_active;
 }
 
 /* The $maxDepth limit is already applied: build the arguments, validate the

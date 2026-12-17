@@ -70,7 +70,7 @@ try {
 
 `strict: false` enables loose mode: a scalar value is coerced to the declared type instead of rejected. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) for the coercion rules.
 
-Declared on the callable, it wins over the [`$strict` argument of `call()`](/call/#parameters). Left `null`, the default, it declares nothing, and the mode comes from `call()`'s argument, then from the `strict_types` of the file that calls `call()`:
+Declared on the callable, it wins over the [`$strict` argument of `call()`](/call/#parameters). Left `null`, the default, it declares nothing, and the mode comes from `call()`'s argument, then from the run that called this one, then from the `strict_types` of the file that calls `call()`:
 
 ```php
 <?php

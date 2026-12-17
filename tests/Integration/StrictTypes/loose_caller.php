@@ -42,6 +42,23 @@ function call_loose_bool_flag(): bool
     return call(#[CallConfigs(strict: false)] fn (bool $flag): bool => $flag, ['flag' => 'yes']);
 }
 
+// The $strict argument of a run reaches the calls nested in it
+function call_nested_bool_flag(): bool
+{
+    // @mago-ignore lint:no-boolean-flag-parameter
+    $nested = fn (bool $flag): bool => $flag;
+
+    return call(fn (): bool => call($nested, ['flag' => 'yes']), [], strict: true);
+}
+
+function call_loose_nested_bool_flag(): bool
+{
+    // @mago-ignore lint:no-boolean-flag-parameter
+    $nested = fn (bool $flag): bool => $flag;
+
+    return call(fn (): bool => call($nested, ['flag' => 'yes']), []);
+}
+
 function validate_bool_flag(BaseModel $model): bool
 {
     return validate(['flag' => 'yes'], $model)->flag;

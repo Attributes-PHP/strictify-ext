@@ -45,6 +45,17 @@ class CallConfigsAnnotatedClass
     }
 }
 
+/*
+ * Built at runtime: call() replaces a coerced entry in $params, and a constant
+ * array literal is shared between the occurrences of the same expression.
+ */
+function call_configs_payload(): array
+{
+    $value = '30';
+
+    return ['age' => $value];
+}
+
 describe('call() follows the #[CallConfigs] of the callable', function () {
     it('coerces a scalar parameter in loose mode', function () {
         expect(call(#[CallConfigs(strict: false)] fn (int $age): int => $age, ['age' => '30']))->toBe(30);
@@ -76,6 +87,31 @@ describe('call() follows the #[CallConfigs] of the callable', function () {
         expect(call(#[CallConfigs(strict: null)] fn (int $age): int => $age, ['age' => '30'], strict: false))->toBe(30);
         expect(fn () => call(#[CallConfigs(strict: null)] fn (int $age): int => $age, ['age' => '30'], strict: true))
             ->toThrow(ValidationException::class);
+    });
+
+    it('populates the strict mode of a nested call', function () {
+        $nested = fn (int $age): int => $age;
+
+        // this file declares strict_types, so the nested run would be strict alone
+        expect(call(fn (): int => call($nested, call_configs_payload()), [], strict: false))->toBe(30);
+    });
+
+    it('keeps the mode of the enclosing run after a nested one', function () {
+        $nested = fn (int $age): int => $age;
+
+        $outer = function () use ($nested): array {
+            $inner = null;
+
+            try {
+                $inner = call($nested, call_configs_payload(), strict: true);
+            } catch (ValidationException) {
+                $inner = 'rejected';
+            }
+
+            return [$inner, call($nested, call_configs_payload())];
+        };
+
+        expect(call($outer, [], strict: false))->toBe(['rejected', 30]);
     });
 
     it('keeps the resolved mode under a null $strict', function () {

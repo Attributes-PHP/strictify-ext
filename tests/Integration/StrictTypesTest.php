@@ -14,6 +14,8 @@ use function Attributes\Strictify\call;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_strict_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_loose_bool_flag;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\call_loose_nested_bool_flag;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\call_nested_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\direct_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\validate_bool_flag;
 use function Attributes\Strictify\validate;
@@ -54,6 +56,11 @@ describe('strict_types declaration', function () {
 
         it('rejects a scalar parameter under strict: true in a file that declares no strict types', function () {
             expect(fn () => call_strict_bool_flag())->toThrow(ValidationException::class);
+        });
+
+        it('populates the mode of the run for a call nested in it', function () {
+            expect(fn () => call_nested_bool_flag())->toThrow(ValidationException::class);
+            expect(call_loose_nested_bool_flag())->toBeTrue();
         });
     });
 

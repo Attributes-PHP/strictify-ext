@@ -30,7 +30,7 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
 | `$dependencies` | `array\|Container` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) is asked for the declaration behind every parameter it serves. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest, and how deep `#[Depends]` factories may resolve each other, before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
-| `$strict` | `?bool` | Strictness of the scalar parameters of the callable for this run, when its [`#[CallConfigs]`](/call-configs/#strict) leaves `strict` null. `true` requires the exact type, `false` coerces like a loose-mode property. Defaults to `null`, which falls through to the `strict_types` of the calling file. Model parameters keep their own [`#[ModelConfigs]`](/model-configs/). |
+| `$strict` | `?bool` | Strictness of the scalar parameters of the callable for this run, when its [`#[CallConfigs]`](/call-configs/#strict) leaves `strict` null. `true` requires the exact type, `false` coerces like a loose-mode property. Defaults to `null`, which inherits the mode of the enclosing run, and falls through to the `strict_types` of the calling file at the top. Model parameters keep their own [`#[ModelConfigs]`](/model-configs/). |
 
 ## Model hydration
 
@@ -77,7 +77,10 @@ A scalar parameter takes its mode from the first of these that applies:
 
 1. the [`#[CallConfigs(strict:)]`](/call-configs/#strict) of the callable, when it declares `true` or `false`. It always wins, the `$strict` argument included.
 2. the `$strict` argument of the call, when the attribute leaves it `null` or is absent.
-3. the `strict_types` of the file that calls `call()`, read the way the engine reads it for a direct call.
+3. the mode of the run that called this one, for a `call()` nested in another run that passes no argument of its own.
+4. the `strict_types` of the file that calls `call()`, read the way the engine reads it for a direct call, once no enclosing run sets a mode.
+
+One mode therefore governs a whole tree of runs: `call(..., strict: true)` makes the calls it triggers strict too, unless one of them passes its own argument or its callable declares an attribute.
 
 So a callable with no attribute is strict in a file that declares `strict_types=1`, and coerces in a file that omits it. The examples below run in a file without the declaration:
 
