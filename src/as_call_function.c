@@ -171,6 +171,11 @@ static bool validate_parameter_type(zend_function *function, uint32_t index, zen
     return false;
 }
 
+bool as_validate_parameter_type(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs)
+{
+    return validate_parameter_type(function, index, field_name, value, configs);
+}
+
 /*
  * Applies the string normalizations of the #[CallConfigs] of the callable
  * (stripWhitespace, strToLower, strToUpper) to a parameter value, the way
