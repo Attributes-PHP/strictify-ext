@@ -28,7 +28,7 @@ namespace Attributes\Strictify {
       public function isStrToUpper(): bool {}
       public function isStripWhitespace(): bool {}
       public function getExtra(): ?string {}
-      public function isStrict(): ?bool {}
+      public function isStrict(): bool {}
       public function isStopAtFirstError(): bool {}
    }
 }

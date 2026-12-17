@@ -101,6 +101,8 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- `CallConfigs::isStrict()` and `ModelConfigs::isStrict()` always return a `bool`. An undeclared mode reports the one in force: the enclosing run, and the `strict_types` of the caller at the top, so a config-aware constraint never reads `null`.
+
 - `ModelConfigs::$strict` is `?bool` and `null` by default. A model that declares nothing takes its mode from the run that validates it: the `$strict` argument of the `call()` that hydrates it when the model is a parameter of that call, then the `strict_types` of the file that started the run. `isStrict()` keeps reporting the mode in force.
 
   ```php

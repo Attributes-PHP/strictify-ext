@@ -1,6 +1,7 @@
 #include "as_model_configs.h"
 #include "as_exception.h"
 #include "as_globals.h"
+#include "as_validate_function.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_exceptions.h"
@@ -260,11 +261,7 @@ static void as_parse_model_configs(zend_class_entry *model_ce, as_model_configs_
 
 bool as_model_configs_strict(const as_model_configs_properties *properties)
 {
-    if (properties->strict_declared) {
-        return properties->strict;
-    }
-
-    return AS_G(run_strict_active) ? AS_G(run_strict) : ZEND_ARG_USES_STRICT_TYPES();
+    return properties->strict_declared ? properties->strict : as_run_strict_mode();
 }
 
 /**
@@ -414,11 +411,9 @@ ZEND_METHOD(AS_ModelConfigs, __construct)
     zend_update_property_bool(AS_ModelConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, str_to_lower);
     zend_update_property_bool(AS_ModelConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
     zend_update_property_bool(AS_ModelConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
-    if (strict_is_null) {
-        zend_update_property_null(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1);
-    } else {
-        zend_update_property_bool(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
-    }
+    // isStrict() always reports a mode: an undeclared one resolves through the
+    // run, and the strict_types of the calling file at the top
+    zend_update_property_bool(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1, strict_is_null ? as_run_strict_mode() : strict);
     zend_update_property_bool(AS_ModelConfigs_ce, this, "stopAtFirstError", sizeof("stopAtFirstError") - 1, stop_at_first_error);
 }
 

@@ -37,6 +37,12 @@ bool as_apply_run_strict(const bool *explicit_mode, as_run_strict_state *previou
 void as_restore_run_strict(const as_run_strict_state *previous);
 
 /**
+ * The strict mode in force: the one the run published, else the strict_types
+ * of the file that started it. A config that declares no mode reports this.
+ */
+bool as_run_strict_mode(void);
+
+/**
  * Runs the full validation flow for one model instance: ModelConfigs,
  * before/after validation hooks and property hydration from raw data.
  *

@@ -1,5 +1,6 @@
 #include "as_call_configs.h"
 #include "as_exception.h"
+#include "as_validate_function.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_attributes.h"
 #include "Zend/zend_exceptions.h"
@@ -244,11 +245,9 @@ ZEND_METHOD(AS_CallConfigs, __construct)
     zend_update_property_bool(AS_CallConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, str_to_lower);
     zend_update_property_bool(AS_CallConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
     zend_update_property_bool(AS_CallConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
-    if (strict_is_null) {
-        zend_update_property_null(AS_CallConfigs_ce, this, "strict", sizeof("strict") - 1);
-    } else {
-        zend_update_property_bool(AS_CallConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
-    }
+    // isStrict() always reports a mode: an undeclared one resolves through the
+    // run, and the strict_types of the calling file at the top
+    zend_update_property_bool(AS_CallConfigs_ce, this, "strict", sizeof("strict") - 1, strict_is_null ? as_run_strict_mode() : strict);
 }
 
 static int get_argument_index_by_name(zend_string *name)

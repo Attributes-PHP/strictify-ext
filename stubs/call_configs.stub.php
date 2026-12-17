@@ -23,6 +23,6 @@ namespace Attributes\Strictify {
       public function isStrToLower(): bool {}
       public function isStrToUpper(): bool {}
       public function isStripWhitespace(): bool {}
-      public function isStrict(): ?bool {}
+      public function isStrict(): bool {}
    }
 }

@@ -79,7 +79,7 @@ validate(['firstName' => 'John'], new User());
 
 `strict: true` rejects a scalar that does not match the declared type, `strict: false` coerces it. See [Strict and loose mode](/guides/validating-payloads/#strict-and-loose-mode) for the coercion rules.
 
-The default is `null`: the model then follows the run it is validated in. Three levels decide, the first one set wins:
+The default is `null`: the model then follows the run it is validated in, and `isStrict()` reports that mode as a `bool` rather than the declared `null`. Three levels decide, the first one set wins:
 
 1. `#[ModelConfigs(strict:)]` of the model class.
 2. The `$strict` argument of the [`call()`](/call/) that hydrates the model, when it is a parameter of that call.

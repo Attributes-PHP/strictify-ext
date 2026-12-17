@@ -157,3 +157,8 @@ void as_restore_run_strict(const as_run_strict_state *previous)
     AS_G(run_strict) = previous->strict;
     AS_G(run_strict_active) = previous->active;
 }
+
+bool as_run_strict_mode(void)
+{
+    return AS_G(run_strict_active) ? AS_G(run_strict) : ZEND_ARG_USES_STRICT_TYPES();
+}

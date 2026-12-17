@@ -282,7 +282,14 @@ describe('CallConfigs attribute', function () {
         expect($configs->isStrToLower())->toBeFalse();
         expect($configs->isStrToUpper())->toBeFalse();
         expect($configs->isStripWhitespace())->toBeFalse();
-        expect($configs->isStrict())->toBeNull();
+        // no mode declared: it resolves through the run, and the strict_types of
+        // this file at the top
+        expect($configs->isStrict())->toBeTrue();
+    });
+
+    it('resolves an undeclared mode through the run', function () {
+        expect(call(fn (): bool => (new CallConfigs)->isStrict(), [], strict: false))->toBeFalse();
+        expect(call(fn (): bool => (new CallConfigs(strict: true))->isStrict(), [], strict: false))->toBeTrue();
     });
 
     it('rejects an unknown alias generator', function () {

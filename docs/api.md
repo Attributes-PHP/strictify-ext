@@ -61,7 +61,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public function isStrToUpper(): bool` |
 | `public function isStripWhitespace(): bool` |
 | `public function getExtra(): ?string` |
-| `public function isStrict(): ?bool` |
+| `public function isStrict(): bool` |
 | `public function isStopAtFirstError(): bool` |
 
 ### `Attributes\Strictify\CallConfigs` — abstract class
@@ -87,7 +87,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public function isStrToLower(): bool` |
 | `public function isStrToUpper(): bool` |
 | `public function isStripWhitespace(): bool` |
-| `public function isStrict(): ?bool` |
+| `public function isStrict(): bool` |
 
 ### `Attributes\Strictify\ErrorTranslator` — final class
 

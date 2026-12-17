@@ -85,7 +85,7 @@ echo call(#[CallConfigs(strict: false)] fn (int $amount): int => $amount, ['amou
 echo call(#[CallConfigs(strict: null)] fn (int $amount): int => $amount, ['amount' => '100'], strict: false), "\n"; // 100
 ```
 
-The mode an attribute resolves to still reaches a [config-aware constraint](/constraints/) of a parameter, through `CallConfigs::isStrict()`.
+`isStrict()` always returns a `bool`: an option left at `null` reports the mode in force, the one of the enclosing run, and the `strict_types` of the calling file at the top. The mode an attribute resolves to still reaches a [config-aware constraint](/constraints/) of a parameter, through `CallConfigs::isStrict()`.
 
 ## String normalizations
 

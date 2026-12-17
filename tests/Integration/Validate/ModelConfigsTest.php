@@ -21,6 +21,12 @@ describe('validate function model configs handling', function () {
         validate(['age' => '30'], $model);
     })->throws(ValidationException::class);
 
+    it('reports the mode in force through isStrict()', function () {
+        // this file declares strict_types, so an undeclared mode is strict here
+        expect((new ModelConfigs)->isStrict())->toBeTrue();
+        expect((new ModelConfigs(strict: false))->isStrict())->toBeFalse();
+    });
+
     it('allows opting out of strict mode', function () {
         $model = new
             #[ModelConfigs(strict: false)]
