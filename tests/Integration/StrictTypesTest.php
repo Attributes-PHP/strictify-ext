@@ -14,10 +14,14 @@ use function Attributes\Strictify\call;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_strict_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_loose_bool_flag;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\call_loose_model;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_loose_nested_bool_flag;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\call_open_model;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\call_strict_model;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\call_nested_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\direct_bool_flag;
 use function Attributes\Strictify\Tests\Integration\StrictTypes\validate_bool_flag;
+use function Attributes\Strictify\Tests\Integration\StrictTypes\validate_inside_call;
 use function Attributes\Strictify\validate;
 
 // Compiled without declare(strict_types=1), the counterpart of this file
@@ -62,6 +66,20 @@ describe('strict_types declaration', function () {
             expect(fn () => call_nested_bool_flag())->toThrow(ValidationException::class);
             expect(call_loose_nested_bool_flag())->toBeTrue();
         });
+
+        it('hydrates a model that declares no ModelConfigs in the mode of the call', function () {
+            expect(fn () => call_open_model(true))->toThrow(ValidationException::class);
+            expect(call_open_model(false))->toBeTrue();
+        });
+
+        it('hydrates a model that declares no ModelConfigs in the mode of a loose file', function () {
+            expect(call_open_model(null))->toBeTrue();
+        });
+
+        it('lets ModelConfigs(strict:) win over the mode of the call', function () {
+            expect(call_loose_model(true))->toBeTrue();
+            expect(fn () => call_strict_model(false))->toThrow(ValidationException::class);
+        });
     });
 
     describe('validate()', function () {
@@ -93,6 +111,23 @@ describe('strict_types declaration', function () {
                 };
 
             expect(validate_bool_flag($model))->toBeTrue();
+        });
+
+        it('follows the file for a model that declares no ModelConfigs', function () {
+            $model = new class extends BaseModel {
+                public bool $flag;
+            };
+
+            expect(validate_bool_flag($model))->toBeTrue();
+            expect(fn () => validate(['flag' => 'yes'], $model))->toThrow(ValidationException::class);
+        });
+
+        it('keeps its own mode inside a strict call', function () {
+            $model = new class extends BaseModel {
+                public bool $flag;
+            };
+
+            expect(fn () => validate_inside_call($model))->toThrow(ValidationException::class);
         });
     });
 });

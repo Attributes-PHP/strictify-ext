@@ -93,7 +93,7 @@ describe('call() follows the #[CallConfigs] of the callable', function () {
         $nested = fn (int $age): int => $age;
 
         // this file declares strict_types, so the nested run would be strict alone
-        expect(call(fn (): int => call($nested, call_configs_payload()), [], strict: false))->toBe(30);
+        expect(call(fn (): int => call($nested, ['age' => '30']), [], strict: false))->toBe(30);
     });
 
     it('keeps the mode of the enclosing run after a nested one', function () {

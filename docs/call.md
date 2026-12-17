@@ -82,6 +82,8 @@ A scalar parameter takes its mode from the first of these that applies:
 
 One mode therefore governs a whole tree of runs: `call(..., strict: true)` makes the calls it triggers strict too, unless one of them passes its own argument or its callable declares an attribute.
 
+A model parameter follows the same shape, one level down: the `#[ModelConfigs(strict:)]` of its class, then the `$strict` argument of the `call()` that hydrates it, then the `strict_types` of the file that started the run.
+
 So a callable with no attribute is strict in a file that declares `strict_types=1`, and coerces in a file that omits it. The examples below run in a file without the declaration:
 
 ```php

@@ -13,7 +13,7 @@ use ValueError;
 use function Attributes\Strictify\validate;
 
 describe('validate function model configs handling', function () {
-    it('is strict by default', function () {
+    it('is strict when the file declares strict types', function () {
         $model = new class extends BaseModel {
             public int $age;
         };

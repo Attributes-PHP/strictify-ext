@@ -7,6 +7,7 @@ namespace Attributes\Strictify\Tests\Integration\StrictTypes;
 
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\ModelConfigs;
 
 use function Attributes\Strictify\call;
 use function Attributes\Strictify\validate;
@@ -62,4 +63,46 @@ function call_loose_nested_bool_flag(): bool
 function validate_bool_flag(BaseModel $model): bool
 {
     return validate(['flag' => 'yes'], $model)->flag;
+}
+
+// validate() starts a run of its own, so it publishes the mode of the file it
+// is called from instead of keeping the enclosing one
+function validate_inside_call(BaseModel $model): bool
+{
+    return call(static fn (): bool => validate(['flag' => 'yes'], $model)->flag, [], strict: true);
+}
+
+// The models a call() hydrates follow the run: this file omits strict_types,
+// so a model that declares no #[ModelConfigs] is loose here unless the call
+// says otherwise
+class LooseCallerOpenModel extends BaseModel
+{
+    public bool $flag;
+}
+
+#[ModelConfigs(strict: false)]
+class LooseCallerLooseModel extends BaseModel
+{
+    public bool $flag;
+}
+
+#[ModelConfigs(strict: true)]
+class LooseCallerStrictModel extends BaseModel
+{
+    public bool $flag;
+}
+
+function call_open_model(?bool $strict): bool
+{
+    return call(fn (LooseCallerOpenModel $model): bool => $model->flag, ['model' => ['flag' => 'yes']], strict: $strict);
+}
+
+function call_loose_model(?bool $strict): bool
+{
+    return call(fn (LooseCallerLooseModel $model): bool => $model->flag, ['model' => ['flag' => 'yes']], strict: $strict);
+}
+
+function call_strict_model(?bool $strict): bool
+{
+    return call(fn (LooseCallerStrictModel $model): bool => $model->flag, ['model' => ['flag' => 'yes']], strict: $strict);
 }

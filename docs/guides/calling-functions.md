@@ -152,7 +152,7 @@ echo call('greet', [], ['name' => 'Andre']), "\n"; // Hello Andre!
 
 ## Strict and loose parameters
 
-A scalar parameter is strict by default: the value must already have the declared type, and a mismatch reports under the parameter's field name. Declare [`#[CallConfigs(strict: false)]`](/call-configs/#strict) on the callable to coerce it.
+A scalar parameter follows the `strict_types` of the file that calls `call()`: the value must already have the declared type, and a mismatch reports under the parameter's field name. Pass the `$strict` argument to decide it at the call, or declare [`#[CallConfigs(strict: false)]`](/call-configs/#strict) on the callable to coerce it.
 
 ```php
 <?php

@@ -291,7 +291,7 @@ static bool union_is_strict(as_property_info *property)
 
     as_compiled_model *plan = as_get_root_compiled_model(property->model);
 
-    return plan == NULL || plan->configs.strict;
+    return plan == NULL || as_model_configs_strict(&plan->configs);
 }
 
 zend_string *as_Union_arg_error(zval *constraint)

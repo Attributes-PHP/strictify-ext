@@ -100,7 +100,9 @@ void as_register_ModelConfigs_class(void)
     as_declare_configs_bool_property(AS_ModelConfigs_ce, "strToUpper", sizeof("strToUpper") - 1, false);
     as_declare_configs_bool_property(AS_ModelConfigs_ce, "stripWhitespace", sizeof("stripWhitespace") - 1, false);
     as_declare_configs_string_property(AS_ModelConfigs_ce, "extra", sizeof("extra") - 1, NULL, 0, true);
-    as_declare_configs_bool_property(AS_ModelConfigs_ce, "strict", sizeof("strict") - 1, true);
+    zval strict_default;
+    ZVAL_NULL(&strict_default);
+    as_declare_configs_property(AS_ModelConfigs_ce, "strict", sizeof("strict") - 1, &strict_default, MAY_BE_BOOL | MAY_BE_NULL, ZEND_ACC_PRIVATE);
     as_declare_configs_bool_property(AS_ModelConfigs_ce, "stopAtFirstError", sizeof("stopAtFirstError") - 1, false);
 
     /* Register as an internal attribute that targets a model class */
@@ -186,10 +188,16 @@ static bool parse_model_configs_attribute(zend_attribute *configs_attr, zend_cla
                 }
                 break;
             case 5: /* strict */
+                if (Z_TYPE(arg_val) == IS_NULL) {
+                    break;
+                }
+
                 if (!as_parse_configs_bool_option(&arg_val, 6, "strict", AS_MODEL_CONFIGS_CLASS_NAME, &properties->strict)) {
                     zval_ptr_dtor(&arg_val);
                     return false;
                 }
+
+                properties->strict_declared = true;
                 break;
             case 6: /* stopAtFirstError */
                 if (!as_parse_configs_bool_option(&arg_val, 7, "stopAtFirstError", AS_MODEL_CONFIGS_CLASS_NAME, &properties->stop_first_error)) {
@@ -227,6 +235,8 @@ static void as_parse_model_configs(zend_class_entry *model_ce, as_model_configs_
     zend_attribute *configs_attr = get_model_configs_attribute(model_ce);
 
     as_set_configs_defaults(properties);
+    // A ModelConfigs that declares no strict leaves the mode to the run
+    properties->strict_declared = false;
     alias_generator_name[0] = '\0';
     extra_name[0] = '\0';
 
@@ -246,6 +256,15 @@ static void as_parse_model_configs(zend_class_entry *model_ce, as_model_configs_
             strcpy(extra_name, "ignore");
         }
     }
+}
+
+bool as_model_configs_strict(const as_model_configs_properties *properties)
+{
+    if (properties->strict_declared) {
+        return properties->strict;
+    }
+
+    return AS_G(run_strict_active) ? AS_G(run_strict) : ZEND_ARG_USES_STRICT_TYPES();
 }
 
 /**
@@ -271,8 +290,13 @@ void as_get_model_configs(zval *configs, zval *model, as_model_configs_propertie
         return;
     }
 
+    // The object reports the mode the run validates in, while the cached
+    // properties keep the declaration the plan is compiled from
+    as_model_configs_properties reported = *properties;
+    reported.strict = as_model_configs_strict(&reported);
+
     object_init_ex(configs, AS_ModelConfigs_ce);
-    update_model_properties(Z_OBJ_P(configs), properties, entry->alias_generator_name[0] != '\0' ? entry->alias_generator_name : NULL, entry->extra_name);
+    update_model_properties(Z_OBJ_P(configs), &reported, entry->alias_generator_name[0] != '\0' ? entry->alias_generator_name : NULL, entry->extra_name);
 }
 
 /*
@@ -346,7 +370,8 @@ ZEND_METHOD(AS_ModelConfigs, __construct)
     bool str_to_upper = false;
     bool strip_whitespace = false;
     zend_string *extra = NULL;
-    bool strict = true;
+    bool strict = false;
+    bool strict_is_null = true;
     bool stop_at_first_error = false;
 
     ZEND_PARSE_PARAMETERS_START(0, 7)
@@ -356,7 +381,7 @@ ZEND_METHOD(AS_ModelConfigs, __construct)
     Z_PARAM_BOOL(str_to_upper)
     Z_PARAM_BOOL(strip_whitespace)
     Z_PARAM_STR_OR_NULL(extra)
-    Z_PARAM_BOOL(strict)
+    Z_PARAM_BOOL_OR_NULL(strict, strict_is_null)
     Z_PARAM_BOOL(stop_at_first_error)
     ZEND_PARSE_PARAMETERS_END();
 
@@ -389,7 +414,11 @@ ZEND_METHOD(AS_ModelConfigs, __construct)
     zend_update_property_bool(AS_ModelConfigs_ce, this, "strToLower", sizeof("strToLower") - 1, str_to_lower);
     zend_update_property_bool(AS_ModelConfigs_ce, this, "strToUpper", sizeof("strToUpper") - 1, str_to_upper);
     zend_update_property_bool(AS_ModelConfigs_ce, this, "stripWhitespace", sizeof("stripWhitespace") - 1, strip_whitespace);
-    zend_update_property_bool(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
+    if (strict_is_null) {
+        zend_update_property_null(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1);
+    } else {
+        zend_update_property_bool(AS_ModelConfigs_ce, this, "strict", sizeof("strict") - 1, strict);
+    }
     zend_update_property_bool(AS_ModelConfigs_ce, this, "stopAtFirstError", sizeof("stopAtFirstError") - 1, stop_at_first_error);
 }
 

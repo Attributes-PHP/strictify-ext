@@ -48,20 +48,20 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `private bool $strToUpper` | `false` |
 | `private bool $stripWhitespace` | `false` |
 | `private ?string $extra` | `null` |
-| `private bool $strict` | `true` |
+| `private ?bool $strict` | `null` |
 | `private bool $stopAtFirstError` | `false` |
 
 **Methods**
 
 | Method |
 | ------ |
-| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, ?string $extra = null, bool $strict = true, bool $stopAtFirstError = false)` |
+| `public function __construct(?string $aliasGenerator = null, bool $strToLower = false, bool $strToUpper = false, bool $stripWhitespace = false, ?string $extra = null, ?bool $strict = null, bool $stopAtFirstError = false)` |
 | `public function getAliasGenerator(): ?string` |
 | `public function isStrToLower(): bool` |
 | `public function isStrToUpper(): bool` |
 | `public function isStripWhitespace(): bool` |
 | `public function getExtra(): ?string` |
-| `public function isStrict(): bool` |
+| `public function isStrict(): ?bool` |
 | `public function isStopAtFirstError(): bool` |
 
 ### `Attributes\Strictify\CallConfigs` — abstract class

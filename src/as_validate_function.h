@@ -22,6 +22,20 @@ ZEND_FUNCTION(validate);
 uint32_t as_apply_validation_depth_limit(zend_long limit);
 void as_restore_validation_depth_limit(uint32_t previous);
 
+/** The strict mode a run replaced, so the caller can put it back. */
+typedef struct as_run_strict_state {
+    bool strict;
+    bool active;
+} as_run_strict_state;
+
+/**
+ * Publishes the strict mode of a run for its duration: the $strict argument
+ * when given, else the mode of the run that called this one, else the
+ * strict_types of the file that started the run. Returns the mode in force.
+ */
+bool as_apply_run_strict(const bool *explicit_mode, as_run_strict_state *previous);
+void as_restore_run_strict(const as_run_strict_state *previous);
+
 /**
  * Runs the full validation flow for one model instance: ModelConfigs,
  * before/after validation hooks and property hydration from raw data.

@@ -23,7 +23,7 @@ ZEND_END_ARG_INFO()
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_ModelConfigs_getExtra, 0, 0, IS_STRING, 1)
 ZEND_END_ARG_INFO()
 
-ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_ModelConfigs_isStrict, 0, 0, _IS_BOOL, 0)
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_ModelConfigs_isStrict, 0, 0, _IS_BOOL, 1)
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_ModelConfigs_isStopAtFirstError, 0, 0, _IS_BOOL, 0)
@@ -35,7 +35,7 @@ ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, strToLower, _IS_BOOL, 0, "false")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, strToUpper, _IS_BOOL, 0, "false")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, stripWhitespace, _IS_BOOL, 0, "false")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, extra, IS_STRING, 1, "null")
-ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, strict, _IS_BOOL, 0, "true")
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, strict, _IS_BOOL, 1, "null")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, stopAtFirstError, _IS_BOOL, 0, "false")
 ZEND_END_ARG_INFO()
 
@@ -59,6 +59,13 @@ static const zend_function_entry class_AS_ModelConfigs_methods[] = {
 /* Registration function */
 void as_register_ModelConfigs_class(void);
 void as_get_model_configs(zval *configs, zval *model, as_model_configs_properties *properties, bool build_object);
+
+/*
+ * The mode a model validates in: the ModelConfigs of its class when it declares
+ * one, the run otherwise — the $strict of the call() that hydrates it, or the
+ * strict_types of the file that started the run.
+ */
+bool as_model_configs_strict(const as_model_configs_properties *properties);
 void as_clear_model_configs_cache(void);
 
 #endif /* AS_MODEL_CONFIGS_H */

@@ -41,7 +41,12 @@ zend_result as_hydrate_model(zval *raw_data, zval *model, zend_string *parent_pa
     zval errors;
     array_init(&errors);
 
-    if (!as_compiled_validate_model(raw_data, model, &plan->configs, &errors, parent_path)) {
+    // The plan caches the declared ModelConfigs, the run decides the mode: a
+    // model left at the default follows the run, not #[ModelConfigs] defaults
+    as_model_configs_properties configs = plan->configs;
+    configs.strict = as_model_configs_strict(&plan->configs);
+
+    if (!as_compiled_validate_model(raw_data, model, &configs, &errors, parent_path)) {
         // A failure with a pending exception comes from a thrown error
         // (unbuildable attribute spec, class not found, hook exception):
         // let it propagate instead of masking it with an empty
@@ -93,7 +98,10 @@ ZEND_FUNCTION(validate)
     }
 
     uint32_t previous_limit = as_apply_validation_depth_limit(max_depth);
+    as_run_strict_state previous_strict;
+    as_apply_run_strict(NULL, &previous_strict);
     zend_result result = as_hydrate_model(raw_data, model, NULL);
+    as_restore_run_strict(&previous_strict);
     as_restore_validation_depth_limit(previous_limit);
 
     if (result == FAILURE) {
@@ -120,4 +128,32 @@ uint32_t as_apply_validation_depth_limit(zend_long limit)
 void as_restore_validation_depth_limit(uint32_t previous)
 {
     AS_G(validation_depth_limit) = previous;
+}
+
+/*
+ * The mode of the run, resolved before it is entered: the $strict argument,
+ * else the mode of the run that called this one, else the strict_types of the
+ * file that started the run at the top. A #[CallConfigs(strict:)] or
+ * #[ModelConfigs(strict:)] of the target still wins.
+ */
+bool as_apply_run_strict(const bool *explicit_mode, as_run_strict_state *previous)
+{
+    previous->strict = AS_G(run_strict);
+    previous->active = AS_G(run_strict_active);
+
+    if (explicit_mode != NULL) {
+        AS_G(run_strict) = *explicit_mode;
+    } else if (!previous->active) {
+        AS_G(run_strict) = ZEND_ARG_USES_STRICT_TYPES();
+    }
+
+    AS_G(run_strict_active) = true;
+
+    return AS_G(run_strict);
+}
+
+void as_restore_run_strict(const as_run_strict_state *previous)
+{
+    AS_G(run_strict) = previous->strict;
+    AS_G(run_strict_active) = previous->active;
 }

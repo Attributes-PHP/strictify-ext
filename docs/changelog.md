@@ -101,6 +101,21 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- `ModelConfigs::$strict` is `?bool` and `null` by default. A model that declares nothing takes its mode from the run that validates it: the `$strict` argument of the `call()` that hydrates it when the model is a parameter of that call, then the `strict_types` of the file that started the run. `isStrict()` keeps reporting the mode in force.
+
+  ```php
+  class Draft extends BaseModel { public int $id; }
+
+  #[ModelConfigs(strict: true)]
+  class Post extends BaseModel { public int $id; }
+
+  validate(['id' => '1'], new Post);                                        // ValidationException: the attribute wins
+  validate(['id' => '1'], new Draft);                                       // follows the file's strict_types
+  call(fn (Draft $draft) => $draft, ['draft' => ['id' => '1']], strict: true); // ValidationException: the call says so
+  ```
+
+  **BC note:** a model used to be strict whatever the file said. In a file without `declare(strict_types=1)` it now coerces where it used to report `Must be integer`. Declare `#[ModelConfigs(strict: true)]` to keep the rejection.
+
 - A nullable model parameter of a `call()` target accepts a `null` payload instead of reporting `Must be <model class>`, and a model parameter with a declared default falls back to that default when no source fills it. A required model parameter with no source still reports `Must be <model class>`.
 
   ```php
