@@ -128,6 +128,14 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 - `CallConfigs::isStrict()` and `ModelConfigs::isStrict()` always return a `bool`. An undeclared mode reports the one in force: the enclosing run, and the `strict_types` of the caller at the top, so a config-aware constraint never reads `null`.
 
+- **BC note:** `call()` no longer writes a coerced or normalized value back into `$params`. The callable receives it, and the caller's array keeps what it passed. A literal with constant elements is a single array shared by every execution of the same expression, so writing into it handed the next call an already-coerced value.
+
+  ```php
+  $payload = ['age' => '30'];
+  call(fn (int $age): int => $age, $payload, strict: false); // 30
+  $payload; // ['age' => '30'], it used to become ['age' => 30]
+  ```
+
 - `ModelConfigs::$strict` is `?bool` and `null` by default. A model that declares nothing takes its mode from the run that validates it: the `$strict` argument of the `call()` that hydrates it when the model is a parameter of that call, then the `strict_types` of the file that started the run. `isStrict()` keeps reporting the mode in force.
 
   ```php
