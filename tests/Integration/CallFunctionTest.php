@@ -6,6 +6,7 @@ namespace Attributes\Strictify\Tests\Integration;
 
 use ArrayObject;
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Container;
 use Attributes\Strictify\ModelConfigs;
 use Attributes\Strictify\Depends;
@@ -947,6 +948,40 @@ describe('call function sensitive parameters', function () {
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe(['second' => ['Field is required']]);
         }
+    });
+});
+
+describe('the payload of call()', function () {
+    it('leaves the array of the caller untouched by a coercion', function () {
+        $payload = ['age' => '30'];
+
+        expect(call(fn (int $age): int => $age, $payload, strict: false))->toBe(30);
+        expect($payload)->toBe(['age' => '30']);
+    });
+
+    it('leaves the array of the caller untouched by a normalization', function () {
+        $payload = ['name' => '  Andre  '];
+
+        expect(call(#[CallConfigs(stripWhitespace: true)] fn (string $name): string => $name, $payload))->toBe('Andre');
+        expect($payload)->toBe(['name' => '  Andre  ']);
+    });
+
+    it('keeps a shared array literal intact between two calls', function () {
+        // A literal with constant elements is one array, reused by every
+        // execution of the same expression
+        $literal = fn (): array => ['age' => '30'];
+
+        expect(call(fn (int $age): int => $age, $literal(), strict: false))->toBe(30);
+
+        expect(fn () => call(fn (int $age): int => $age, $literal()))
+            ->toThrow(ValidationException::class);
+    });
+
+    it('leaves the leftover entries of a variadic target untouched', function () {
+        $payload = ['1', '2'];
+
+        expect(call(#[CallConfigs(strict: false)] fn (int ...$numbers): array => $numbers, $payload))->toBe([1, 2]);
+        expect($payload)->toBe(['1', '2']);
     });
 });
 
