@@ -1179,9 +1179,9 @@ static bool key_matches_arms(const zend_string *str_key, const as_spec *spec)
  *    use as_coerce_bool(), basic arms use zend_verify_scalar_type_hint()
  *    with a direct in-place conversion
  *
- * Coercions happen in place: element_field->value points into the parent
- * array bucket, so replacing the zval rewrites the validated array
- * directly.
+ * Coercions rewrite the element zval in place. The array was separated on
+ * entry to validate_array_elements(), so the rewrite lands on the run's
+ * own copy and the caller's payload keeps what it passed.
  */
 static as_element_result validate_value_against_arms(as_field *element_field, as_property_info *prop_info, const as_spec *spec, as_model_configs_properties *properties, zval *errors)
 {
@@ -1434,6 +1434,11 @@ static bool validate_array_elements(as_field *field, as_property_info *prop_info
      * the happy path skips the per-element arm walk entirely. Coercions
      * and errors still fall through to the generic path below. */
     const uint32_t fast_mask = (!spec->is_intersection && spec->arms_count == 1 && spec->arms[0].ce == NULL && spec->arms[0].nested == NULL) ? spec->arms[0].basic_mask : 0;
+
+    /* The array may be shared with the caller's payload: separate it before
+     * any element coercion rewrites a bucket, so the caller's array keeps
+     * what it passed. */
+    SEPARATE_ARRAY(field->value);
 
     /* A packed array has only integer keys, so a list-form key check
      * passes on every element and can be skipped. A packed array without
