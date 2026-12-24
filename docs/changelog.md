@@ -136,6 +136,14 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   $payload; // ['age' => '30'], it used to become ['age' => 30]
   ```
 
+- **BC note:** `validate()` no longer writes a coerced, normalized or hydrated value back into the payload array. The model receives it, and the caller's array keeps what it passed. This covers scalar coercions, string normalizations, enum and `DateTime` coercions, nested model hydration (the array entry used to be replaced by the model object) and element coercions inside `#[Sequence]` / `#[Dict]` arrays.
+
+  ```php
+  $payload = ['age' => '30', 'address' => ['city' => 'Lisbon']];
+  validate($payload, $model); // loose mode
+  $payload; // unchanged, it used to become ['age' => 30, 'address' => Address object]
+  ```
+
 - `ModelConfigs::$strict` is `?bool` and `null` by default. A model that declares nothing takes its mode from the run that validates it: the `$strict` argument of the `call()` that hydrates it when the model is a parameter of that call, then the `strict_types` of the file that started the run. `isStrict()` keeps reporting the mode in force.
 
   ```php
