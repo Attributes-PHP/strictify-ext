@@ -19,8 +19,14 @@ use ReflectionFunction;
 use ReflectionParameter;
 use ReflectionProperty;
 use TypeError;
+use ValueError;
 
 use function Attributes\Strictify\call;
+
+afterEach(function () {
+    Depends::cacheScope();
+    Depends::cacheClear();
+});
 
 it('marks a parameter and a property, and the cache flag is readable', function () {
     $parameter = (new ReflectionFunction(fn (#[Depends(cache: true)] int $value) => $value))->getParameters()[0];
@@ -265,9 +271,72 @@ it('drops the cached fields on demand', function () {
 
     expect(call(fn (#[Depends(cache: true)] int $value): int => $value, [], ['value' => $factory]))->toBe(1);
 
-    Depends::clearCache();
+    Depends::cacheClear();
 
     expect(call(fn (#[Depends(cache: true)] int $value): int => $value, [], ['value' => $factory]))->toBe(2);
+});
+
+it('keeps the cached field for the request in request scope', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): int {
+        return ++$calls;
+    };
+    $target = fn (#[Depends(cache: true)] int $value): int => $value;
+
+    Depends::cacheScope(per: 'request');
+
+    expect(call($target, [], ['value' => $factory]))->toBe(1);
+    expect(call($target, [], ['value' => $factory]))->toBe(1);
+});
+
+it('keeps the cached property for the request in request scope', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): DependsService {
+        return new DependsService(++$calls);
+    };
+
+    Depends::cacheScope(per: 'request');
+
+    $first = call(fn (DependsCachedModel $one): int => $one->service->value, [['name' => 'a']], ['service' => $factory]);
+    $second = call(fn (DependsCachedModel $two): int => $two->service->value, [['name' => 'b']], ['service' => $factory]);
+
+    expect([$first, $second])->toBe([1, 1]);
+});
+
+it('starts from an empty cache again under the run scope', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): int {
+        return ++$calls;
+    };
+    $target = fn (#[Depends(cache: true)] int $value): int => $value;
+
+    Depends::cacheScope(per: 'request');
+    expect(call($target, [], ['value' => $factory]))->toBe(1);
+
+    Depends::cacheScope(per: 'run');
+    expect(call($target, [], ['value' => $factory]))->toBe(2);
+});
+
+it('starts from an empty file when the scope changes', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): int {
+        return ++$calls;
+    };
+    $target = fn (#[Depends(cache: true)] int $value): int => $value;
+
+    expect(call($target, [], ['value' => $factory]))->toBe(1);
+
+    Depends::cacheScope(per: 'request');
+    expect(call($target, [], ['value' => $factory]))->toBe(2);
+
+    // The same scope again is no change, so the filed value stands
+    Depends::cacheScope(per: 'request');
+    expect(call($target, [], ['value' => $factory]))->toBe(2);
+});
+
+it('rejects an unknown cache scope', function () {
+    expect(fn () => Depends::cacheScope(per: 'reqest'))
+        ->toThrow(ValueError::class, 'must be "request" or "run", "reqest" given');
 });
 
 it('hands the container definition over for the marked point to build', function () {
@@ -486,6 +555,27 @@ it('rejects a factory parameter taken by reference', function () {
 
     expect(fn () => call(fn (#[Depends] string $value): string => $value, [], $definitions))
         ->toThrow(InvalidBaseModelException::class, 'cannot take $db by reference');
+});
+
+it('reuses the cached value across a nested call', function () {
+    $builds = 0;
+    $definitions = [
+        'one' => function () use (&$builds): int {
+            return ++$builds;
+        },
+        'middle' => function (#[Depends(cache: true)] #[Alias('one')] int $one): string {
+            // A nested run without dependencies of its own, and one with them
+            call(fn (string $value): string => $value, ['value' => 'inner']);
+            call(fn (string $value): string => $value, [], ['value' => 'inner']);
+
+            return "middle:{$one}";
+        },
+    ];
+
+    $target = fn (#[Depends(cache: true)] #[Alias('one')] int $first, #[Depends] string $middle, #[Depends(cache: true)] #[Alias('one')] int $last): array => [$first, $middle, $last];
+
+    expect(call($target, [], $definitions))->toBe([1, 'middle:1', 1]);
+    expect($builds)->toBe(1);
 });
 
 it('builds a marked argument of a factory before calling it', function () {
