@@ -13,6 +13,7 @@
 #include "Zend/zend_execute.h"
 
 zend_class_entry *AS_Depends_ce;
+zend_class_entry *AS_DependsMarker_ce;
 
 /* Whether the marker carries useCache: true, as a positional or a named argument */
 static bool depends_caches(zend_attribute *attribute)
@@ -39,13 +40,49 @@ static bool depends_caches(zend_attribute *attribute)
     return false;
 }
 
+/*
+ * Whether an attribute marks a dependency point: the internal Depends, by
+ * its lowercased name so the common case never touches the class table, or
+ * any userland attribute class implementing DependsMarker. Unresolvable
+ * classes and classes not implementing the interface are skipped, exactly
+ * like any other attribute the engine does not know (doc attributes,
+ * typos).
+ *
+ * ponytail: the class lookup runs on every run that reads a marker, not
+ * once per compile the way the constraint lookup does; a per-function cache
+ * if a profile ever shows it.
+ */
+static bool is_depends_marker(zend_attribute *attribute)
+{
+    if (zend_string_equals_literal_ci(attribute->lcname, "attributes\\strictify\\depends")) {
+        return true;
+    }
+
+    zend_class_entry *ce = zend_lookup_class(attribute->name);
+
+    return ce != NULL && instanceof_function(ce, AS_DependsMarker_ce);
+}
+
+/*
+ * The marker of a parameter: parameter attributes are the entries of the
+ * function's table whose offset is the 1-based parameter index.
+ */
 static zend_attribute *parameter_depends_attribute(const zend_function *function, uint32_t index)
 {
     if (function->common.attributes == NULL) {
         return NULL;
     }
 
-    return zend_get_parameter_attribute_str(function->common.attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1, index);
+    zend_attribute *attribute;
+    ZEND_HASH_FOREACH_PTR(function->common.attributes, attribute)
+    {
+        if (attribute->offset == index + 1 && is_depends_marker(attribute)) {
+            return attribute;
+        }
+    }
+    ZEND_HASH_FOREACH_END();
+
+    return NULL;
 }
 
 static zend_attribute *property_depends_attribute(const zend_property_info *property)
@@ -54,7 +91,16 @@ static zend_attribute *property_depends_attribute(const zend_property_info *prop
         return NULL;
     }
 
-    return zend_get_attribute_str(property->attributes, "attributes\\strictify\\depends", sizeof("attributes\\strictify\\depends") - 1);
+    zend_attribute *attribute;
+    ZEND_HASH_FOREACH_PTR(property->attributes, attribute)
+    {
+        if (is_depends_marker(attribute)) {
+            return attribute;
+        }
+    }
+    ZEND_HASH_FOREACH_END();
+
+    return NULL;
 }
 
 bool as_parameter_depends(const zend_function *function, uint32_t index)
@@ -478,6 +524,15 @@ ZEND_METHOD(AS_Depends, cacheClear)
     as_clear_depends_cache();
 }
 
+void as_register_DependsMarker_interface(void)
+{
+    zend_class_entry ce;
+
+    INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify", "DependsMarker", class_AS_DependsMarker_methods);
+    AS_DependsMarker_ce = zend_register_internal_interface(&ce);
+    ZEND_ASSERT(AS_DependsMarker_ce != NULL);
+}
+
 void as_register_Depends_class(void)
 {
     zend_class_entry ce;
@@ -486,6 +541,9 @@ void as_register_Depends_class(void)
     AS_Depends_ce = zend_register_internal_class_ex(&ce, NULL);
     ZEND_ASSERT(AS_Depends_ce != NULL);
     AS_Depends_ce->ce_flags |= ZEND_ACC_READONLY_CLASS;
+
+    ZEND_ASSERT(AS_DependsMarker_ce != NULL);
+    zend_class_implements(AS_Depends_ce, 1, AS_DependsMarker_ce);
 
     /* No default: on a readonly class one would fill the property, and the
      * constructor's single write would fail. The constructor always sets it. */

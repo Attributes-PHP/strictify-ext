@@ -11,6 +11,17 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- A userland attribute class marks a dependency point by implementing `Attributes\Strictify\DependsMarker`, the way `#[Depends]` does. The interface declares the constructor, so the engine rejects an incompatible marker when the class is declared. The flag is read from the first positional argument or the one named `useCache`. `Depends` itself now implements the interface.
+
+  ```php
+  #[Attribute(Attribute::TARGET_PARAMETER | Attribute::TARGET_PROPERTY)]
+  class MyDepends implements DependsMarker {
+      public function __construct(public bool $useCache = false) {}
+  }
+
+  function ship(#[MyDepends(useCache: true)] Mailer $mailer) {}
+  ```
+
 - `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which falls through to the next level. A `#[CallConfigs(strict:)]` of the callable always wins, so the argument only applies when the attribute leaves `strict` null or is absent. A `call()` nested in the run does not inherit the mode: it resolves its own, from its `$strict` argument, the `#[CallConfigs(strict:)]` of its callable and the `strict_types` of the file that writes it. Model parameters keep their own `#[ModelConfigs]` either way.
 
   ```php

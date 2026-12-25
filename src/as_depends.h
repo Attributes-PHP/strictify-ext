@@ -3,8 +3,16 @@
 
 #include "php.h"
 
-/* Class entry */
+/* Class entries */
 extern zend_class_entry *AS_Depends_ce;
+extern zend_class_entry *AS_DependsMarker_ce;
+
+ZEND_BEGIN_ARG_INFO_EX(arginfo_class_AS_DependsMarker___construct, 0, 0, 0)
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, useCache, _IS_BOOL, 0, "false")
+ZEND_END_ARG_INFO()
+
+static const zend_function_entry class_AS_DependsMarker_methods[] = {ZEND_ABSTRACT_ME_WITH_FLAGS(AS_DependsMarker, __construct, arginfo_class_AS_DependsMarker___construct, ZEND_ACC_PUBLIC | ZEND_ACC_ABSTRACT)
+                                                                         ZEND_FE_END};
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_class_AS_Depends___construct, 0, 0, 0)
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, useCache, _IS_BOOL, 0, "false")
@@ -25,13 +33,16 @@ static const zend_function_entry class_AS_Depends_methods[] = {ZEND_ME(AS_Depend
                                                                    ZEND_ME(AS_Depends, cacheScope, arginfo_class_AS_Depends_cacheScope, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
                                                                        ZEND_ME(AS_Depends, cacheClear, arginfo_class_AS_Depends_cacheClear, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC) ZEND_FE_END};
 
-/* Registration function */
+/* Registration functions */
+void as_register_DependsMarker_interface(void);
 void as_register_Depends_class(void);
 
 /*
- * The two places #[Depends] marks: the parameter of a callable the run feeds,
- * and the property of a model it hydrates. The marker asks for the definition
- * to be built by a callable factory. Every build is filed under the field name
+ * The two places a dependency marker sits: the parameter of a callable the
+ * run feeds, and the property of a model it hydrates. The internal Depends
+ * marks them by name; any userland attribute class implementing
+ * DependsMarker marks them too. The marker asks for the definition to be
+ * built by a callable factory. Every build is filed under the field name
  * for the rest of the run, and useCache: true makes a marker read that file.
  */
 bool as_parameter_depends(const zend_function *function, uint32_t index);

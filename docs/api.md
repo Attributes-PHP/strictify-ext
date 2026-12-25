@@ -140,7 +140,17 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public function __construct(array $definitions = [])` |
 | `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed` |
 
-### `Attributes\Strictify\Depends` — readonly class
+### `Attributes\Strictify\DependsMarker` — interface
+
+- Attribute: no
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __construct(bool $useCache = false)` |
+
+### `Attributes\Strictify\Depends` — readonly class implements DependsMarker
 
 - Attribute: yes
 
