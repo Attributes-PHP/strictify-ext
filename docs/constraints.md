@@ -827,7 +827,7 @@ Attribute classes that do not exist or do not implement `Constraint` are ignored
 
 ### Dependency constraints
 
-Implement `Attributes\Strictify\Fields\Dependency` alongside `Constraint` when the constraint needs to retrieve the value passed to `validate()`. `Dependency` is a marker interface: implementations must provide a public `resolve()` method returning `mixed`, but its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls that method like a callable factory immediately before `validate()`. Its declared parameters resolve from the active dependencies: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation. The return value is passed to `validate()` instead of the field value. Other constraints and the value written to the model or callable are unchanged.
+Implement `Attributes\Strictify\Fields\Dependency` alongside `Constraint` when the constraint needs to retrieve the value passed to `validate()`. `Dependency` is a marker interface: implementations must provide a public `resolve()` method returning `mixed`, but its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls that method like a callable factory immediately before `validate()`, with the resolved field name (the `Alias` when declared, otherwise the property or parameter name) as its first argument. The first fixed parameter receives that name; remaining parameters resolve from the active dependencies: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation. The return value is passed to `validate()` instead of the field value. Other constraints and the value written to the model or callable are unchanged.
 
 ```php
 <?php
@@ -837,14 +837,14 @@ use Attributes\Strictify\Fields\Dependency;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 final class ResolvedValue implements Constraint, Dependency
 {
-    public function resolve(string $name): mixed
+    public function resolve(string $property): mixed
     {
-        return $name;
+        return $property;
     }
 
     public function validate(mixed $value): bool
     {
-        return $value === 'resolved';
+        return is_string($value) && $value !== '';
     }
 
     public function message(): string

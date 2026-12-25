@@ -62,5 +62,6 @@ void as_clear_depends_cache(void);
  * requires the declared type, loose coerces a scalar.
  */
 bool as_dependency_build(zval *definition, zval *source, const char *kind, zend_string *id, zval *out);
+bool as_dependency_build_with_field_name(zval *definition, zval *source, const char *kind, zend_string *id, zend_string *field_name, zval *out);
 
 #endif /* AS_DEPENDS_H */

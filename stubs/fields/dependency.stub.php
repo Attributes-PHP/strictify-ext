@@ -7,7 +7,8 @@ namespace Attributes\Strictify\Fields {
     *
     * Implementations must provide a public resolve() method returning mixed. Its
     * signature is intentionally not declared so required typed dependency
-    * parameters remain valid.
+    * parameters remain valid. The first argument is the resolved field name;
+    * remaining arguments are resolved from the active dependencies.
     */
    interface Dependency {}
 }

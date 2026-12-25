@@ -11,12 +11,12 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `Attributes\Strictify\Fields\Dependency` lets a custom constraint retrieve the value passed to `validate()`. It is a marker interface whose implementations provide a public `resolve()` method returning `mixed`; the signature is not declared so required typed dependency parameters remain valid. The engine calls the method like a callable factory, resolving its parameters from the active dependencies as-is unless they are marked `#[Depends]`, and follows the method's `#[CallConfigs]`. The return value is validated instead of the field value.
+- `Attributes\Strictify\Fields\Dependency` lets a custom constraint retrieve the value passed to `validate()`. It is a marker interface whose implementations provide a public `resolve()` method returning `mixed`; the signature is not declared so required typed dependency parameters remain valid. The engine calls the method like a callable factory, passing the resolved field name as its first argument and resolving the remaining parameters from the active dependencies as-is unless they are marked `#[Depends]`, and follows the method's `#[CallConfigs]`. The return value is validated instead of the field value.
 
   ```php
   final class ResolvedValue implements Constraint, Dependency {
-      public function resolve(mixed ...$args): mixed { return 'resolved'; }
-      public function validate(mixed $value): bool { return $value === 'resolved'; }
+      public function resolve(string $property): mixed { return $property; }
+      public function validate(mixed $value): bool { return is_string($value) && $value !== ''; }
       public function message(): string { return 'Invalid resolved value'; }
   }
   ```

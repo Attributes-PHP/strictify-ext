@@ -131,7 +131,7 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
         add_next_index_zval(&callable, constraint);
         add_next_index_stringl(&callable, "resolve", sizeof("resolve") - 1);
 
-        const bool resolved = as_dependency_build(&callable, AS_G(dependencies), "constraint", field->name, &resolved_value);
+        const bool resolved = as_dependency_build_with_field_name(&callable, AS_G(dependencies), "constraint", field->name, field->name, &resolved_value);
         zval_ptr_dtor(&callable);
 
         if (!resolved) {
