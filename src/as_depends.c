@@ -14,13 +14,13 @@
 
 zend_class_entry *AS_Depends_ce;
 
-/* Whether the marker carries cache: true, as a positional or a named argument */
+/* Whether the marker carries useCache: true, as a positional or a named argument */
 static bool depends_caches(zend_attribute *attribute)
 {
     for (uint32_t i = 0; i < attribute->argc; i++) {
         zend_attribute_arg *argument = &attribute->args[i];
 
-        if (argument->name != NULL && !zend_string_equals_literal_ci(argument->name, "cache")) {
+        if (argument->name != NULL && !zend_string_equals_literal_ci(argument->name, "useCache")) {
             continue;
         }
 
@@ -94,7 +94,7 @@ void as_clear_depends_cache(void)
 
 /*
  * The values the builds filed, keyed by the field name each one resolved. Every
- * marked point files what it built, so a marker carrying cache: true finds the
+ * marked point files what it built, so a marker carrying useCache: true finds the
  * value an earlier point of that field produced. A marker without the flag
  * never reads the file, so it still builds a value of its own.
  */
@@ -431,14 +431,14 @@ bool as_dependency_build(zval *definition, zval *source, const char *kind, zend_
 
 ZEND_METHOD(AS_Depends, __construct)
 {
-    bool cache = false;
+    bool useCache = false;
 
     ZEND_PARSE_PARAMETERS_START(0, 1)
     Z_PARAM_OPTIONAL
-    Z_PARAM_BOOL(cache)
+    Z_PARAM_BOOL(useCache)
     ZEND_PARSE_PARAMETERS_END();
 
-    zend_update_property_bool(AS_Depends_ce, Z_OBJ_P(getThis()), "cache", sizeof("cache") - 1, cache);
+    zend_update_property_bool(AS_Depends_ce, Z_OBJ_P(getThis()), "useCache", sizeof("useCache") - 1, useCache);
 }
 
 ZEND_METHOD(AS_Depends, cacheScope)
@@ -489,7 +489,7 @@ void as_register_Depends_class(void)
 
     /* No default: on a readonly class one would fill the property, and the
      * constructor's single write would fail. The constructor always sets it. */
-    as_declare_typed_property(AS_Depends_ce, "cache", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, (zend_type)ZEND_TYPE_INIT_MASK(MAY_BE_BOOL));
+    as_declare_typed_property(AS_Depends_ce, "useCache", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, (zend_type)ZEND_TYPE_INIT_MASK(MAY_BE_BOOL));
 
     /* The marker belongs to the point that consumes a dependency, not to the
      * factory: a function or method carrying it reports a compile error. */

@@ -31,7 +31,7 @@ zval *dependencies;
  * whole tree of runs; the outermost one resolves it from strict_types. */
 bool run_strict;
 bool run_strict_active;
-/* The values #[Depends(cache: true)] factories returned, keyed by the field
+/* The values #[Depends(useCache: true)] factories returned, keyed by the field
  * name each one resolved, so each one is built once per run. */
 HashTable *as_depends_cache;
 /* call() entries in progress. A nested run shares the depends cache of the run

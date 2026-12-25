@@ -148,13 +148,13 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Property | Default |
 | -------- | ------- |
-| `public bool $cache` | — |
+| `public bool $useCache` | — |
 
 **Methods**
 
 | Method |
 | ------ |
-| `public function __construct(bool $cache = false)` |
+| `public function __construct(bool $useCache = false)` |
 | `public static function cacheScope(string $per = 'run'): void` |
 | `public static function cacheClear(): void` |
 
