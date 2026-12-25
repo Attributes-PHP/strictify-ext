@@ -103,8 +103,8 @@ static void add_invalid_custom_error_message(zval *constraint, as_field *field, 
  * Userland constraint validation: the interface contract guarantees the
  * validate() and message() methods, with the engine enforcing their
  * signatures since PHP classes cannot implement an interface without
- * them. Exceptions thrown by either method propagate to the caller of
- * validate() like model hook errors.
+ * them. Exceptions thrown by resolve(), validate() or message() propagate to
+ * the caller of validate() like model hook errors.
  */
 bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)
 {
@@ -118,23 +118,23 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
     zend_function *validate = zend_hash_str_find_ptr(&ce->function_table, "validate", sizeof("validate") - 1);
     ZEND_ASSERT(validate != NULL);
 
-    zval dependency_value;
-    ZVAL_UNDEF(&dependency_value);
+    zval resolved_value;
+    ZVAL_UNDEF(&resolved_value);
     zval *value = field->value;
 
     if (instanceof_function(ce, AS_Fields_Dependency_ce)) {
-        zend_function *invoke = zend_hash_str_find_ptr(&ce->function_table, "__invoke", sizeof("__invoke") - 1);
-        ZEND_ASSERT(invoke != NULL);
+        zend_function *resolve = zend_hash_str_find_ptr(&ce->function_table, "resolve", sizeof("resolve") - 1);
+        ZEND_ASSERT(resolve != NULL);
 
-        zend_call_known_instance_method_with_0_params(invoke, Z_OBJ_P(constraint), &dependency_value);
+        zend_call_known_instance_method_with_1_params(resolve, Z_OBJ_P(constraint), &resolved_value, field->value);
         if (UNEXPECTED(EG(exception) != NULL)) {
-            if (Z_TYPE(dependency_value) != IS_UNDEF) {
-                zval_ptr_dtor(&dependency_value);
+            if (Z_TYPE(resolved_value) != IS_UNDEF) {
+                zval_ptr_dtor(&resolved_value);
             }
             return false;
         }
 
-        value = &dependency_value;
+        value = &resolved_value;
     }
 
     zval result;
@@ -145,8 +145,8 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
     if (Z_TYPE(result) != IS_UNDEF) {
         zval_ptr_dtor(&result);
     }
-    if (Z_TYPE(dependency_value) != IS_UNDEF) {
-        zval_ptr_dtor(&dependency_value);
+    if (Z_TYPE(resolved_value) != IS_UNDEF) {
+        zval_ptr_dtor(&resolved_value);
     }
 
     if (EG(exception) != NULL) {

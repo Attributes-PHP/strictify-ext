@@ -827,7 +827,7 @@ Attribute classes that do not exist or do not implement `Constraint` are ignored
 
 ### Dependency constraints
 
-Implement `Attributes\Strictify\Fields\Dependency` alongside `Constraint` when the constraint needs to retrieve the value passed to `validate()`. The engine calls `__invoke(): mixed` immediately before `validate()` and passes its return value instead of the field value. Other constraints and the value written to the model or callable are unchanged.
+Implement `Attributes\Strictify\Fields\Dependency` alongside `Constraint` when the constraint needs to retrieve the value passed to `validate()`. The engine calls `resolve(mixed ...$args): mixed` with the current field value as the first argument immediately before `validate()` and passes its return value instead of the field value. Other constraints and the value written to the model or callable are unchanged.
 
 ```php
 <?php
@@ -837,7 +837,7 @@ use Attributes\Strictify\Fields\Dependency;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 final class ResolvedValue implements Constraint, Dependency
 {
-    public function __invoke(): mixed
+    public function resolve(mixed ...$args): mixed
     {
         return 'resolved';
     }
@@ -854,7 +854,7 @@ final class ResolvedValue implements Constraint, Dependency
 }
 ```
 
-Exceptions thrown by `__invoke()` propagate like exceptions from `validate()` and `message()`.
+Exceptions thrown by `resolve()` propagate like exceptions from `validate()` and `message()`.
 
 ### Config-aware constraints
 Implement `Attributes\Strictify\Fields\ConfigAwareConstraint` instead of `Constraint` to read the resolved configs of what the constraint is declared on. `setConfigs()` runs before `validate()` and `message()`, and it receives the [`ModelConfigs`](/model-configs/) of the model for a property and the [`CallConfigs`](/call-configs/) of the callable for a `call()` parameter:

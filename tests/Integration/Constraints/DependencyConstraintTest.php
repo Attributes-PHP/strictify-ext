@@ -16,13 +16,15 @@ use function Attributes\Strictify\validate;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 final class ResolvesConstraintValue implements Constraint, Dependency
 {
-    public static int $invocations = 0;
+    public static int $resolutions = 0;
+    public static array $arguments = [];
     public static mixed $validated = null;
     public static mixed $resolved = 'resolved';
 
-    public function __invoke(): mixed
+    public function resolve(mixed ...$args): mixed
     {
-        self::$invocations++;
+        self::$resolutions++;
+        self::$arguments = $args;
 
         return self::$resolved;
     }
@@ -43,9 +45,9 @@ final class ResolvesConstraintValue implements Constraint, Dependency
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 final class ThrowingDependencyValue implements Constraint, Dependency
 {
-    public function __invoke(): mixed
+    public function resolve(mixed ...$args): mixed
     {
-        throw new RuntimeException('dependency invocation failure');
+        throw new RuntimeException('dependency resolution failure');
     }
 
     public function validate(mixed $value): bool
@@ -61,37 +63,45 @@ final class ThrowingDependencyValue implements Constraint, Dependency
 
 describe('Dependency constraints', function () {
     beforeEach(function () {
-        ResolvesConstraintValue::$invocations = 0;
+        ResolvesConstraintValue::$resolutions = 0;
+        ResolvesConstraintValue::$arguments = [];
         ResolvesConstraintValue::$validated = null;
         ResolvesConstraintValue::$resolved = 'resolved';
     });
 
-    it('declares the invokable interface contract', function () {
+    it('declares the variadic mixed interface contract', function () {
         $reflection = new \ReflectionClass(Dependency::class);
-        $invoke = $reflection->getMethod('__invoke');
+        $resolve = $reflection->getMethod('resolve');
+        $argument = $resolve->getParameters()[0];
 
         expect($reflection->isInterface())->toBeTrue()
-            ->and($invoke->isAbstract())->toBeTrue()
-            ->and($invoke->getNumberOfParameters())->toBe(0)
-            ->and($invoke->getReturnType()->__toString())->toBe('mixed');
+            ->and($resolve->isAbstract())->toBeTrue()
+            ->and($resolve->getNumberOfParameters())->toBe(1)
+            ->and($resolve->getNumberOfRequiredParameters())->toBe(0)
+            ->and($argument->isVariadic())->toBeTrue()
+            ->and($argument->getType()->__toString())->toBe('mixed')
+            ->and($resolve->getReturnType()->__toString())->toBe('mixed');
     });
 
-    it('validates the value returned by __invoke() for a model property', function () {
+    it('passes a model property value to resolve() and validates its return value', function () {
         $model = new class extends BaseModel {
             #[ResolvesConstraintValue]
-            public string $value;
+            public mixed $value;
         };
+        $payload = ['payload' => true];
 
-        validate(['value' => 'payload'], $model);
+        validate(['value' => $payload], $model);
 
-        expect(ResolvesConstraintValue::$invocations)->toBe(1)
+        expect(ResolvesConstraintValue::$resolutions)->toBe(1)
+            ->and(ResolvesConstraintValue::$arguments)->toBe([$payload])
             ->and(ResolvesConstraintValue::$validated)->toBe('resolved');
     });
 
-    it('validates the value returned by __invoke() for a call parameter', function () {
-        call(fn (#[ResolvesConstraintValue] string $value): string => $value, ['value' => 'payload']);
+    it('passes a call parameter value to resolve() and validates its return value', function () {
+        call(fn (#[ResolvesConstraintValue] mixed $value): mixed => $value, ['value' => 42]);
 
-        expect(ResolvesConstraintValue::$invocations)->toBe(1)
+        expect(ResolvesConstraintValue::$resolutions)->toBe(1)
+            ->and(ResolvesConstraintValue::$arguments)->toBe([42])
             ->and(ResolvesConstraintValue::$validated)->toBe('resolved');
     });
 
@@ -110,13 +120,13 @@ describe('Dependency constraints', function () {
         }
     });
 
-    it('propagates exceptions thrown by __invoke()', function () {
+    it('propagates exceptions thrown by resolve()', function () {
         $model = new class extends BaseModel {
             #[ThrowingDependencyValue]
             public string $value;
         };
 
         expect(fn () => validate(['value' => 'payload'], $model))
-            ->toThrow(RuntimeException::class, 'dependency invocation failure');
+            ->toThrow(RuntimeException::class, 'dependency resolution failure');
     });
 });

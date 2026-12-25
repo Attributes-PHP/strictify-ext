@@ -246,7 +246,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `public function __invoke(): mixed` |
+| `public function resolve(mixed ...$args): mixed` |
 
 ### `Attributes\Strictify\Fields\Dict` — readonly class implements Field
 

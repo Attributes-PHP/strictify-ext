@@ -3,6 +3,6 @@
 
 namespace Attributes\Strictify\Fields {
    interface Dependency {
-      public function __invoke(): mixed;
+      public function resolve(mixed ...$args): mixed;
    }
 }
