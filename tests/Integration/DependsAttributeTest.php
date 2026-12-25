@@ -28,15 +28,15 @@ afterEach(function () {
     Depends::cacheClear();
 });
 
-it('marks a parameter and a property, and the cache flag is readable', function () {
-    $parameter = (new ReflectionFunction(fn (#[Depends(cache: true)] int $value) => $value))->getParameters()[0];
+it('marks a parameter and a property, and the useCache flag is readable', function () {
+    $parameter = (new ReflectionFunction(fn (#[Depends(useCache: true)] int $value) => $value))->getParameters()[0];
     $property = (new ReflectionProperty(DependsMarkedModel::class, 'service'))->getAttributes(Depends::class);
 
     expect($parameter->getAttributes(Depends::class))->toHaveCount(1);
     expect($property)->toHaveCount(1);
 
-    expect($parameter->getAttributes(Depends::class)[0]->newInstance()->cache)->toBeTrue();
-    expect($property[0]->newInstance()->cache)->toBeFalse();
+    expect($parameter->getAttributes(Depends::class)[0]->newInstance()->useCache)->toBeTrue();
+    expect($property[0]->newInstance()->useCache)->toBeFalse();
 });
 
 it('builds the definition of a marked parameter', function () {
@@ -209,7 +209,7 @@ it('builds a field shared by two marked parameters once with the flag', function
         return ++$calls;
     };
 
-    $target = fn (#[Depends(cache: true)] int $one, #[Depends(cache: true)] #[Alias('one')] int $two): array => [$one, $two];
+    $target = fn (#[Depends(useCache: true)] int $one, #[Depends(useCache: true)] #[Alias('one')] int $two): array => [$one, $two];
 
     expect(call($target, [], ['one' => $factory]))->toBe([1, 1]);
 });
@@ -231,7 +231,7 @@ it('reuses the value an unmarked point of the field built', function () {
         return ++$calls;
     };
 
-    $target = fn (#[Depends] int $one, #[Depends(cache: true)] #[Alias('one')] int $two): array => [$one, $two];
+    $target = fn (#[Depends] int $one, #[Depends(useCache: true)] #[Alias('one')] int $two): array => [$one, $two];
 
     expect(call($target, [], ['one' => $factory]))->toBe([1, 1]);
 });
@@ -245,7 +245,7 @@ it('builds again in a later run with another factory', function () {
         return 'v' . ++$builds;
     };
 
-    $target = fn (#[Depends] string $name, #[Depends(cache: true)] #[Alias('name')] string $cached): string => "{$name}/{$cached}";
+    $target = fn (#[Depends] string $name, #[Depends(useCache: true)] #[Alias('name')] string $cached): string => "{$name}/{$cached}";
 
     expect(call($target, [], ['name' => $factory]))->toBe('v1/v1');
     expect(call($target, [], ['name' => $another]))->toBe('v2/v2');
@@ -257,7 +257,7 @@ it('keeps the cached field for one run', function () {
         return ++$calls;
     };
 
-    $target = fn (#[Depends(cache: true)] int $one, #[Depends(cache: true)] #[Alias('one')] int $two): array => [$one, $two];
+    $target = fn (#[Depends(useCache: true)] int $one, #[Depends(useCache: true)] #[Alias('one')] int $two): array => [$one, $two];
 
     expect(call($target, [], ['one' => $factory]))->toBe([1, 1]);
     expect(call($target, [], ['one' => $factory]))->toBe([2, 2]);
@@ -269,11 +269,11 @@ it('drops the cached fields on demand', function () {
         return ++$calls;
     };
 
-    expect(call(fn (#[Depends(cache: true)] int $value): int => $value, [], ['value' => $factory]))->toBe(1);
+    expect(call(fn (#[Depends(useCache: true)] int $value): int => $value, [], ['value' => $factory]))->toBe(1);
 
     Depends::cacheClear();
 
-    expect(call(fn (#[Depends(cache: true)] int $value): int => $value, [], ['value' => $factory]))->toBe(2);
+    expect(call(fn (#[Depends(useCache: true)] int $value): int => $value, [], ['value' => $factory]))->toBe(2);
 });
 
 it('keeps the cached field for the request in request scope', function () {
@@ -281,7 +281,7 @@ it('keeps the cached field for the request in request scope', function () {
     $factory = function () use (&$calls): int {
         return ++$calls;
     };
-    $target = fn (#[Depends(cache: true)] int $value): int => $value;
+    $target = fn (#[Depends(useCache: true)] int $value): int => $value;
 
     Depends::cacheScope(per: 'request');
 
@@ -308,7 +308,7 @@ it('starts from an empty cache again under the run scope', function () {
     $factory = function () use (&$calls): int {
         return ++$calls;
     };
-    $target = fn (#[Depends(cache: true)] int $value): int => $value;
+    $target = fn (#[Depends(useCache: true)] int $value): int => $value;
 
     Depends::cacheScope(per: 'request');
     expect(call($target, [], ['value' => $factory]))->toBe(1);
@@ -322,7 +322,7 @@ it('starts from an empty file when the scope changes', function () {
     $factory = function () use (&$calls): int {
         return ++$calls;
     };
-    $target = fn (#[Depends(cache: true)] int $value): int => $value;
+    $target = fn (#[Depends(useCache: true)] int $value): int => $value;
 
     expect(call($target, [], ['value' => $factory]))->toBe(1);
 
@@ -563,7 +563,7 @@ it('reuses the cached value across a nested call', function () {
         'one' => function () use (&$builds): int {
             return ++$builds;
         },
-        'middle' => function (#[Depends(cache: true)] #[Alias('one')] int $one): string {
+        'middle' => function (#[Depends(useCache: true)] #[Alias('one')] int $one): string {
             // A nested run without dependencies of its own, and one with them
             call(fn (string $value): string => $value, ['value' => 'inner']);
             call(fn (string $value): string => $value, [], ['value' => 'inner']);
@@ -572,7 +572,7 @@ it('reuses the cached value across a nested call', function () {
         },
     ];
 
-    $target = fn (#[Depends(cache: true)] #[Alias('one')] int $first, #[Depends] string $middle, #[Depends(cache: true)] #[Alias('one')] int $last): array => [$first, $middle, $last];
+    $target = fn (#[Depends(useCache: true)] #[Alias('one')] int $first, #[Depends] string $middle, #[Depends(useCache: true)] #[Alias('one')] int $last): array => [$first, $middle, $last];
 
     expect(call($target, [], $definitions))->toBe([1, 'middle:1', 1]);
     expect($builds)->toBe(1);
@@ -678,7 +678,7 @@ final class DependsCachedModel extends BaseModel
 {
     public string $name;
 
-    #[Depends(cache: true)]
+    #[Depends(useCache: true)]
     public DependsService $service;
 }
 

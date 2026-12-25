@@ -104,7 +104,7 @@ echo call('buildGreeting', [], [
 ]), "\n"; // HELLO
 ```
 
-The `cache` flag belongs to the point that consumes the definition. Every build is filed under the field name for the run: a marked parameter without the flag ignores that file and builds a value of its own every time, with the flag it reuses the filed value instead of calling the factory again:
+The `useCache` flag belongs to the point that consumes the definition. Every build is filed under the field name for the run: a marked parameter without the flag ignores that file and builds a value of its own every time, with the flag it reuses the filed value instead of calling the factory again:
 
 ```php
 <?php
@@ -113,7 +113,7 @@ use Attributes\Strictify\Depends;
 use Attributes\Strictify\Fields\Alias;
 use function Attributes\Strictify\call;
 
-function greetTwice(#[Depends] string $name, #[Depends(cache: true)] #[Alias('name')] string $cached): string
+function greetTwice(#[Depends] string $name, #[Depends(useCache: true)] #[Alias('name')] string $cached): string
 {
     return "{$name}/{$cached}";
 }

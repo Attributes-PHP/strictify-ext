@@ -67,12 +67,12 @@ All notable changes to Strictify are documented here, newest first. See the [ins
   call('run', [], $strict); // ValidationException: ['count' => ['Must be integer']]
   ```
 
-- `#[Depends]` takes a `cache` flag, `false` by default. Every build files its value under the field name for the run, and a point carrying the flag reuses the filed value instead of calling the factory again. The flag belongs to the point, so an `#[Alias]` lets two consumers read one definition while only one of them caches it. A later top-level run builds again, since the value belongs to the run it was built in, and `Depends::cacheClear()` drops the filed values mid-run. A nested `call()` shares the file of the run it was called from, so a factory that calls `call()` itself still reads what its caller filed. `Depends::cacheScope(per: 'request')` widens the lifetime to the request: a later run reuses what an earlier one built, a model property included, until `cacheClear()` or the request end drops it. `per: 'run'` is the default, and an unknown value is a `ValueError`. Changing the scope drops the filed values, so the new lifetime starts from an empty file.
+- `#[Depends]` takes a `useCache` flag, `false` by default. Every build files its value under the field name for the run, and a point carrying the flag reuses the filed value instead of calling the factory again. The flag belongs to the point, so an `#[Alias]` lets two consumers read one definition while only one of them caches it. A later top-level run builds again, since the value belongs to the run it was built in, and `Depends::cacheClear()` drops the filed values mid-run. A nested `call()` shares the file of the run it was called from, so a factory that calls `call()` itself still reads what its caller filed. `Depends::cacheScope(per: 'request')` widens the lifetime to the request: a later run reuses what an earlier one built, a model property included, until `cacheClear()` or the request end drops it. `per: 'run'` is the default, and an unknown value is a `ValueError`. Changing the scope drops the filed values, so the new lifetime starts from an empty file.
 
   ```php
   $container = new Container(['mailer' => fn (): Mailer => new Mailer()]);
 
-  function ship(#[Depends(cache: true)] Mailer $mailer) {}
+  function ship(#[Depends(useCache: true)] Mailer $mailer) {}
 
   call('ship', [], $container);
   Depends::cacheClear(); // the next injection builds a new Mailer
@@ -125,6 +125,15 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 - `Exceptions\NotFoundException`: a new exception class. `Container::get()` throws it when it holds no definition for the id. `call()` and `validate()` catch it to fall back to the declared default and then to their own `Field is required` / `Must be <class>` errors, so an absent definition never changes the shape of a payload. It extends `\Exception` and implements `StrictifyThrowable`.
 
 ### Changed
+
+- **BC note:** the `cache` flag of `#[Depends]` is renamed `useCache`, and the readonly property with it. A marker written `#[Depends(cache: true)]` no longer reads the filed values. A positional `#[Depends(true)]` is unaffected.
+
+  ```php
+  // before
+  function ship(#[Depends(cache: true)] Mailer $mailer) {}
+  // after
+  function ship(#[Depends(useCache: true)] Mailer $mailer) {}
+  ```
 
 - `CallConfigs::isStrict()` and `ModelConfigs::isStrict()` always return a `bool`. An undeclared mode reports the one in force: the enclosing run, and the `strict_types` of the caller at the top, so a config-aware constraint never reads `null`.
 

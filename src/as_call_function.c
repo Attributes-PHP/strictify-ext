@@ -787,7 +787,7 @@ static bool fetch_next_positional_dependency(as_dependencies *dependencies, uint
 
 /*
  * The value the parameter takes from the dependencies: the memo of a parameter
- * marked #[Depends(cache: true)] answers first, keyed by the id it resolves, so
+ * marked #[Depends(useCache: true)] answers first, keyed by the id it resolves, so
  * a second injection of that id reuses the value. Every build is filed, so a
  * cached point reuses what an earlier point of the field produced. Returns
  * false when the dependencies hold no definition for the parameter; a factory

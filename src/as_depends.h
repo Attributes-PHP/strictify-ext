@@ -7,7 +7,7 @@
 extern zend_class_entry *AS_Depends_ce;
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_class_AS_Depends___construct, 0, 0, 0)
-ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, cache, _IS_BOOL, 0, "false")
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, useCache, _IS_BOOL, 0, "false")
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Depends_cacheScope, 0, 0, IS_VOID, 0)
@@ -32,14 +32,14 @@ void as_register_Depends_class(void);
  * The two places #[Depends] marks: the parameter of a callable the run feeds,
  * and the property of a model it hydrates. The marker asks for the definition
  * to be built by a callable factory. Every build is filed under the field name
- * for the rest of the run, and cache: true makes a marker read that file.
+ * for the rest of the run, and useCache: true makes a marker read that file.
  */
 bool as_parameter_depends(const zend_function *function, uint32_t index);
 bool as_parameter_caches(const zend_function *function, uint32_t index);
 bool as_property_depends(const zend_property_info *property);
 bool as_property_caches(const zend_property_info *property);
 
-/* The values the builds filed, keyed by the field name; only a cache: true marker reads one */
+/* The values the builds filed, keyed by the field name; only a useCache: true marker reads one */
 bool as_depends_value_fetch(zend_string *id, zval *out);
 void as_depends_value_store(zend_string *id, zval *value);
 

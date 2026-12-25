@@ -162,7 +162,7 @@ Non-model parameters take a `$params` entry named after their field name, the ne
 
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A definition is injected as it is — an array, an object, a closure included. Mark the parameter `#[Depends]` to build it instead: the definition must then be a callable factory, and its result is the value. The result goes through the same type check as any other value: a loose call coerces it, and a factory returning the wrong type is a field error on that parameter. A marked point whose definition is not callable throws an [`InvalidDependencyException`](/exceptions/#invaliddependencyexception).
-- Every marked point files the value it built under its field name for the run. `#[Depends(cache: true)]` reads that file, so the point reuses the value an earlier point of the field produced instead of calling the factory again; without the flag a marked point ignores the file and builds a value of its own. The flag belongs to the point, so an `#[Alias]` lets a second consumer read what the first one built. A nested `call()`, from a hook or from a factory, shares the file of the run it was called from. [`Depends::cacheScope(per: 'request')`](#cache-scope) makes the file outlive the run instead, and `Depends::cacheClear()` drops it on demand.
+- Every marked point files the value it built under its field name for the run. `#[Depends(useCache: true)]` reads that file, so the point reuses the value an earlier point of the field produced instead of calling the factory again; without the flag a marked point ignores the file and builds a value of its own. The flag belongs to the point, so an `#[Alias]` lets a second consumer read what the first one built. A nested `call()`, from a hook or from a factory, shares the file of the run it was called from. [`Depends::cacheScope(per: 'request')`](#cache-scope) makes the file outlive the run instead, and `Depends::cacheClear()` drops it on demand.
 - A model the call hydrates reads the properties its payload omits from the same source, and the payload always wins. A marked property builds its definition like a marked parameter does; an unmarked one is only served by a `Container`. Only a public instance property is part of the schema, so a marker on a static, protected or private property does nothing.
 - A factory declares what it needs as its parameters. Each parameter name is a definition of the same `$dependencies`, and an `#[Alias]` names the definition when the id is not a valid parameter name (`#[Alias('db.read')]`). A factory parameter receives its definition as it is, except that one declaring a `BaseModel` class hydrates an array definition into that model, the way a `call()` parameter hydrates its payload; one marked `#[Depends]` is built instead. Every argument then passes the type check of its parameter, under the [`#[CallConfigs]`](/call-configs/) of the factory: strict, the default, requires the declared type, and loose coerces a scalar, so a mismatch reports under the definition id instead of reaching the engine. A parameter the dependencies hold no definition for keeps its declared default, a required one without a definition is an `InvalidBaseModelException`, a parameter taken by reference is rejected, and a variadic parameter receives nothing.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
@@ -187,20 +187,20 @@ call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]); // $id = 
 call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]); // $notifier = the Closure
 ```
 
-A factory builds its value from the other definitions, and `cache: true` lets a second point reuse the build:
+A factory builds its value from the other definitions, and `useCache: true` lets a second point reuse the build:
 
 ```php
 <?php
 use Attributes\Strictify\Container;
 use Attributes\Strictify\Depends;
 
-function ship(#[Depends(cache: true)] array $rows, #[Depends] Repo $repo) {}
+function ship(#[Depends(useCache: true)] array $rows, #[Depends] Repo $repo) {}
 
 $container = new Container([
     'dsn' => 'pdo:sqlite::memory:',
     'db' => fn (string $dsn): PDO => new PDO($dsn),
     'rows' => fn (#[Depends] PDO $db): array => $db->query('SELECT id FROM users')->fetchAll(),
-    'repo' => fn (#[Depends(cache: true)] array $rows): Repo => new Repo($rows),
+    'repo' => fn (#[Depends(useCache: true)] array $rows): Repo => new Repo($rows),
 ]);
 
 call('ship', [], $container); // the query runs once, for both marked points
@@ -218,7 +218,7 @@ use function Attributes\Strictify\call;
 
 $builds = 0;
 $definitions = ['mailer' => function () use (&$builds): string { return 'mailer-' . ++$builds; }];
-$ship = fn (#[Depends(cache: true)] string $mailer): string => $mailer;
+$ship = fn (#[Depends(useCache: true)] string $mailer): string => $mailer;
 
 echo call($ship, [], $definitions), "\n"; // mailer-1, the run built it
 echo call($ship, [], $definitions), "\n"; // mailer-2, the run starts clean
@@ -302,7 +302,7 @@ $container = new class(['db' => $db]) extends Container {
 };
 ```
 
-The source of the call also answers for the properties of a model it hydrates, so a nested model or a service can hydrate without being part of the payload. A container is asked with the `ReflectionProperty` of the field, so a subclass reads the property's own markers; a definitions array is read under the field name, and only for a property marked `#[Depends]`. `#[Depends(cache: true)]` files the value under the property's field name for the run. `validate()` on its own takes no source: the wiring belongs to the `call()` run.
+The source of the call also answers for the properties of a model it hydrates, so a nested model or a service can hydrate without being part of the payload. A container is asked with the `ReflectionProperty` of the field, so a subclass reads the property's own markers; a definitions array is read under the field name, and only for a property marked `#[Depends]`. `#[Depends(useCache: true)]` files the value under the property's field name for the run. `validate()` on its own takes no source: the wiring belongs to the `call()` run.
 
 Passing anything other than an `array` or a `Container` (an integer, a plain object, a string) throws a `TypeError`.
 
