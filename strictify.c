@@ -112,6 +112,7 @@ PHP_MINIT_FUNCTION(strictify)
     as_register_ModelConfigs_class();
     as_register_CallConfigs_class();
     as_register_ErrorTranslator_class();
+    as_register_DependsMarker_interface();
     as_register_Depends_class();
     as_register_all_exception_classes();
     as_register_Container_class();

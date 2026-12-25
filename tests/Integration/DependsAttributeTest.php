@@ -8,6 +8,7 @@ use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Container;
 use Attributes\Strictify\Depends;
+use Attributes\Strictify\DependsMarker;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\InvalidDependencyException;
 use Attributes\Strictify\Exceptions\MaxDepthException;
@@ -15,6 +16,7 @@ use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\ModelConfigs;
 use Closure;
+use ReflectionClass;
 use ReflectionFunction;
 use ReflectionParameter;
 use ReflectionProperty;
@@ -594,6 +596,63 @@ it('stops a cyclic chain of factories with MaxDepthException', function () {
         ->toThrow(MaxDepthException::class, 'Maximum dependency nesting depth of 4 exceeded');
 });
 
+it('implements DependsMarker on the internal Depends', function () {
+    expect((new ReflectionClass(Depends::class))->implementsInterface(DependsMarker::class))->toBeTrue();
+});
+
+it('builds the definition behind a userland marker', function () {
+    expect(call(fn (#[CustomDepends] string $value): string => $value, [], ['value' => fn (): string => 'built']))->toBe('built');
+});
+
+it('reads the useCache flag of a userland marker', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): int {
+        return ++$calls;
+    };
+
+    $target = fn (#[CustomDepends(useCache: true)] int $one, #[CustomDepends(useCache: true)] #[Alias('one')] int $two): array => [$one, $two];
+
+    expect(call($target, [], ['one' => $factory]))->toBe([1, 1]);
+});
+
+it('reads a positional useCache flag of a userland marker', function () {
+    $calls = 0;
+    $factory = function () use (&$calls): int {
+        return ++$calls;
+    };
+
+    $target = fn (#[CustomDepends(true)] int $one, #[CustomDepends(true)] #[Alias('one')] int $two): array => [$one, $two];
+
+    expect(call($target, [], ['one' => $factory]))->toBe([1, 1]);
+});
+
+it('builds a marked property behind a userland marker', function () {
+    $model = call(fn (DependsCustomMarkerModel $model): DependsCustomMarkerModel => $model, [['name' => 'x']], ['service' => fn (): DependsService => new DependsService(5)]);
+
+    expect($model->service->value)->toBe(5);
+});
+
+it('builds a marked argument of a factory behind a userland marker', function () {
+    $definitions = [
+        'value' => fn (#[CustomDepends] string $inner): string => "[{$inner}]",
+        'inner' => fn (): string => 'deep',
+    ];
+
+    expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('[deep]');
+});
+
+it('ignores an attribute class that does not implement DependsMarker', function () {
+    $factory = fn (): string => 'built';
+
+    expect(call(fn (#[NotADependsMarker] Closure $value): Closure => $value, [], ['value' => $factory]))->toBe($factory);
+});
+
+it('skips an attribute whose class does not exist', function () {
+    $factory = fn (): string => 'built';
+
+    expect(call(fn (#[UnknownDependsMarker] Closure $value): Closure => $value, [], ['value' => $factory]))->toBe($factory);
+});
+
 function depends_named_target(#[Depends] string $value): string
 {
     return "named:{$value}";
@@ -702,4 +761,21 @@ final class DependsHiddenModel extends BaseModel
             (new ReflectionProperty($this, 'protected'))->isInitialized($this),
         ];
     }
+}
+
+#[\Attribute(\Attribute::TARGET_PARAMETER | \Attribute::TARGET_PROPERTY)]
+class CustomDepends implements DependsMarker
+{
+    public function __construct(public bool $useCache = false) {}
+}
+
+#[\Attribute(\Attribute::TARGET_PARAMETER | \Attribute::TARGET_PROPERTY)]
+class NotADependsMarker {}
+
+final class DependsCustomMarkerModel extends BaseModel
+{
+    public string $name;
+
+    #[CustomDepends]
+    public DependsService $service;
 }

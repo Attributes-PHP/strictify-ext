@@ -187,6 +187,31 @@ call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]); // $id = 
 call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]); // $notifier = the Closure
 ```
 
+A userland attribute class marks the same points by implementing `DependsMarker`. The interface declares the constructor, so the engine rejects an incompatible marker when the class is declared, and the flag is read from the first positional argument or the one named `useCache`, exactly as on `#[Depends]` itself:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\DependsMarker;
+use Attributes\Strictify\Fields\Alias;
+use function Attributes\Strictify\call;
+
+#[Attribute(Attribute::TARGET_PARAMETER | Attribute::TARGET_PROPERTY)]
+class MyDepends implements DependsMarker
+{
+    public function __construct(public bool $useCache = false) {}
+}
+
+$builds = 0;
+$factory = function () use (&$builds): int {
+    return ++$builds;
+};
+
+$target = fn (#[MyDepends(useCache: true)] int $one, #[MyDepends(useCache: true)] #[Alias('one')] int $two): array => [$one, $two];
+
+echo implode(',', call($target, [], ['one' => $factory])), "\n"; // 1,1: one build, read by both points
+```
+
 A factory builds its value from the other definitions, and `useCache: true` lets a second point reuse the build:
 
 ```php
