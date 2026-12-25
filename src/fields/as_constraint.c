@@ -101,14 +101,7 @@ static void add_invalid_custom_error_message(zval *constraint, as_field *field, 
     zend_string_release(rendered);
 }
 
-/*
- * Userland constraint validation: the interface contract guarantees the
- * validate() and message() methods. Dependency marks a constraint whose
- * resolve() callable is invoked with the same dependency resolution as a
- * factory. Exceptions thrown by resolve(), validate() or message() propagate
- * to the caller of validate() like model hook errors.
- */
-bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)
+bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_property_info *property, zval *value)
 {
     zend_class_entry *ce = Z_OBJCE_P(constraint);
 
@@ -117,43 +110,70 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
         return false;
     }
 
+    zend_function *set_field_name = zend_hash_str_find_ptr(&ce->function_table, "setfieldname", sizeof("setfieldname") - 1);
+    ZEND_ASSERT(set_field_name != NULL);
+
+    zval field_name;
+    if (field->name != NULL) {
+        ZVAL_STR_COPY(&field_name, field->name);
+    } else {
+        ZVAL_NULL(&field_name);
+    }
+
+    zend_call_known_instance_method_with_1_params(set_field_name, Z_OBJ_P(constraint), NULL, &field_name);
+    zval_ptr_dtor(&field_name);
+    if (UNEXPECTED(EG(exception) != NULL)) {
+        return false;
+    }
+
+    zval callable;
+    array_init_size(&callable, 2);
+    Z_ADDREF_P(constraint);
+    add_next_index_zval(&callable, constraint);
+    add_next_index_stringl(&callable, "resolve", sizeof("resolve") - 1);
+
+    zval resolved;
+    ZVAL_UNDEF(&resolved);
+    const bool built = as_dependency_build(&callable, AS_G(dependencies), "constraint", field->name, &resolved);
+    zval_ptr_dtor(&callable);
+
+    if (!built) {
+        if (Z_TYPE(resolved) != IS_UNDEF) {
+            zval_ptr_dtor(&resolved);
+        }
+        return false;
+    }
+
+    if (Z_TYPE_P(value) != IS_UNDEF) {
+        zval_ptr_dtor(value);
+    }
+    ZVAL_COPY_VALUE(value, &resolved);
+    field->value = value;
+
+    return true;
+}
+
+bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)
+{
+    zend_class_entry *ce = Z_OBJCE_P(constraint);
+
+    if (!instanceof_function(ce, AS_Fields_Dependency_ce)) {
+        as_set_configs_if_aware(constraint, property);
+        if (UNEXPECTED(EG(exception) != NULL)) {
+            return false;
+        }
+    }
+
     zend_function *validate = zend_hash_str_find_ptr(&ce->function_table, "validate", sizeof("validate") - 1);
     ZEND_ASSERT(validate != NULL);
 
-    zval resolved_value;
-    ZVAL_UNDEF(&resolved_value);
-    zval *value = field->value;
-
-    if (instanceof_function(ce, AS_Fields_Dependency_ce)) {
-        zval callable;
-        array_init_size(&callable, 2);
-        Z_ADDREF_P(constraint);
-        add_next_index_zval(&callable, constraint);
-        add_next_index_stringl(&callable, "resolve", sizeof("resolve") - 1);
-
-        const bool resolved = as_dependency_build_with_field_name(&callable, AS_G(dependencies), "constraint", field->name, field->name, &resolved_value);
-        zval_ptr_dtor(&callable);
-
-        if (!resolved) {
-            if (Z_TYPE(resolved_value) != IS_UNDEF) {
-                zval_ptr_dtor(&resolved_value);
-            }
-            return false;
-        }
-
-        value = &resolved_value;
-    }
-
     zval result;
     ZVAL_UNDEF(&result);
-    zend_call_known_instance_method_with_1_params(validate, Z_OBJ_P(constraint), &result, value);
+    zend_call_known_instance_method_with_1_params(validate, Z_OBJ_P(constraint), &result, field->value);
 
     const bool valid = Z_TYPE(result) == IS_TRUE;
     if (Z_TYPE(result) != IS_UNDEF) {
         zval_ptr_dtor(&result);
-    }
-    if (Z_TYPE(resolved_value) != IS_UNDEF) {
-        zval_ptr_dtor(&resolved_value);
     }
 
     if (EG(exception) != NULL) {

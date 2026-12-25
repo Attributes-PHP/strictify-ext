@@ -3,12 +3,14 @@
 
 namespace Attributes\Strictify\Fields {
    /**
-    * Marker for constraints that resolve their validation value through resolve().
+    * Contract for attributes that resolve a field value through resolve().
     *
+    * setFieldName() receives the resolved alias or field name before resolve().
     * Implementations must provide a public resolve() method returning mixed. Its
     * signature is intentionally not declared so required typed dependency
-    * parameters remain valid. The first argument is the resolved field name;
-    * remaining arguments are resolved from the active dependencies.
+    * parameters remain valid.
     */
-   interface Dependency {}
+   interface Dependency {
+      public function setFieldName(string $fieldName): void;
+   }
 }

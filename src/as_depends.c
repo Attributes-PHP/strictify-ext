@@ -322,7 +322,7 @@ depends_argument(zend_function *function, uint32_t index, zend_string *id, zval 
  * arguments travel as named arguments, so a parameter left to its default costs
  * nothing.
  */
-static bool depends_arguments(zend_function *function, zval *factory, zval *source, bool provide_field_name, HashTable *arguments)
+static bool depends_arguments(zend_function *function, zval *factory, zval *source, HashTable *arguments)
 {
     if (function == NULL || function->type == ZEND_INTERNAL_FUNCTION) {
         return true;
@@ -355,10 +355,6 @@ static bool depends_arguments(zend_function *function, zval *factory, zval *sour
             return false;
         }
 
-        if (provide_field_name && i == 0) {
-            continue;
-        }
-
         zend_string *id = factory_argument_id(function, i, factory_name);
 
         if (id == NULL) {
@@ -377,7 +373,7 @@ static bool depends_arguments(zend_function *function, zval *factory, zval *sour
     return true;
 }
 
-static bool as_dependency_build_internal(zval *definition, zval *source, const char *kind, zend_string *id, zend_string *field_name, bool provide_field_name, zval *out)
+bool as_dependency_build(zval *definition, zval *source, const char *kind, zend_string *id, zval *out)
 {
     if (!zend_is_callable(definition, 0, NULL)) {
         zend_throw_exception_ex(
@@ -414,46 +410,23 @@ static bool as_dependency_build_internal(zval *definition, zval *source, const c
     AS_G(validation_depth)++;
 
     bool built = false;
-    zval context;
-    ZVAL_UNDEF(&context);
 
-    if (provide_field_name) {
-        if (field_name != NULL) {
-            ZVAL_STR_COPY(&context, field_name);
-        } else {
-            ZVAL_NULL(&context);
-        }
-    }
-
-    if (depends_arguments(fcc.function_handler, &factory, source, provide_field_name, &arguments)) {
+    if (depends_arguments(fcc.function_handler, &factory, source, &arguments)) {
         ZVAL_UNDEF(out);
         fci.size = sizeof(fci);
         fci.retval = out;
-        fci.param_count = provide_field_name ? 1 : 0;
-        fci.params = provide_field_name ? &context : NULL;
+        fci.param_count = 0;
+        fci.params = NULL;
         fci.named_params = zend_hash_num_elements(&arguments) == 0 ? NULL : &arguments;
 
         built = zend_call_function(&fci, &fcc) == SUCCESS && EG(exception) == NULL;
     }
 
-    if (Z_TYPE(context) != IS_UNDEF) {
-        zval_ptr_dtor(&context);
-    }
     AS_G(validation_depth)--;
     zend_hash_destroy(&arguments);
     zval_ptr_dtor(&factory);
 
     return built;
-}
-
-bool as_dependency_build(zval *definition, zval *source, const char *kind, zend_string *id, zval *out)
-{
-    return as_dependency_build_internal(definition, source, kind, id, NULL, false, out);
-}
-
-bool as_dependency_build_with_field_name(zval *definition, zval *source, const char *kind, zend_string *id, zend_string *field_name, zval *out)
-{
-    return as_dependency_build_internal(definition, source, kind, id, field_name, true, out);
 }
 
 ZEND_METHOD(AS_Depends, __construct)

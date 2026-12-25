@@ -21,14 +21,21 @@ use function Attributes\Strictify\validate;
 final class ResolvesConstraintValue implements Constraint, Dependency
 {
     public static int $resolutions = 0;
-    public static ?string $property = null;
+    public static ?string $fieldName = null;
     public static mixed $validated = null;
     public static mixed $resolved = 'resolved';
+    public static array $calls = [];
 
-    public function resolve(mixed ...$args): mixed
+    public function setFieldName(string $fieldName): void
+    {
+        self::$fieldName = $fieldName;
+        self::$calls[] = ['setFieldName', $fieldName];
+    }
+
+    public function resolve(): mixed
     {
         self::$resolutions++;
-        self::$property = $args[0] ?? null;
+        self::$calls[] = ['resolve'];
 
         return self::$resolved;
     }
@@ -36,6 +43,7 @@ final class ResolvesConstraintValue implements Constraint, Dependency
     public function validate(mixed $value): bool
     {
         self::$validated = $value;
+        self::$calls[] = ['validate', $value];
 
         return $value === 'resolved';
     }
@@ -47,94 +55,216 @@ final class ResolvesConstraintValue implements Constraint, Dependency
 }
 
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
-final class ResolvesDependencyArguments implements Constraint, Dependency
+final class ResolvesValue implements Dependency
+{
+    public static ?string $fieldName = null;
+    public static mixed $resolved = 'resolved';
+    public static array $calls = [];
+
+    public function setFieldName(string $fieldName): void
+    {
+        self::$fieldName = $fieldName;
+        self::$calls[] = ['setFieldName', $fieldName];
+    }
+
+    public function resolve(): mixed
+    {
+        self::$calls[] = ['resolve'];
+
+        return self::$resolved;
+    }
+}
+
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
+final class ResolvesDependencyArguments implements Dependency
 {
     public static array $arguments = [];
+    public static ?string $fieldName = null;
+
+    public function setFieldName(string $fieldName): void
+    {
+        self::$fieldName = $fieldName;
+    }
 
     #[CallConfigs(strict: false)]
-    public function resolve(string $property, Closure $factory, #[Depends] int $count): mixed
+    public function resolve(Closure $factory, #[Depends] int $count): mixed
     {
-        self::$arguments = [$property, $factory, $count];
+        self::$arguments = [$factory, $count];
 
         return 'resolved';
     }
-
-    public function validate(mixed $value): bool
-    {
-        return $value === 'resolved';
-    }
-
-    public function message(): string
-    {
-        return 'Invalid resolved value';
-    }
 }
 
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
-final class ThrowingDependencyValue implements Constraint, Dependency
+final class ThrowingDependencyValue implements Dependency
 {
-    public function resolve(string $property): mixed
+    public function setFieldName(string $fieldName): void {}
+
+    public function resolve(): mixed
     {
         throw new RuntimeException('dependency resolution failure');
     }
+}
 
-    public function validate(mixed $value): bool
-    {
-        return true;
-    }
-
-    public function message(): string
-    {
-        return 'unreachable';
-    }
+final class DependencyChildModel extends BaseModel
+{
+    public string $name;
 }
 
 describe('Dependency constraints', function () {
     beforeEach(function () {
         ResolvesConstraintValue::$resolutions = 0;
-        ResolvesConstraintValue::$property = null;
+        ResolvesConstraintValue::$fieldName = null;
         ResolvesConstraintValue::$validated = null;
         ResolvesConstraintValue::$resolved = 'resolved';
+        ResolvesConstraintValue::$calls = [];
+        ResolvesValue::$fieldName = null;
+        ResolvesValue::$resolved = 'resolved';
+        ResolvesValue::$calls = [];
         ResolvesDependencyArguments::$arguments = [];
+        ResolvesDependencyArguments::$fieldName = null;
     });
 
-    it('allows implementations to declare required typed parameters', function () {
+    it('enforces setFieldName and leaves the resolve signature undeclared', function () {
         $reflection = new \ReflectionClass(Dependency::class);
+        $setter = $reflection->getMethod('setFieldName');
         $resolve = new \ReflectionMethod(ResolvesDependencyArguments::class, 'resolve');
 
         expect($reflection->isInterface())->toBeTrue()
-            ->and($reflection->getMethods())->toHaveCount(0)
-            ->and($resolve->getNumberOfRequiredParameters())->toBe(3)
-            ->and($resolve->getParameters()[0]->getName())->toBe('property')
-            ->and($resolve->getParameters()[0]->getType()->__toString())->toBe('string')
-            ->and($resolve->getParameters()[2]->getType()->__toString())->toBe('int');
+            ->and($reflection->getMethods())
+            ->toHaveCount(1)
+            ->and($setter->isAbstract())
+            ->toBeTrue()
+            ->and($setter->getNumberOfRequiredParameters())
+            ->toBe(1)
+            ->and($setter->getParameters()[0]->getName())
+            ->toBe('fieldName')
+            ->and($setter->getParameters()[0]->getType()->__toString())
+            ->toBe('string')
+            ->and($setter->getReturnType()->__toString())
+            ->toBe('void')
+            ->and($reflection->hasMethod('resolve'))
+            ->toBeFalse()
+            ->and($resolve->getNumberOfRequiredParameters())
+            ->toBe(2)
+            ->and($resolve->getParameters()[0]->getType()->__toString())
+            ->toBe(Closure::class)
+            ->and($resolve->getParameters()[1]->getType()->__toString())
+            ->toBe('int');
     });
 
-    it('passes the resolved model alias to resolve() and validates its return value', function () {
+    it('sets the resolved model alias before resolving and validating the returned value', function () {
         $model = new class extends BaseModel {
             #[Alias('model_alias'), ResolvesConstraintValue]
             public mixed $value;
         };
 
-        validate(['model_alias' => ['payload' => true]], $model);
+        validate(['model_alias' => 'payload'], $model);
 
-        expect(ResolvesConstraintValue::$resolutions)->toBe(1)
-            ->and(ResolvesConstraintValue::$property)->toBe('model_alias')
-            ->and(ResolvesConstraintValue::$validated)->toBe('resolved');
+        expect($model->value)->toBe('resolved')
+            ->and(ResolvesConstraintValue::$resolutions)
+            ->toBe(1)
+            ->and(ResolvesConstraintValue::$fieldName)
+            ->toBe('model_alias')
+            ->and(ResolvesConstraintValue::$validated)
+            ->toBe('resolved')
+            ->and(ResolvesConstraintValue::$calls)
+            ->toBe([
+                ['setFieldName', 'model_alias'],
+                ['resolve'],
+                ['validate',     'resolved'],
+            ]);
     });
 
-    it('passes the resolved alias of a call parameter to resolve()', function () {
-        call(fn (#[Alias('parameter_alias'), ResolvesConstraintValue] mixed $value): mixed => $value, ['parameter_alias' => 42]);
+    it('allows a dependency attribute without a custom constraint', function () {
+        $model = new class extends BaseModel {
+            #[ResolvesValue]
+            public string $value;
+        };
 
-        expect(ResolvesConstraintValue::$resolutions)->toBe(1)
-            ->and(ResolvesConstraintValue::$property)->toBe('parameter_alias')
-            ->and(ResolvesConstraintValue::$validated)->toBe('resolved');
+        validate(['value' => 'payload'], $model);
+
+        expect((new \ReflectionClass(ResolvesValue::class))->implementsInterface(Constraint::class))->toBeFalse()
+            ->and($model->value)
+            ->toBe('resolved')
+            ->and(ResolvesValue::$fieldName)
+            ->toBe('value')
+            ->and(ResolvesValue::$calls)
+            ->toBe([['setFieldName', 'value'], ['resolve']]);
+    });
+
+    it('provides missing model values and overrides defaults', function () {
+        $missing = new class extends BaseModel {
+            #[ResolvesValue]
+            public string $value;
+        };
+        $default = new class extends BaseModel {
+            #[ResolvesValue]
+            public string $value = 'default';
+        };
+
+        validate([], $missing);
+        validate([], $default);
+
+        expect($missing->value)->toBe('resolved')->and($default->value)->toBe('resolved');
+    });
+
+    it('provides missing call values and overrides defaults', function () {
+        expect(call(fn (#[ResolvesValue] string $value): string => $value, []))->toBe('resolved')
+            ->and(call(fn (#[ResolvesValue] string $value = 'default'): string => $value, []))
+            ->toBe('resolved');
+    });
+
+    it('provides model parameter values before hydration', function () {
+        $child = new DependencyChildModel;
+        $child->name = 'provided';
+        ResolvesValue::$resolved = $child;
+
+        $call = fn (#[ResolvesValue] DependencyChildModel $child): string => $child->name;
+
+        expect(call($call, []))->toBe('provided')
+            ->and(call($call, ['child' => ['name' => 42]]))
+            ->toBe('provided');
+    });
+
+    it('sets the resolved call alias and overrides the payload', function () {
+        $result = call(
+            fn (#[Alias('parameter_alias'), ResolvesValue] string $value): string => $value,
+            ['parameter_alias' => 'payload'],
+        );
+
+        expect($result)->toBe('resolved')
+            ->and(ResolvesValue::$fieldName)
+            ->toBe('parameter_alias')
+            ->and(ResolvesValue::$calls)
+            ->toBe([['setFieldName', 'parameter_alias'], ['resolve']]);
+    });
+
+    it('validates the native type of the resolved value', function () {
+        ResolvesValue::$resolved = 42;
+        $model = new class extends BaseModel {
+            #[ResolvesValue]
+            public string $value;
+        };
+
+        try {
+            validate(['value' => 'payload'], $model);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toHaveKey('value');
+        }
+
+        expect(fn () => call(
+            fn (#[ResolvesValue] string $value): string => $value,
+            ['value' => 'payload'],
+        ))
+            ->toThrow(ValidationException::class);
     });
 
     it('resolves dependencies as is and follows the resolver CallConfigs', function () {
         $factory = fn (): int => 42;
 
-        call(
+        $result = call(
             fn (#[Alias('constraint_alias'), ResolvesDependencyArguments] mixed $value): mixed => $value,
             ['constraint_alias' => 'payload'],
             [
@@ -143,12 +273,16 @@ describe('Dependency constraints', function () {
             ],
         );
 
-        expect(ResolvesDependencyArguments::$arguments[0])->toBe('constraint_alias')
-            ->and(ResolvesDependencyArguments::$arguments[1])->toBe($factory)
-            ->and(ResolvesDependencyArguments::$arguments[2])->toBe(42);
+        expect($result)->toBe('resolved')
+            ->and(ResolvesDependencyArguments::$fieldName)
+            ->toBe('constraint_alias')
+            ->and(ResolvesDependencyArguments::$arguments[0])
+            ->toBe($factory)
+            ->and(ResolvesDependencyArguments::$arguments[1])
+            ->toBe(42);
     });
 
-    it('reports a failure of the resolved value', function () {
+    it('reports a custom constraint failure of the resolved value', function () {
         ResolvesConstraintValue::$resolved = 'invalid';
         $model = new class extends BaseModel {
             #[ResolvesConstraintValue]
@@ -162,7 +296,9 @@ describe('Dependency constraints', function () {
             expect($e->getErrors())->toBe(['value' => ['Invalid resolved value']]);
         }
 
-        expect(ResolvesConstraintValue::$property)->toBe('value');
+        expect(ResolvesConstraintValue::$fieldName)->toBe('value')
+            ->and(ResolvesConstraintValue::$validated)
+            ->toBe('invalid');
     });
 
     it('propagates exceptions thrown by resolve()', function () {

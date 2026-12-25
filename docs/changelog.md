@@ -11,13 +11,18 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `Attributes\Strictify\Fields\Dependency` lets a custom constraint retrieve the value passed to `validate()`. It is a marker interface whose implementations provide a public `resolve()` method returning `mixed`; the signature is not declared so required typed dependency parameters remain valid. The engine calls the method like a callable factory, passing the resolved field name as its first argument and resolving the remaining parameters from the active dependencies as-is unless they are marked `#[Depends]`, and follows the method's `#[CallConfigs]`. The return value is validated instead of the field value.
+- `Attributes\Strictify\Fields\Dependency` lets an attribute provide a field value. `Constraint` is optional.
+- `Dependency` requires `setFieldName(string $fieldName): void`. The engine calls it before `resolve()` with the resolved alias or field name.
+- Implementations provide a public `resolve()` method returning `mixed`. Its signature is not declared, so required typed dependency parameters remain valid.
+- The engine calls `resolve()` like a callable factory. Parameters resolve from the active dependencies as-is unless they are marked `#[Depends]`. The method's `#[CallConfigs]` controls argument validation.
+- The returned value replaces the payload or default. Native type validation runs on it. An attribute implementing both `Dependency` and `Constraint` runs `validate()` and `message()` against it.
 
   ```php
-  final class ResolvedValue implements Constraint, Dependency {
-      public function resolve(string $property): mixed { return $property; }
-      public function validate(mixed $value): bool { return is_string($value) && $value !== ''; }
-      public function message(): string { return 'Invalid resolved value'; }
+  final class ResolvedValue implements Dependency {
+      private string $fieldName;
+
+      public function setFieldName(string $fieldName): void { $this->fieldName = $fieldName; }
+      public function resolve(): mixed { return $this->fieldName; }
   }
   ```
 

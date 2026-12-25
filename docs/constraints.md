@@ -823,38 +823,38 @@ The built-in constraint classes are final: custom constraints implement the `Con
 
 Unlike the built-ins, userland constraints may declare `Attribute::IS_REPEATABLE` and be declared multiple times on one property. Instances are compiled once per property and reused for every `validate()` call of the request.
 
-Attribute classes that do not exist or do not implement `Constraint` are ignored, exactly like any other attribute the validation engine does not know — a property can carry unrelated documentation attributes without affecting validation.
+Attribute classes that do not exist or implement neither `Constraint` nor `Dependency` are ignored, exactly like any other attribute the validation engine does not know — a property can carry unrelated documentation attributes without affecting validation.
 
-### Dependency constraints
+### Dependency providers
 
-Implement `Attributes\Strictify\Fields\Dependency` alongside `Constraint` when the constraint needs to retrieve the value passed to `validate()`. `Dependency` is a marker interface: implementations must provide a public `resolve()` method returning `mixed`, but its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls that method like a callable factory immediately before `validate()`, with the resolved field name (the `Alias` when declared, otherwise the property or parameter name) as its first argument. The first fixed parameter receives that name; remaining parameters resolve from the active dependencies: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation. The return value is passed to `validate()` instead of the field value. Other constraints and the value written to the model or callable are unchanged.
+Implement `Attributes\Strictify\Fields\Dependency` on an attribute when it should provide the field value. `Constraint` is optional. `Dependency` enforces `setFieldName(string $fieldName): void`, which the engine calls before `resolve()` with the resolved alias or, when no alias exists, the property or parameter name.
+
+Implementations provide a public `resolve()` method returning `mixed`. Its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls it like a callable factory: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation.
+
+The returned value replaces the payload or default and runs through native type validation. An attribute implementing both `Dependency` and `Constraint` also runs `validate()` and `message()` against that value.
 
 ```php
 <?php
-use Attributes\Strictify\Fields\Constraint;
 use Attributes\Strictify\Fields\Dependency;
 
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
-final class ResolvedValue implements Constraint, Dependency
+final class ResolvedValue implements Dependency
 {
-    public function resolve(string $property): mixed
+    private string $fieldName;
+
+    public function setFieldName(string $fieldName): void
     {
-        return $property;
+        $this->fieldName = $fieldName;
     }
 
-    public function validate(mixed $value): bool
+    public function resolve(): mixed
     {
-        return is_string($value) && $value !== '';
-    }
-
-    public function message(): string
-    {
-        return 'Invalid resolved value';
+        return $this->fieldName;
     }
 }
 ```
 
-Exceptions thrown by `resolve()` propagate like exceptions from `validate()` and `message()`.
+Exceptions thrown by `setFieldName()` or `resolve()` propagate like exceptions from `validate()` and `message()`.
 
 ### Config-aware constraints
 Implement `Attributes\Strictify\Fields\ConfigAwareConstraint` instead of `Constraint` to read the resolved configs of what the constraint is declared on. `setConfigs()` runs before `validate()` and `message()`, and it receives the [`ModelConfigs`](/model-configs/) of the model for a property and the [`CallConfigs`](/call-configs/) of the callable for a `call()` parameter:

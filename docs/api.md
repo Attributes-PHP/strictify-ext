@@ -242,6 +242,12 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 - Attribute: no
 
+**Methods**
+
+| Method |
+| ------ |
+| `public function setFieldName(string $fieldName): void` |
+
 ### `Attributes\Strictify\Fields\Dict` — readonly class implements Field
 
 - Attribute: yes

@@ -24,6 +24,7 @@ void as_register_Constraint_interface(void);
 /* Validation logic for userland Constraint implementations: calls the
  * instance's validate() and, on failure, message() methods. */
 bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors);
+bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_property_info *property, zval *value);
 
 /* Argument rules of a compiled built-in constraint instance, run once per
  * declaration compile: rejects the arguments that would make the constraint

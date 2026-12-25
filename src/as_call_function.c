@@ -3,6 +3,8 @@
 #include "as_container.h"
 #include "as_depends.h"
 #include "as_compiled_model.h"
+#include "fields/as_constraint.h"
+#include "fields/as_dependency.h"
 #include "as_call_configs.h"
 #include "as_exception.h"
 #include "validators/as_typehint_validator.h"
@@ -60,6 +62,8 @@ typedef struct {
 static bool target_has_user_arg_info(const zend_function *function);
 static bool parameter_is_sensitive(const zend_function *function, uint32_t index);
 static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs);
+static bool parameter_has_dependency(zend_function *function, uint32_t index);
+static bool validate_dependency_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool *dependency_provided);
 static bool validate_parameter_type(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs);
 static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, char alias_generator, zval *aliases);
 static void hint_init(as_parameter_hint *hint);
@@ -198,6 +202,29 @@ static void transform_parameter_value(zval *value, const zend_arg_info *arg_info
     ZVAL_STR(value, transformed);
 }
 
+static bool parameter_has_dependency(zend_function *function, uint32_t index)
+{
+    if (function->common.attributes == NULL || !target_has_user_arg_info(function)) {
+        return false;
+    }
+
+    zend_attribute *attribute;
+    ZEND_HASH_FOREACH_PTR(function->common.attributes, attribute)
+    {
+        if (attribute->offset != index + 1) {
+            continue;
+        }
+
+        zend_class_entry *ce = zend_lookup_class(attribute->name);
+        if (ce != NULL && instanceof_function(ce, AS_Fields_Dependency_ce)) {
+            return true;
+        }
+    }
+    ZEND_HASH_FOREACH_END();
+
+    return false;
+}
+
 /*
  * Applies the string normalizations, the type hint and the constraint
  * attributes of a parameter to the value it takes, reporting a failure under
@@ -215,6 +242,10 @@ static void transform_parameter_value(zval *value, const zend_arg_info *arg_info
  */
 static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs)
 {
+    if (parameter_has_dependency(function, index)) {
+        return validate_dependency_parameter(function, index, field_name, value, configs, NULL);
+    }
+
     if (target_has_user_arg_info(function)) {
         transform_parameter_value(value, &function->common.arg_info[index], configs);
     }
@@ -304,6 +335,119 @@ static bool validate_parameter(zend_function *function, uint32_t index, zend_str
     as_throw_validation_exception(&errors);
     zval_ptr_dtor(&errors);
 
+    return false;
+}
+
+static bool validate_dependency_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool *dependency_provided)
+{
+    if (dependency_provided != NULL) {
+        *dependency_provided = false;
+    }
+
+    as_compiled_constraint *constraints = NULL;
+    uint32_t count = 0;
+
+    if (function->common.attributes != NULL && target_has_user_arg_info(function) && field_name != NULL) {
+        HashTable attributes;
+        zend_hash_init(&attributes, 4, NULL, NULL, 0);
+
+        zend_attribute *attribute;
+        ZEND_HASH_FOREACH_PTR(function->common.attributes, attribute)
+        {
+            if (attribute->offset == index + 1) {
+                zend_hash_next_index_insert_ptr(&attributes, attribute);
+            }
+        }
+        ZEND_HASH_FOREACH_END();
+
+        if (zend_hash_num_elements(&attributes) > 0) {
+            const zend_arg_info *arg_info = &function->common.arg_info[index];
+            const char *callable_name = function->common.function_name != NULL ? ZSTR_VAL(function->common.function_name) : "the callable";
+            zend_string *target =
+                arg_info->name != NULL ? zend_strpprintf(0, "parameter $%s of %s()", ZSTR_VAL(arg_info->name), callable_name) : zend_strpprintf(0, "parameter %u of %s()", (unsigned)(index + 1), callable_name);
+
+            const bool compiled = as_compile_constraints(&attributes, function->common.scope, target, &constraints, &count);
+            zend_string_release(target);
+            if (!compiled) {
+                zend_hash_destroy(&attributes);
+                return false;
+            }
+        }
+        zend_hash_destroy(&attributes);
+    }
+
+    const zend_arg_info *arg_info = target_has_user_arg_info(function) ? &function->common.arg_info[index] : NULL;
+    as_field field = {.parent = NULL, .name = field_name, .value = value};
+    as_property_info property = {
+        .model = NULL,
+        .model_ce = function->common.scope,
+        .property = NULL,
+        .type = arg_info != NULL ? &arg_info->type : NULL,
+        .sensitive = arg_info != NULL && parameter_is_sensitive(function, index),
+        .configs = configs,
+    };
+
+    bool provided = false;
+    for (uint32_t i = 0; i < count; i++) {
+        if (!constraints[i].dependency) {
+            continue;
+        }
+        if (!as_resolve_dependency_constraint(&constraints[i].instance, &field, &property, value)) {
+            as_free_constraints(constraints, count);
+            return false;
+        }
+        provided = true;
+    }
+
+    if (Z_TYPE_P(value) == IS_UNDEF) {
+        as_free_constraints(constraints, count);
+        return true;
+    }
+
+    if (provided && dependency_provided != NULL) {
+        *dependency_provided = true;
+    }
+
+    if (!provided && target_has_user_arg_info(function)) {
+        transform_parameter_value(value, &function->common.arg_info[index], configs);
+    }
+
+    if (!validate_parameter_type(function, index, field_name, value, configs)) {
+        as_free_constraints(constraints, count);
+        return false;
+    }
+
+    if (count == 0) {
+        as_free_constraints(constraints, count);
+        return true;
+    }
+
+    zval errors;
+    array_init(&errors);
+    bool valid = true;
+
+    for (uint32_t i = 0; i < count; i++) {
+        if (constraints[i].validate == NULL) {
+            continue;
+        }
+        if (!constraints[i].validate(&constraints[i].instance, &field, &property, &errors)) {
+            valid = false;
+        }
+        if (UNEXPECTED(EG(exception) != NULL)) {
+            as_free_constraints(constraints, count);
+            zval_ptr_dtor(&errors);
+            return false;
+        }
+    }
+
+    as_free_constraints(constraints, count);
+    if (valid) {
+        zval_ptr_dtor(&errors);
+        return true;
+    }
+
+    as_throw_validation_exception(&errors);
+    zval_ptr_dtor(&errors);
     return false;
 }
 
@@ -969,6 +1113,31 @@ static as_model_argument_result model_argument(
         }
     }
 
+    if (parameter_has_dependency(function, index)) {
+        zval provided;
+        ZVAL_UNDEF(&provided);
+        bool dependency_provided = false;
+
+        if (!validate_dependency_parameter(function, index, field_name, &provided, configs, &dependency_provided)) {
+            if (Z_TYPE(provided) != IS_UNDEF) {
+                zval_ptr_dtor(&provided);
+            }
+            if (has_dependency) {
+                zval_ptr_dtor(&dependency);
+            }
+            return AS_MODEL_ARGUMENT_FAILED;
+        }
+
+        if (dependency_provided) {
+            arguments_push(arguments, &provided, raw_name, raw_name_len);
+            zval_ptr_dtor(&provided);
+            if (has_dependency) {
+                zval_ptr_dtor(&dependency);
+            }
+            return AS_MODEL_ARGUMENT_PUSHED;
+        }
+    }
+
     if (raw == NULL && (union_arm || index >= function->common.required_num_args)) {
         // A declared default fills the parameter, and a union arm leaves the
         // missing payload to the generic parameter path
@@ -1242,6 +1411,32 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         if (UNEXPECTED(EG(exception) != NULL)) {
             result = false;
             break;
+        }
+
+        if (parameter_has_dependency(function, i)) {
+            zval provided;
+            ZVAL_UNDEF(&provided);
+            bool dependency_provided = false;
+
+            if (!validate_dependency_parameter(function, i, field_name, &provided, configs, &dependency_provided)) {
+                if (Z_TYPE(provided) != IS_UNDEF) {
+                    zval_ptr_dtor(&provided);
+                }
+                result = false;
+                break;
+            }
+
+            if (dependency_provided) {
+                if (hint.unsatisfiable && Z_TYPE(provided) != IS_NULL) {
+                    zval_ptr_dtor(&provided);
+                    result = report_missing_class_error(function, i, field_name, &hint.missing, raw_name, callable_name);
+                    break;
+                }
+
+                arguments_push(arguments, &provided, raw_name, raw_name_len);
+                zval_ptr_dtor(&provided);
+                continue;
+            }
         }
 
         // A declared default fills the parameter, and the gap widens
