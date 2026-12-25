@@ -17,6 +17,8 @@
 #include "constraints/as_starts_with.h"
 #include "constraints/as_url.h"
 #include "../as_call_configs.h"
+#include "../as_depends.h"
+#include "../as_globals.h"
 #include "../as_model_configs.h"
 #include "../helpers/as_error_messages.h"
 #include "Zend/zend_API.h"
@@ -101,10 +103,10 @@ static void add_invalid_custom_error_message(zval *constraint, as_field *field, 
 
 /*
  * Userland constraint validation: the interface contract guarantees the
- * validate() and message() methods, with the engine enforcing their
- * signatures since PHP classes cannot implement an interface without
- * them. Exceptions thrown by resolve(), validate() or message() propagate to
- * the caller of validate() like model hook errors.
+ * validate() and message() methods. Dependency marks a constraint whose
+ * resolve() callable is invoked with the same dependency resolution as a
+ * factory. Exceptions thrown by resolve(), validate() or message() propagate
+ * to the caller of validate() like model hook errors.
  */
 bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)
 {
@@ -123,11 +125,16 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
     zval *value = field->value;
 
     if (instanceof_function(ce, AS_Fields_Dependency_ce)) {
-        zend_function *resolve = zend_hash_str_find_ptr(&ce->function_table, "resolve", sizeof("resolve") - 1);
-        ZEND_ASSERT(resolve != NULL);
+        zval callable;
+        array_init_size(&callable, 2);
+        Z_ADDREF_P(constraint);
+        add_next_index_zval(&callable, constraint);
+        add_next_index_stringl(&callable, "resolve", sizeof("resolve") - 1);
 
-        zend_call_known_instance_method_with_1_params(resolve, Z_OBJ_P(constraint), &resolved_value, field->value);
-        if (UNEXPECTED(EG(exception) != NULL)) {
+        const bool resolved = as_dependency_build(&callable, AS_G(dependencies), "constraint", field->name, &resolved_value);
+        zval_ptr_dtor(&callable);
+
+        if (!resolved) {
             if (Z_TYPE(resolved_value) != IS_UNDEF) {
                 zval_ptr_dtor(&resolved_value);
             }

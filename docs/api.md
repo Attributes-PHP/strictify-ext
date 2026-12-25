@@ -242,12 +242,6 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 - Attribute: no
 
-**Methods**
-
-| Method |
-| ------ |
-| `public function resolve(mixed ...$args): mixed` |
-
 ### `Attributes\Strictify\Fields\Dict` — readonly class implements Field
 
 - Attribute: yes

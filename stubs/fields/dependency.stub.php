@@ -2,7 +2,12 @@
 /** @generate-class-entries */
 
 namespace Attributes\Strictify\Fields {
-   interface Dependency {
-      public function resolve(mixed ...$args): mixed;
-   }
+   /**
+    * Marker for constraints that resolve their validation value through resolve().
+    *
+    * Implementations must provide a public resolve() method returning mixed. Its
+    * signature is intentionally not declared so required typed dependency
+    * parameters remain valid.
+    */
+   interface Dependency {}
 }
