@@ -238,6 +238,16 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public function validate(mixed $value): bool` |
 | `public function message(): string` |
 
+### `Attributes\Strictify\Fields\Dependency` — interface
+
+- Attribute: no
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __invoke(): mixed` |
+
 ### `Attributes\Strictify\Fields\Dict` — readonly class implements Field
 
 - Attribute: yes

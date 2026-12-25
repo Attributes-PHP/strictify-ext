@@ -1,6 +1,7 @@
 #include "as_constraint.h"
 #include "as_base_constraint.h"
 #include "as_config_aware_constraint.h"
+#include "as_dependency.h"
 #include "as_field.h"
 #include "as_union.h"
 #include "constraints/as_arg_rule_helpers.h"
@@ -117,13 +118,35 @@ bool as_validate_userland_constraint(zval *constraint, as_field *field, as_prope
     zend_function *validate = zend_hash_str_find_ptr(&ce->function_table, "validate", sizeof("validate") - 1);
     ZEND_ASSERT(validate != NULL);
 
+    zval dependency_value;
+    ZVAL_UNDEF(&dependency_value);
+    zval *value = field->value;
+
+    if (instanceof_function(ce, AS_Fields_Dependency_ce)) {
+        zend_function *invoke = zend_hash_str_find_ptr(&ce->function_table, "__invoke", sizeof("__invoke") - 1);
+        ZEND_ASSERT(invoke != NULL);
+
+        zend_call_known_instance_method_with_0_params(invoke, Z_OBJ_P(constraint), &dependency_value);
+        if (UNEXPECTED(EG(exception) != NULL)) {
+            if (Z_TYPE(dependency_value) != IS_UNDEF) {
+                zval_ptr_dtor(&dependency_value);
+            }
+            return false;
+        }
+
+        value = &dependency_value;
+    }
+
     zval result;
     ZVAL_UNDEF(&result);
-    zend_call_known_instance_method_with_1_params(validate, Z_OBJ_P(constraint), &result, field->value);
+    zend_call_known_instance_method_with_1_params(validate, Z_OBJ_P(constraint), &result, value);
 
     const bool valid = Z_TYPE(result) == IS_TRUE;
     if (Z_TYPE(result) != IS_UNDEF) {
         zval_ptr_dtor(&result);
+    }
+    if (Z_TYPE(dependency_value) != IS_UNDEF) {
+        zval_ptr_dtor(&dependency_value);
     }
 
     if (EG(exception) != NULL) {

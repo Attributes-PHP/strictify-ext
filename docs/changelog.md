@@ -11,6 +11,16 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `Attributes\Strictify\Fields\Dependency` lets a custom constraint retrieve the value passed to `validate()`. Implement it alongside `Constraint`; the engine calls `__invoke(): mixed` and validates its return value instead of the field value.
+
+  ```php
+  final class ResolvedValue implements Constraint, Dependency {
+      public function __invoke(): mixed { return 'resolved'; }
+      public function validate(mixed $value): bool { return $value === 'resolved'; }
+      public function message(): string { return 'Invalid resolved value'; }
+  }
+  ```
+
 - `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which falls through to the next level. A `#[CallConfigs(strict:)]` of the callable always wins, so the argument only applies when the attribute leaves `strict` null or is absent. A `call()` nested in the run does not inherit the mode: it resolves its own, from its `$strict` argument, the `#[CallConfigs(strict:)]` of its callable and the `strict_types` of the file that writes it. Model parameters keep their own `#[ModelConfigs]` either way.
 
   ```php
