@@ -45,6 +45,7 @@ typedef struct {
     zval instance; // owned constraint object, constructed via its C constructor
     as_constraint_validator_t validate;
     uint32_t accepted_mask;
+    bool dependency;
 } as_compiled_constraint;
 
 typedef enum {

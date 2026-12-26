@@ -5,6 +5,7 @@
 #include "as_exception.h"
 #include "as_validate_function.h"
 #include "fields/as_constraint.h"
+#include "fields/as_dependency.h"
 #include "fields/constraints/as_alpha_dash.h"
 #include "fields/constraints/as_ascii.h"
 #include "fields/constraints/as_between.h"
@@ -513,26 +514,26 @@ bool as_compile_constraints(HashTable *attributes, zend_class_entry *scope, zend
         as_constraint_validator_t validate;
         as_constraint_accepts accepts = AS_ACCEPTS_ANY;
         zend_class_entry *ce;
+        bool dependency = false;
 
         if (entry != NULL) {
             ce = *entry->ce;
             validate = entry->validate;
             accepts = entry->accepts;
         } else {
-            /*
-             * Userland constraint: any attribute class implementing the
-             * Constraint interface. Unresolvable classes and classes not
-             * implementing the interface are skipped, exactly like any
-             * other attribute the engine does not know (doc attributes,
-             * typos): the lookup only runs once per compile.
-             */
             zend_class_entry *userland_ce = zend_lookup_class(attribute->name);
-            if (userland_ce == NULL || !instanceof_function(userland_ce, AS_Fields_Constraint_ce)) {
+            if (userland_ce == NULL) {
+                continue;
+            }
+
+            const bool constraint = instanceof_function(userland_ce, AS_Fields_Constraint_ce);
+            dependency = instanceof_function(userland_ce, AS_Fields_Dependency_ce);
+            if (!constraint && !dependency) {
                 continue;
             }
 
             ce = userland_ce;
-            validate = as_validate_userland_constraint;
+            validate = constraint ? as_validate_userland_constraint : NULL;
         }
 
         if (count == capacity) {
@@ -568,6 +569,7 @@ bool as_compile_constraints(HashTable *attributes, zend_class_entry *scope, zend
 
         constraints[count].validate = validate;
         constraints[count].accepted_mask = as_accepted_value_mask(accepts, &constraints[count].instance);
+        constraints[count].dependency = dependency;
         count++;
     }
     ZEND_HASH_FOREACH_END();
@@ -1333,28 +1335,38 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
             }
         }
 
+        as_property_info property_info = {
+            .model = model,
+            .model_ce = cf->declaring_ce,
+            .property = cf->prop,
+        };
+
+        /* The payload always wins: a dependency attribute provides the value
+         * only when the payload omits the key, exactly like a definition. */
+        for (uint32_t c = 0; c < cf->constraints_count; c++) {
+            as_compiled_constraint *compiled = &cf->constraints[c];
+            if (!compiled->dependency || (found != NULL && Z_TYPE_P(found) != IS_UNDEF)) {
+                continue;
+            }
+
+            if (!as_resolve_dependency_constraint(&compiled->instance, &field, &property_info, &resolved)) {
+                release_owned_value(&resolved);
+                return false;
+            }
+            from_container = true;
+        }
+
         if (field.value == NULL || Z_TYPE_P(field.value) == IS_UNDEF) {
             if (cf->has_default) {
                 continue;
             }
 
-            as_property_info property_info = {
-                .model = model,
-                .model_ce = cf->declaring_ce,
-                .property = cf->prop,
-            };
             as_add_field_error_with_prefix(AS_ERROR_REQUIRED, &field, &property_info, errors);
             if (properties->stop_first_error) {
                 return false;
             }
             continue;
         }
-
-        as_property_info property_info = {
-            .model = model,
-            .model_ce = cf->declaring_ce,
-            .property = cf->prop,
-        };
 
         // String normalizations run before the type check, so constraints
         // and the written property see the normalized value. A value the
@@ -1388,6 +1400,9 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
 
             for (uint32_t c = 0; c < cf->constraints_count; c++) {
                 as_compiled_constraint *compiled = &cf->constraints[c];
+                if (compiled->validate == NULL) {
+                    continue;
+                }
                 if (!compiled->validate(&compiled->instance, &field, &property_info, errors)) {
                     constraints_valid = false;
                     if (properties->stop_first_error) {

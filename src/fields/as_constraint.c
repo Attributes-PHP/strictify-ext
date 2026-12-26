@@ -1,6 +1,7 @@
 #include "as_constraint.h"
 #include "as_base_constraint.h"
 #include "as_config_aware_constraint.h"
+#include "as_dependency.h"
 #include "as_field.h"
 #include "as_union.h"
 #include "constraints/as_arg_rule_helpers.h"
@@ -16,6 +17,8 @@
 #include "constraints/as_starts_with.h"
 #include "constraints/as_url.h"
 #include "../as_call_configs.h"
+#include "../as_depends.h"
+#include "../as_globals.h"
 #include "../as_model_configs.h"
 #include "../helpers/as_error_messages.h"
 #include "Zend/zend_API.h"
@@ -98,20 +101,67 @@ static void add_invalid_custom_error_message(zval *constraint, as_field *field, 
     zend_string_release(rendered);
 }
 
-/*
- * Userland constraint validation: the interface contract guarantees the
- * validate() and message() methods, with the engine enforcing their
- * signatures since PHP classes cannot implement an interface without
- * them. Exceptions thrown by either method propagate to the caller of
- * validate() like model hook errors.
- */
-bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)
+bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_property_info *property, zval *value)
 {
     zend_class_entry *ce = Z_OBJCE_P(constraint);
 
     as_set_configs_if_aware(constraint, property);
     if (UNEXPECTED(EG(exception) != NULL)) {
         return false;
+    }
+
+    zend_function *set_field_name = zend_hash_str_find_ptr(&ce->function_table, "setfieldname", sizeof("setfieldname") - 1);
+    ZEND_ASSERT(set_field_name != NULL);
+
+    zval field_name;
+    if (field->name != NULL) {
+        ZVAL_STR_COPY(&field_name, field->name);
+    } else {
+        ZVAL_NULL(&field_name);
+    }
+
+    zend_call_known_instance_method_with_1_params(set_field_name, Z_OBJ_P(constraint), NULL, &field_name);
+    zval_ptr_dtor(&field_name);
+    if (UNEXPECTED(EG(exception) != NULL)) {
+        return false;
+    }
+
+    zval callable;
+    array_init_size(&callable, 2);
+    Z_ADDREF_P(constraint);
+    add_next_index_zval(&callable, constraint);
+    add_next_index_stringl(&callable, "resolve", sizeof("resolve") - 1);
+
+    zval resolved;
+    ZVAL_UNDEF(&resolved);
+    const bool built = as_dependency_build(&callable, AS_G(dependencies), "constraint", field->name, &resolved);
+    zval_ptr_dtor(&callable);
+
+    if (!built) {
+        if (Z_TYPE(resolved) != IS_UNDEF) {
+            zval_ptr_dtor(&resolved);
+        }
+        return false;
+    }
+
+    if (Z_TYPE_P(value) != IS_UNDEF) {
+        zval_ptr_dtor(value);
+    }
+    ZVAL_COPY_VALUE(value, &resolved);
+    field->value = value;
+
+    return true;
+}
+
+bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)
+{
+    zend_class_entry *ce = Z_OBJCE_P(constraint);
+
+    if (!instanceof_function(ce, AS_Fields_Dependency_ce)) {
+        as_set_configs_if_aware(constraint, property);
+        if (UNEXPECTED(EG(exception) != NULL)) {
+            return false;
+        }
     }
 
     zend_function *validate = zend_hash_str_find_ptr(&ce->function_table, "validate", sizeof("validate") - 1);

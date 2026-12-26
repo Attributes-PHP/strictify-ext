@@ -11,6 +11,25 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `Attributes\Strictify\Fields\Dependency` lets an attribute provide a field value. `Constraint` is optional.
+
+  ```php
+  final class ResolvedValue implements Dependency {
+      private string $fieldName;
+
+      public function setFieldName(string $fieldName): void { $this->fieldName = $fieldName; }
+      public function resolve(): mixed { return $this->fieldName; }
+  }
+
+  validate(['value' => 'payload'], $model); // payload wins, resolve() never runs
+  validate([], $model);                     // resolve() provides the value
+  ```
+
+- `Dependency` requires `setFieldName(string $fieldName): void`. The engine calls it before `resolve()` with the resolved alias or field name.
+- Implementations provide a public `resolve()` method returning `mixed`. Its signature is not declared, so required typed dependency parameters remain valid.
+- The engine calls `resolve()` like a callable factory. Parameters resolve from the active dependencies as-is unless they are marked `#[Depends]`. The method's `#[CallConfigs]` controls argument validation.
+- The payload always wins. `resolve()` runs only when the payload omits the key, exactly like a definition. The returned value still replaces the declared default. Native type validation runs on it. An attribute implementing both `Dependency` and `Constraint` runs `validate()` and `message()` against the field's value.
+
 - `call()` takes a `$strict` argument that sets the strictness of the scalar parameters of the callable for one run. It defaults to `null`, which falls through to the next level. A `#[CallConfigs(strict:)]` of the callable always wins, so the argument only applies when the attribute leaves `strict` null or is absent. A `call()` nested in the run does not inherit the mode: it resolves its own, from its `$strict` argument, the `#[CallConfigs(strict:)]` of its callable and the `strict_types` of the file that writes it. Model parameters keep their own `#[ModelConfigs]` either way.
 
   ```php
