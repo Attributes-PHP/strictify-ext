@@ -19,10 +19,11 @@ tasks:
   build:
     desc: Build the PHP extension
     cmds:
-      # phpize & ./configure only need to run if Makefiles don't exist yet.
+      # phpize & ./configure run if no Makefile exists yet or either config file
+      # is newer than it, so a changed source list is picked up.
       # Using standard "make" handles incremental C compilation efficiently.
       - |
-        if [ ! -f Makefile ]; then
+        if [ ! -f Makefile ] || [ config.m4 -nt Makefile ] || [ config.w32 -nt Makefile ]; then
           phpize && ./configure --enable-attributes-strictify
         fi
       - make
