@@ -106,7 +106,7 @@ All built-ins live in `Attributes\Strictify\Fields\Constraints` and may be decla
 | [`In`](#in) | membership | `(string\|int\|float\|bool ...$values)` | the value matches none of the declared values |
 | [`Contains`](#contains) | membership | `(string\|int\|float ...$values, at least one)` | an array is missing one of the declared values, or a string is missing one of them as a substring |
 | [`Size`](#size) | size | `(?int $min = null, ?int $max = null)` | the string length or array count is outside the inclusive bounds |
-| [`DateTime`](#datetime) | date/time | `(string $format = 'X-m-d\\TH:i:sP', DateTimeZone\|string\|null $timezone = null)` | the value does not parse in the declared format and timezone |
+| [`DateTime`](#datetime) | date/time | `(string $format = 'X-m-d\TH:i:sP', DateTimeZone\|string\|null $timezone = null)` | the value does not parse in the declared format and timezone |
 | [`Email`](#email) | format | `(?string\|array $domain = null)` | the string is not a valid email address, or its domain is not in the declared `$domain` list |
 | [`Url`](#url) | format | `(?string\|array $protocol = null, ?string\|array $domain = null)` | the string is not a URL with a scheme (`https://...`), or its scheme/host is not in the declared `$protocol`/`$domain` |
 | [`Domain`](#domain) | format | `()` | the string is not a valid domain name |
@@ -825,37 +825,6 @@ Unlike the built-ins, userland constraints may declare `Attribute::IS_REPEATABLE
 
 Attribute classes that do not exist or implement neither `Constraint` nor `Dependency` are ignored, exactly like any other attribute the validation engine does not know — a property can carry unrelated documentation attributes without affecting validation.
 
-### Dependency providers
-
-Implement `Attributes\Strictify\Fields\Dependency` on an attribute when it should provide the field value. `Constraint` is optional. `Dependency` enforces `setFieldName(string $fieldName): void`, which the engine calls before `resolve()` with the resolved alias or, when no alias exists, the property or parameter name.
-
-Implementations provide a public `resolve()` method returning `mixed`. Its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls it like a callable factory: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation.
-
-The returned value replaces the payload or default and runs through native type validation. An attribute implementing both `Dependency` and `Constraint` also runs `validate()` and `message()` against that value.
-
-```php
-<?php
-use Attributes\Strictify\Fields\Dependency;
-
-#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
-final class ResolvedValue implements Dependency
-{
-    private string $fieldName;
-
-    public function setFieldName(string $fieldName): void
-    {
-        $this->fieldName = $fieldName;
-    }
-
-    public function resolve(): mixed
-    {
-        return $this->fieldName;
-    }
-}
-```
-
-Exceptions thrown by `setFieldName()` or `resolve()` propagate like exceptions from `validate()` and `message()`.
-
 ### Config-aware constraints
 Implement `Attributes\Strictify\Fields\ConfigAwareConstraint` instead of `Constraint` to read the resolved configs of what the constraint is declared on. `setConfigs()` runs before `validate()` and `message()`, and it receives the [`ModelConfigs`](/model-configs/) of the model for a property and the [`CallConfigs`](/call-configs/) of the callable for a `call()` parameter:
 
@@ -889,3 +858,53 @@ final class Accepted implements ConfigAwareConstraint
 
 The parameter is typed `ModelConfigs|CallConfigs`, so an implementation that declares one of the two alone does not satisfy the interface.
 
+## Dependency providers
+
+Implement `Attributes\Strictify\Fields\Dependency` on an attribute when it should provide the field value. `Constraint` is optional. `Dependency` enforces `setFieldName(string $fieldName): void`, which the engine calls before `resolve()` with the resolved alias or, when no alias exists, the property or parameter name.
+
+Implementations provide a public `resolve()` method returning `mixed`. Its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls it like a callable factory: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation.
+
+The payload always wins. The attribute provides the value only when the payload omits the key, exactly like a definition, and it still replaces the declared default. The provided value runs through native type validation. An attribute implementing both `Dependency` and `Constraint` also runs `validate()` and `message()` against the field's value — the provided value, or the payload when the payload wins.
+
+```php
+<?php
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Dependency;
+
+use function Attributes\Strictify\validate;
+
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
+final class Defaults implements Dependency
+{
+    private string $fieldName;
+
+    public function setFieldName(string $fieldName): void
+    {
+        $this->fieldName = $fieldName;
+    }
+
+    public function resolve(): mixed
+    {
+        return ['role' => 'reader', 'status' => 'draft'][$this->fieldName];
+    }
+}
+
+class Product extends BaseModel
+{
+    #[Defaults]
+    public string $role;
+
+    #[Defaults]
+    public string $status;
+}
+
+$product = new Product();
+validate(['role' => 'admin'], $product);
+// role: 'admin' (payload wins), status: 'draft' (resolve())
+
+$product = new Product();
+validate([], $product);
+// role: 'reader', status: 'draft' — both provided by resolve()
+```
+
+Exceptions thrown by `setFieldName()` or `resolve()` propagate like exceptions from `validate()` and `message()`.

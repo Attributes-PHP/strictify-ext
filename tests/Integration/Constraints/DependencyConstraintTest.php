@@ -106,6 +106,20 @@ final class ThrowingDependencyValue implements Dependency
     }
 }
 
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
+final class ThrowingFieldNameDependency implements Dependency
+{
+    public function setFieldName(string $fieldName): void
+    {
+        throw new RuntimeException('field name failure');
+    }
+
+    public function resolve(): mixed
+    {
+        return 'resolved';
+    }
+}
+
 final class DependencyChildModel extends BaseModel
 {
     public string $name;
@@ -159,7 +173,7 @@ describe('Dependency constraints', function () {
             public mixed $value;
         };
 
-        validate(['model_alias' => 'payload'], $model);
+        validate([], $model);
 
         expect($model->value)->toBe('resolved')
             ->and(ResolvesConstraintValue::$resolutions)
@@ -182,7 +196,7 @@ describe('Dependency constraints', function () {
             public string $value;
         };
 
-        validate(['value' => 'payload'], $model);
+        validate([], $model);
 
         expect((new \ReflectionClass(ResolvesValue::class))->implementsInterface(Constraint::class))->toBeFalse()
             ->and($model->value)
@@ -223,14 +237,14 @@ describe('Dependency constraints', function () {
         $call = fn (#[ResolvesValue] DependencyChildModel $child): string => $child->name;
 
         expect(call($call, []))->toBe('provided')
-            ->and(call($call, ['child' => ['name' => 42]]))
-            ->toBe('provided');
+            ->and(call($call, ['child' => ['name' => 'from-payload']]))
+            ->toBe('from-payload');
     });
 
-    it('sets the resolved call alias and overrides the payload', function () {
+    it('sets the resolved call alias', function () {
         $result = call(
             fn (#[Alias('parameter_alias'), ResolvesValue] string $value): string => $value,
-            ['parameter_alias' => 'payload'],
+            [],
         );
 
         expect($result)->toBe('resolved')
@@ -248,7 +262,7 @@ describe('Dependency constraints', function () {
         };
 
         try {
-            validate(['value' => 'payload'], $model);
+            validate([], $model);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toHaveKey('value');
@@ -256,7 +270,7 @@ describe('Dependency constraints', function () {
 
         expect(fn () => call(
             fn (#[ResolvesValue] string $value): string => $value,
-            ['value' => 'payload'],
+            [],
         ))
             ->toThrow(ValidationException::class);
     });
@@ -266,7 +280,7 @@ describe('Dependency constraints', function () {
 
         $result = call(
             fn (#[Alias('constraint_alias'), ResolvesDependencyArguments] mixed $value): mixed => $value,
-            ['constraint_alias' => 'payload'],
+            [],
             [
                 'factory' => $factory,
                 'count' => fn (): string => '42',
@@ -290,7 +304,7 @@ describe('Dependency constraints', function () {
         };
 
         try {
-            validate(['value' => 'payload'], $model);
+            validate([], $model);
             expect(false)->toBeTrue('expected a ValidationException');
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe(['value' => ['Invalid resolved value']]);
@@ -307,7 +321,53 @@ describe('Dependency constraints', function () {
             public string $value;
         };
 
-        expect(fn () => validate(['value' => 'payload'], $model))
+        expect(fn () => validate([], $model))
             ->toThrow(RuntimeException::class, 'dependency resolution failure');
+    });
+
+    it('lets the payload win over a dependency attribute on a model property', function () {
+        $model = new class extends BaseModel {
+            #[ResolvesValue]
+            public string $value;
+        };
+
+        validate(['value' => 'payload'], $model);
+
+        expect($model->value)->toBe('payload')
+            ->and(ResolvesValue::$calls)
+            ->toBeEmpty()
+            ->and(ResolvesValue::$fieldName)
+            ->toBeNull();
+    });
+
+    it('lets the payload win over a dependency attribute on a call parameter', function () {
+        $result = call(
+            fn (#[Alias('parameter_alias'), ResolvesValue] string $value): string => $value,
+            ['parameter_alias' => 'payload'],
+        );
+
+        expect($result)->toBe('payload')->and(ResolvesValue::$calls)->toBeEmpty();
+    });
+
+    it('runs the constraint half against the payload when the payload wins', function () {
+        $model = new class extends BaseModel {
+            #[ResolvesConstraintValue]
+            public string $value;
+        };
+
+        expect(fn () => validate(['value' => 'payload'], $model))
+            ->toThrow(ValidationException::class);
+
+        expect(ResolvesConstraintValue::$calls)->toBe([['validate', 'payload']]);
+    });
+
+    it('propagates exceptions thrown by setFieldName()', function () {
+        $model = new class extends BaseModel {
+            #[ThrowingFieldNameDependency]
+            public string $value;
+        };
+
+        expect(fn () => validate([], $model))
+            ->toThrow(RuntimeException::class, 'field name failure');
     });
 });

@@ -1341,9 +1341,11 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
             .property = cf->prop,
         };
 
+        /* The payload always wins: a dependency attribute provides the value
+         * only when the payload omits the key, exactly like a definition. */
         for (uint32_t c = 0; c < cf->constraints_count; c++) {
             as_compiled_constraint *compiled = &cf->constraints[c];
-            if (!compiled->dependency) {
+            if (!compiled->dependency || (found != NULL && Z_TYPE_P(found) != IS_UNDEF)) {
                 continue;
             }
 

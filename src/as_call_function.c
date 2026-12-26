@@ -61,9 +61,9 @@ typedef struct {
 
 static bool target_has_user_arg_info(const zend_function *function);
 static bool parameter_is_sensitive(const zend_function *function, uint32_t index);
-static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs);
+static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool from_payload);
 static bool parameter_has_dependency(zend_function *function, uint32_t index);
-static bool validate_dependency_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool *dependency_provided);
+static bool validate_dependency_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool from_payload, bool *dependency_provided);
 static bool validate_parameter_type(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs);
 static zend_string *parameter_field_name(const zend_function *function, uint32_t index, zend_string *name, char alias_generator, zval *aliases);
 static void hint_init(as_parameter_hint *hint);
@@ -240,10 +240,10 @@ static bool parameter_has_dependency(zend_function *function, uint32_t index)
  * compiled per-parameter plan to own them; upgrade to a per-function cache if
  * constrained parameters ever show up in a hot call() path.
  */
-static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs)
+static bool validate_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool from_payload)
 {
     if (parameter_has_dependency(function, index)) {
-        return validate_dependency_parameter(function, index, field_name, value, configs, NULL);
+        return validate_dependency_parameter(function, index, field_name, value, configs, from_payload, NULL);
     }
 
     if (target_has_user_arg_info(function)) {
@@ -338,7 +338,7 @@ static bool validate_parameter(zend_function *function, uint32_t index, zend_str
     return false;
 }
 
-static bool validate_dependency_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool *dependency_provided)
+static bool validate_dependency_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *value, const as_model_configs_properties *configs, bool from_payload, bool *dependency_provided)
 {
     if (dependency_provided != NULL) {
         *dependency_provided = false;
@@ -388,8 +388,10 @@ static bool validate_dependency_parameter(zend_function *function, uint32_t inde
     };
 
     bool provided = false;
+    /* The payload always wins: a dependency attribute resolves only when
+     * the payload omits the key, exactly like a definition. */
     for (uint32_t i = 0; i < count; i++) {
-        if (!constraints[i].dependency) {
+        if (!constraints[i].dependency || from_payload) {
             continue;
         }
         if (!as_resolve_dependency_constraint(&constraints[i].instance, &field, &property, value)) {
@@ -460,11 +462,11 @@ static bool validate_dependency_parameter(zend_function *function, uint32_t inde
  * Returns false with a pending exception, having released the copy. The caller
  * owns $value on success and must release it.
  */
-static bool validate_borrowed_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *source, const as_model_configs_properties *configs, zval *value)
+static bool validate_borrowed_parameter(zend_function *function, uint32_t index, zend_string *field_name, zval *source, const as_model_configs_properties *configs, zval *value, bool from_payload)
 {
     ZVAL_COPY(value, source);
 
-    if (!validate_parameter(function, index, field_name, value, configs)) {
+    if (!validate_parameter(function, index, field_name, value, configs, from_payload)) {
         zval_ptr_dtor(value);
         return false;
     }
@@ -1113,12 +1115,14 @@ static as_model_argument_result model_argument(
         }
     }
 
-    if (parameter_has_dependency(function, index)) {
+    /* The payload always wins: the attribute resolves only when the payload
+     * omits the key. */
+    if (parameter_has_dependency(function, index) && (raw == NULL || has_dependency)) {
         zval provided;
         ZVAL_UNDEF(&provided);
         bool dependency_provided = false;
 
-        if (!validate_dependency_parameter(function, index, field_name, &provided, configs, &dependency_provided)) {
+        if (!validate_dependency_parameter(function, index, field_name, &provided, configs, false, &dependency_provided)) {
             if (Z_TYPE(provided) != IS_UNDEF) {
                 zval_ptr_dtor(&provided);
             }
@@ -1148,7 +1152,7 @@ static as_model_argument_result model_argument(
         // An already built model is passed through as it is
         zval passed;
 
-        if (!validate_borrowed_parameter(function, index, field_name, raw, configs, &passed)) {
+        if (!validate_borrowed_parameter(function, index, field_name, raw, configs, &passed, !has_dependency)) {
             if (has_dependency) {
                 zval_ptr_dtor(&dependency);
             }
@@ -1171,7 +1175,7 @@ static as_model_argument_result model_argument(
         // or the null arm of a nullable hint
         zval passed;
 
-        if (!validate_borrowed_parameter(function, index, field_name, raw, configs, &passed)) {
+        if (!validate_borrowed_parameter(function, index, field_name, raw, configs, &passed, !has_dependency)) {
             if (has_dependency) {
                 zval_ptr_dtor(&dependency);
             }
@@ -1227,7 +1231,7 @@ static as_model_argument_result model_argument(
         return AS_MODEL_ARGUMENT_FAILED;
     }
 
-    if (!validate_parameter(function, index, field_name, &model, configs)) {
+    if (!validate_parameter(function, index, field_name, &model, configs, !has_dependency)) {
         zval_ptr_dtor(&model);
         return AS_MODEL_ARGUMENT_FAILED;
     }
@@ -1378,7 +1382,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
 
             zval candidate;
 
-            if (!validate_borrowed_parameter(function, i, field_name, value, configs, &candidate)) {
+            if (!validate_borrowed_parameter(function, i, field_name, value, configs, &candidate, true)) {
                 result = false;
                 break;
             }
@@ -1397,7 +1401,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
-            if (!validate_parameter(function, i, field_name, &resolved, configs)) {
+            if (!validate_parameter(function, i, field_name, &resolved, configs, false)) {
                 zval_ptr_dtor(&resolved);
                 result = false;
                 break;
@@ -1418,7 +1422,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
             ZVAL_UNDEF(&provided);
             bool dependency_provided = false;
 
-            if (!validate_dependency_parameter(function, i, field_name, &provided, configs, &dependency_provided)) {
+            if (!validate_dependency_parameter(function, i, field_name, &provided, configs, false, &dependency_provided)) {
                 if (Z_TYPE(provided) != IS_UNDEF) {
                     zval_ptr_dtor(&provided);
                 }
@@ -1455,7 +1459,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
         while (result && (leftover = params_next_positional(&params)) != NULL) {
             zval candidate;
 
-            if (!validate_borrowed_parameter(function, variadic_index, variadic_field_name, leftover, configs, &candidate)) {
+            if (!validate_borrowed_parameter(function, variadic_index, variadic_field_name, leftover, configs, &candidate, true)) {
                 result = false;
                 break;
             }
@@ -1487,7 +1491,7 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 as_dependency_release(&dependency);
             }
 
-            if (!validate_parameter(function, variadic_index, variadic_field_name, &resolved, configs)) {
+            if (!validate_parameter(function, variadic_index, variadic_field_name, &resolved, configs, false)) {
                 zval_ptr_dtor(&resolved);
                 as_dependency_release(&dependency);
                 result = false;
