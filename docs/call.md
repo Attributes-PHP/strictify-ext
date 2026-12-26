@@ -187,7 +187,7 @@ call('registerUser', ['name' => 'Andre'], ['id' => fn (): int => 20]); // $id = 
 call('subscribe', ['email' => 'a@b.c'], ['notifier' => fn (): int => 20]); // $notifier = the Closure
 ```
 
-A userland attribute class marks the same points by implementing `DependsMarker`. The interface declares the constructor, so the engine rejects an incompatible marker when the class is declared, and the flag is read from the first positional argument or the one named `useCache`, exactly as on `#[Depends]` itself:
+A userland attribute class marks a parameter or a property the way `#[Depends]` does, by implementing `DependsMarker`. The interface declares the constructor, so the engine rejects an incompatible marker when the class is declared. The flag is read from the first positional argument or the one named `useCache`, as on `#[Depends]` itself:
 
 ```php
 <?php
