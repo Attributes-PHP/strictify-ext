@@ -37,7 +37,7 @@ nav = [
 ]
 
 [project.theme]
-logo = "assets/images/strictify-ext-logo-black.png"
+logo = "assets/images/strictify-ext-logo-white.png"
 features = [
   "navigation.tracking",
   "navigation.top",
