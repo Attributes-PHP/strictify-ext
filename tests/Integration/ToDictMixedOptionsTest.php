@@ -124,7 +124,7 @@ it('composes includeUnset with includeNoSerialize', function () {
         public string $city = 'unknown';
 
         #[NoSerialize]
-        public string $internal = 'secret';
+        public string $internal = 'value';
     };
 
     validate(['name' => 'John', 'internal' => 'value'], $model);
@@ -150,7 +150,7 @@ it('composes includeUnset with includeSensitive', function () {
         public string $city = 'unknown';
 
         #[Sensitive]
-        public string $password = 'changeme';
+        public string $password;
     };
 
     validate(['name' => 'John', 'password' => $secret], $model);
@@ -178,10 +178,10 @@ it('composes all six toDict options together', function () {
 
         #[Alias('secret_value')]
         #[Sensitive]
-        public string $password = 'changeme';
+        public string $password;
 
         #[NoSerialize]
-        public string $internal = 'secret';
+        public string $internal = 'value';
 
         public ?string $nickname = null;
     };

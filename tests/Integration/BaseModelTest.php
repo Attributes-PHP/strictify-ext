@@ -261,7 +261,7 @@ describe('toDict includeUnset', function () {
 
         validate([], $model);
 
-        expect($model->toDict(includeUnset: false))->toBe([]);
+        expect($model->toDict(includeUnset: false))->toBeEmpty();
     });
 
     it('includeUnset: false combined with includeNulls: false', function () {
@@ -297,7 +297,7 @@ describe('toDict includeUnset', function () {
 
         $model->name = 'John';
 
-        expect($model->toDict(includeUnset: false))->toBe([]);
+        expect($model->toDict(includeUnset: false))->toBeEmpty();
     });
 
     it('keeps required properties set directly, since they have no default to filter', function () {
