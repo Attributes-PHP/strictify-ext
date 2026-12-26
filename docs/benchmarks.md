@@ -50,8 +50,6 @@ How the numbers were taken: PHPBench means per validation call over 5 iterations
 
 Against the pure-PHP library the extension is on average **~47x faster** (geomean; 20x–148x per scenario). Against the **fastest** framework per scenario, Respect/Validation in all ten, it is on average **~16x faster** (geomean; 0.9x–225x). Against Symfony Validator, the second fastest, it is on average **~149x faster** (28x–1,969x). Against the slowest framework, Laravel, it is on average **~501x faster**, up to **8,288x** on the union scenario. The gap grows with payload size — nested lists and unions — because the pure-PHP implementations pay per-element interpreter overhead while Strictify walks the hash table in C.
 
-How the numbers were taken: PHPBench means per validation call over 5 iterations — what `task bench` prints — so the first iteration of each subject is cold and carries the one-off plan compilation. Strictify (ext) is the extension built from `main`; strictify (pure PHP) is [attributes-php/strictify](https://github.com/Attributes-PHP/strictify) `main`, measured in a separate process, because it redeclares the same API and cannot be autoloaded alongside the extension. Framework versions come from `composer install` on PHP 8.3: **symfony/validator 7.4.25**, **illuminate/validation 13.45.0** (Laravel), **respect/validation 2.5.0** (3.x requires PHP >= 8.5).
-
 One exception: on the *failing* constrained case Respect completes in 1.63µs against Strictify's 1.91µs. Its `validate()` returns `false` and stops; Strictify builds the error collection and renders message templates.
 
 ## Caveats
