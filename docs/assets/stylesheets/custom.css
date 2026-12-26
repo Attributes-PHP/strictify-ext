@@ -1,0 +1,6 @@
+/* Theme-aware navbar logo.
+   Light mode uses the black logo (set as theme.logo in zensical.toml).
+   Dark mode swaps to the white logo via the content property. */
+[data-md-color-scheme="slate"] .md-logo img {
+  content: url("../images/strictify-ext-logo-white.png");
+}
