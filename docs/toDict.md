@@ -14,7 +14,7 @@ namespace Attributes\Strictify;
 
 abstract class BaseModel
 {
-    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true, bool $includeNoSerialize = false): array {}
+    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true, bool $includeNoSerialize = false, bool $includeUnset = true): array {}
 }
 ```
 
@@ -40,6 +40,7 @@ By default the output is keyed by the raw PHP property names. Pass `useAlias: tr
 - Properties marked with `#[NoSerialize]` are omitted by default. Pass `includeNoSerialize: true` to serialize them; the flag propagates into nested models and arrays.
 - Uninitialized typed properties are omitted from the output.
 - `null` values are kept by default. Pass `includeNulls: false` to omit them, which reaches nested models. Null array elements are always kept, so a list never changes shape.
+- Properties the payload omitted during `validate()` (still holding their class default) are kept by default. Pass `includeUnset: false` to drop them, which reaches nested models. Dynamic properties from `extra: 'allow'` are always kept.
 - Any `$mode` other than `'json'` or `'php'` throws a `ValueError`.
 
 ```php
@@ -62,6 +63,9 @@ $user->toDict();
 // ['name' => 'John', 'nickname' => null, 'address' => ['street' => 'Main St']]
 
 $user->toDict(includeNulls: false);
+// ['name' => 'John', 'address' => ['street' => 'Main St']]
+
+$user->toDict(includeUnset: false);
 // ['name' => 'John', 'address' => ['street' => 'Main St']]
 ```
 
