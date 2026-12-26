@@ -14,7 +14,7 @@ namespace Attributes\Strictify;
 
 abstract class BaseModel
 {
-    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true): array {}
+    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true, bool $includeNoSerialize = false): array {}
 }
 ```
 
@@ -37,6 +37,7 @@ By default the output is keyed by the raw PHP property names. Pass `useAlias: tr
 - Enum values serialize to their own value in `'json'` mode (backing value for backed enums, case name for pure enums) and stay case objects in `'php'` mode.
 - Nested `BaseModel` properties are serialized recursively, with the same `$mode`.
 - Properties marked with [`#[Sensitive]`](/guides/sensitive-data/) are omitted from the output. Pass `includeSensitive: true` to `toDict()` to serialize their real values (the flag propagates into nested models and arrays). The key is the property name by default and the resolved alias with `useAlias: true`.
+- Properties marked with `#[NoSerialize]` are omitted by default. Pass `includeNoSerialize: true` to serialize them; the flag propagates into nested models and arrays.
 - Uninitialized typed properties are omitted from the output.
 - `null` values are kept by default. Pass `includeNulls: false` to omit them, which reaches nested models. Null array elements are always kept, so a list never changes shape.
 - Any `$mode` other than `'json'` or `'php'` throws a `ValueError`.
