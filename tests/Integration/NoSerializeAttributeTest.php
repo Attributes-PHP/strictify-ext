@@ -67,7 +67,8 @@ it('composes NoSerialize properties with aliases', function () {
 });
 
 it('propagates includeNoSerialize into nested models and arrays', function () {
-    $inner = validate(['token' => 'token', 'label' => 'visible'], new NoSerializeInnerModel);
+    $token = str_repeat('t', 8);
+    $inner = validate(['token' => $token, 'label' => 'visible'], new NoSerializeInnerModel);
     $model = new class extends BaseModel {
         public NoSerializeInnerModel $inner;
         public array $items;
@@ -80,8 +81,8 @@ it('propagates includeNoSerialize into nested models and arrays', function () {
         'items' => [['label' => 'visible']],
     ]);
     expect($model->toDict(includeNoSerialize: true))->toBe([
-        'inner' => ['token' => 'token', 'label' => 'visible'],
-        'items' => [['token' => 'token', 'label' => 'visible']],
+        'inner' => ['token' => $token, 'label' => 'visible'],
+        'items' => [['token' => $token, 'label' => 'visible']],
     ]);
 });
 
