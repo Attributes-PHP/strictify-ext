@@ -1433,7 +1433,9 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
         if (cf->prop->hooks != NULL) {
             if (cf->prop->offset != ZEND_VIRTUAL_PROPERTY_OFFSET) {
                 zend_update_property(ce, Z_OBJ_P(model), ZSTR_VAL(cf->prop->name), ZSTR_LEN(cf->prop->name), field.value);
-                as_base_model_mark_property_set(model, cf->prop);
+                if (cf->has_default) {
+                    as_base_model_mark_property_set(model, cf->prop);
+                }
                 release_owned_value(&resolved);
                 if (UNEXPECTED(EG(exception) != NULL)) {
                     return false;
@@ -1450,7 +1452,9 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
          * would bypass them and silently overwrite readonly state. */
         if (cf->prop->flags & ZEND_ACC_READONLY) {
             zend_update_property(ce, Z_OBJ_P(model), ZSTR_VAL(cf->prop->name), ZSTR_LEN(cf->prop->name), field.value);
-            as_base_model_mark_property_set(model, cf->prop);
+            if (cf->has_default) {
+                as_base_model_mark_property_set(model, cf->prop);
+            }
             release_owned_value(&resolved);
             if (UNEXPECTED(EG(exception) != NULL)) {
                 return false;
@@ -1464,7 +1468,9 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
         zval *property_slot = OBJ_PROP(Z_OBJ_P(model), cf->prop->offset);
         zval_ptr_dtor(property_slot);
         ZVAL_COPY(property_slot, field.value);
-        as_base_model_mark_property_set(model, cf->prop);
+        if (cf->has_default) {
+            as_base_model_mark_property_set(model, cf->prop);
+        }
         release_owned_value(&resolved);
     }
 
@@ -1868,9 +1874,12 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
             continue;
         }
 
-        // Properties the payload omitted (still holding their class default)
-        // are dropped unless include_unset is set
-        if (!include_unset && !as_base_model_is_property_set(model, cf->prop)) {
+        // Properties with a class default that the payload omitted (still
+        // holding that default) are dropped unless include_unset is set.
+        // Required properties need no check: validation fails when the payload
+        // omits them, so a hydrated model always has them set, and an
+        // unhydrated one is caught by the IS_UNDEF check below.
+        if (!include_unset && cf->has_default && !as_base_model_is_property_set(model, cf->prop)) {
             continue;
         }
 
