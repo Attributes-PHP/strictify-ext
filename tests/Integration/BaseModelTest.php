@@ -289,7 +289,7 @@ describe('toDict includeUnset', function () {
         expect($model->toDict(includeUnset: false, useAlias: true))->toBe(['user_name' => 'John']);
     });
 
-    it('treats properties set directly (not via validate) as unset', function () {
+    it('treats defaulted properties set directly (not via validate) as unset', function () {
         $model = new class extends BaseModel {
             public string $name = 'default';
             public int $age = 0;
@@ -298,6 +298,17 @@ describe('toDict includeUnset', function () {
         $model->name = 'John';
 
         expect($model->toDict(includeUnset: false))->toBe([]);
+    });
+
+    it('keeps required properties set directly, since they have no default to filter', function () {
+        $model = new class extends BaseModel {
+            public string $name;
+            public int $age = 0;
+        };
+
+        $model->name = 'John';
+
+        expect($model->toDict(includeUnset: false))->toBe(['name' => 'John']);
     });
 });
 

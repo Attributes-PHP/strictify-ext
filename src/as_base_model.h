@@ -7,12 +7,15 @@
 extern zend_class_entry *AS_BaseModel_ce;
 
 /*
- * BaseModel object carrying the set of properties explicitly written during
- * validation. toDict(includeUnset: false) skips properties that still hold
- * their class default because the payload omitted them.
+ * BaseModel object carrying the set of defaulted properties explicitly
+ * written during validation. toDict(includeUnset: false) skips properties
+ * that still hold their class default because the payload omitted them.
+ * Only properties with a default are tracked: a required property fails
+ * validation when the payload omits it, so a hydrated model always has it
+ * set and an unhydrated one is caught by the IS_UNDEF check in toDict.
  */
 typedef struct {
-    HashTable *set_properties; // property_info pointers written by validate(), NULL when none
+    HashTable *set_properties; // property_info pointers with defaults written by validate(), NULL when none
     zend_object std;
 } as_base_model_object;
 
