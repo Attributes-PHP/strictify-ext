@@ -85,18 +85,18 @@ Null elements of an array are always kept, so a list never changes shape.
 
 ## Skipped properties
 
-Mark a property with `#[SkipSerialize]` to omit it from `toDict()` by default. Pass `includeSkipped: false` to include skipped properties, including properties of nested models and models inside arrays:
+Mark a property with `#[NoSerialize]` to omit it from `toDict()` by default. Pass `includeNoSerialize: true` to include marked properties, including properties of nested models and models inside arrays:
 
 ```php
 <?php
 // doctest: run
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Fields\SkipSerialize;
+use Attributes\Strictify\Fields\NoSerialize;
 
 class User extends BaseModel
 {
     public string $name;
-    #[SkipSerialize]
+    #[NoSerialize]
     public string $internal;
 }
 
@@ -105,7 +105,7 @@ $user->name = 'John';
 $user->internal = 'value';
 
 print_r($user->toDict());                     // Array ( [name] => John )
-print_r($user->toDict(includeSkipped: false)); // Array ( [name] => John [internal] => value )
+print_r($user->toDict(includeNoSerialize: true)); // Array ( [name] => John [internal] => value )
 ```
 
 ## Value serialization

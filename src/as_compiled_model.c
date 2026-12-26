@@ -1039,13 +1039,13 @@ static bool compile_field(as_compiled_field *cf, as_compiled_model *plan)
     /*
      * #[Sensitive] marks the field: toDict() omits it unless includeSensitive
      * is passed, and the {value} error placeholder renders
-     * AS_SENSITIVE_VALUE_MASK instead of the raw value. #[SkipSerialize] marks a
-     * field for omission while includeSkipped is enabled. Presence-only
+     * AS_SENSITIVE_VALUE_MASK instead of the raw value. #[NoSerialize] marks a
+     * field for omission unless includeNoSerialize is enabled. Presence-only
      * checks, resolved once per field compile.
      */
     if (cf->prop->attributes != NULL) {
         cf->sensitive = zend_get_attribute_str(cf->prop->attributes, "attributes\\strictify\\fields\\sensitive", sizeof("attributes\\strictify\\fields\\sensitive") - 1) != NULL;
-        cf->skip_serialize = zend_get_attribute_str(cf->prop->attributes, "attributes\\strictify\\fields\\skipserialize", sizeof("attributes\\strictify\\fields\\skipserialize") - 1) != NULL;
+        cf->no_serialize = zend_get_attribute_str(cf->prop->attributes, "attributes\\strictify\\fields\\noserialize", sizeof("attributes\\strictify\\fields\\noserialize") - 1) != NULL;
     }
 
     // The plan owns one reference to a stable string
@@ -1500,13 +1500,13 @@ bool as_compiled_validate_model(zval *raw_data, zval *model, as_model_configs_pr
  * string and enums -> backing value (case name for pure enums), in php
  * mode both are copied as-is; BaseModel -> recursive dict, array -> recurse
  * into elements, else copy in php mode and convert to its json form
- * otherwise. include_sensitive, include_nulls, include_skipped, use_alias and mode propagate
+ * otherwise. include_sensitive, include_nulls, include_no_serialize, use_alias and mode propagate
  * into nested models and arrays. depth counts the recursion, so a cyclic
  * graph stops with MaxDepthException instead of exhausting the stack.
  */
-static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, uint32_t depth, zval *return_value);
-static void as_serialize_dynamic_properties(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, uint32_t depth, zval *result);
-static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, as_compiled_field *cf, uint32_t depth, zval *out);
+static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, uint32_t depth, zval *return_value);
+static void as_serialize_dynamic_properties(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, uint32_t depth, zval *result);
+static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, as_compiled_field *cf, uint32_t depth, zval *out);
 
 /*
  * Guards one level of the serialization walk. The limit is the one
@@ -1541,7 +1541,7 @@ static bool as_add_to_dict_value_error(const char *what)
  * protected property, which get_object_vars() from an unrelated scope does
  * not see either. Null properties follow include_nulls, like a model's.
  */
-static bool as_serialize_public_properties(zval *object, char generator, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, uint32_t depth, zval *out)
+static bool as_serialize_public_properties(zval *object, char generator, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, uint32_t depth, zval *out)
 {
     HashTable *properties = zend_std_get_properties(Z_OBJ_P(object));
 
@@ -1564,7 +1564,7 @@ static bool as_serialize_public_properties(zval *object, char generator, bool in
         }
 
         zval serialized;
-        if (!as_serialize_value(element, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, NULL, depth + 1, &serialized)) {
+        if (!as_serialize_value(element, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, NULL, depth + 1, &serialized)) {
             zval_ptr_dtor(out);
             return false;
         }
@@ -1690,7 +1690,7 @@ static bool as_serialize_datetime(zval *value, as_compiled_field *cf, zval *out)
     return true;
 }
 
-static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, as_compiled_field *cf, uint32_t depth, zval *out)
+static bool as_serialize_value(zval *value, char generator, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, as_compiled_field *cf, uint32_t depth, zval *out)
 {
     if (UNEXPECTED(as_serialization_too_deep(depth))) {
         return false;
@@ -1724,7 +1724,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
             return false;
         }
         char nested_generator = use_alias ? nested_props.alias_generator : false;
-        return as_model_to_dict_with_generator(value, nested_generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, depth + 1, out);
+        return as_model_to_dict_with_generator(value, nested_generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, depth + 1, out);
     }
 
     if (Z_TYPE_P(value) == IS_ARRAY) {
@@ -1737,7 +1737,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
             zval serialized;
             // The owning property travels along, so its #[DateTime] format
             // and timezone reach the dates of a list
-            if (!as_serialize_value(el, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, cf, depth + 1, &serialized)) {
+            if (!as_serialize_value(el, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, cf, depth + 1, &serialized)) {
                 zval_ptr_dtor(out);
                 return false;
             }
@@ -1783,7 +1783,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
                 zval_ptr_dtor(&serialized);
                 return false;
             }
-            const bool result = as_serialize_value(&serialized, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, NULL, depth + 1, out);
+            const bool result = as_serialize_value(&serialized, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, NULL, depth + 1, out);
             zval_ptr_dtor(&serialized);
             return result;
         }
@@ -1807,7 +1807,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
 
         // Any other object has no dict contract of its own: its public
         // properties are recursed so the result stays json-ready
-        return as_serialize_public_properties(value, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, depth, out);
+        return as_serialize_public_properties(value, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, depth, out);
     }
 
     ZVAL_COPY(out, value);
@@ -1828,7 +1828,7 @@ static bool as_serialize_value(zval *value, char generator, bool include_sensiti
  * their own name: they carry no #[Alias] and can never be #[Sensitive].
  * Arrays keep their null elements, so a list keeps its shape.
  */
-static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, uint32_t depth, zval *return_value)
+static bool as_model_to_dict_with_generator(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, uint32_t depth, zval *return_value)
 {
     zend_class_entry *ce = Z_OBJCE_P(model);
     as_class_plans *plans = get_class_plans(ce);
@@ -1864,7 +1864,7 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
             continue;
         }
 
-        if (cf->skip_serialize && include_skipped) {
+        if (cf->no_serialize && !include_no_serialize) {
             continue;
         }
 
@@ -1892,13 +1892,13 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
         }
 
         zval serialized;
-        if (!as_serialize_value(slot, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, cf, depth + 1, &serialized)) {
+        if (!as_serialize_value(slot, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, cf, depth + 1, &serialized)) {
             return false;
         }
         zend_hash_update(Z_ARRVAL_P(return_value), use_alias ? cf->name : cf->prop->name, &serialized);
     }
 
-    as_serialize_dynamic_properties(model, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, depth, return_value);
+    as_serialize_dynamic_properties(model, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, depth, return_value);
 
     return true;
 }
@@ -1909,7 +1909,7 @@ static bool as_model_to_dict_with_generator(zval *model, char generator, bool in
  * an aliased or sensitive one keeps the key it was emitted under or stays
  * omitted; a mangled key belongs to a private or protected property.
  */
-static void as_serialize_dynamic_properties(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, uint32_t depth, zval *result)
+static void as_serialize_dynamic_properties(zval *model, char generator, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, uint32_t depth, zval *result)
 {
     HashTable *properties = zend_std_get_properties(Z_OBJ_P(model));
 
@@ -1934,7 +1934,7 @@ static void as_serialize_dynamic_properties(zval *model, char generator, bool in
         }
 
         zval serialized;
-        if (!as_serialize_value(value, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, NULL, depth + 1, &serialized)) {
+        if (!as_serialize_value(value, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, NULL, depth + 1, &serialized)) {
             return;
         }
         zend_hash_update(Z_ARRVAL_P(result), key, &serialized);
@@ -1942,7 +1942,7 @@ static void as_serialize_dynamic_properties(zval *model, char generator, bool in
     ZEND_HASH_FOREACH_END();
 }
 
-bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool include_nulls, bool include_skipped, bool use_alias, bool mode_json, zval *return_value)
+bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool include_nulls, bool include_no_serialize, bool use_alias, bool mode_json, zval *return_value)
 {
     as_compiled_model *plan = as_get_root_compiled_model(model);
     if (UNEXPECTED(plan == NULL)) {
@@ -1950,5 +1950,5 @@ bool as_compiled_model_to_dict(zval *model, bool include_sensitive, bool include
     }
 
     char generator = use_alias ? plan->generator : false;
-    return as_model_to_dict_with_generator(model, generator, include_sensitive, include_nulls, include_skipped, use_alias, mode_json, 0, return_value);
+    return as_model_to_dict_with_generator(model, generator, include_sensitive, include_nulls, include_no_serialize, use_alias, mode_json, 0, return_value);
 }

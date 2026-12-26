@@ -11,11 +11,11 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `#[SkipSerialize]` omits a property from `toDict()` by default. The new fifth argument `includeSkipped` defaults to `true`, which applies the marker; pass `includeSkipped: false` to serialize skipped properties, including in nested models and arrays.
+- `#[NoSerialize]` omits a property from `toDict()` by default. The new fifth argument `includeNoSerialize` defaults to `false`. Pass `includeNoSerialize: true` to serialize marked properties, including in nested models and arrays.
 
   ```php
-  $user->toDict();                      // skipped properties are omitted
-  $user->toDict(includeSkipped: false); // skipped properties are included
+  $user->toDict();                     // marked properties are omitted
+  $user->toDict(includeNoSerialize: true); // marked properties are included
   ```
 
 - `Attributes\Strictify\Fields\Dependency` lets an attribute provide a field value. `Constraint` is optional.

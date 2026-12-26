@@ -33,7 +33,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `protected function beforeValidation(array $rawData, ModelConfigs $configs): array` |
 | `protected function afterValidation(array $rawData, ModelConfigs $configs): void` |
-| `public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true, bool $includeSkipped = true): array` |
+| `public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true, bool $includeNoSerialize = false): array` |
 
 ### `Attributes\Strictify\ModelConfigs` — abstract class
 
@@ -348,6 +348,10 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 - Attribute: no
 
+### `Attributes\Strictify\Fields\NoSerialize` — readonly class implements Field
+
+- Attribute: yes
+
 ### `Attributes\Strictify\Fields\Sensitive` — readonly class implements Field
 
 - Attribute: yes
@@ -370,10 +374,6 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(int|string|\Attributes\Strictify\Type|Sequence|Union|Intersection|Dict $of, bool $uniqueValues = false, bool $sequential = true, ?string $sorted = null)` |
-
-### `Attributes\Strictify\Fields\SkipSerialize` — readonly class implements Field
-
-- Attribute: yes
 
 ### `Attributes\Strictify\Fields\Union` — readonly class implements Field
 

@@ -3,5 +3,5 @@
 
 namespace Attributes\Strictify\Fields {
    #[\Attribute]
-   readonly class SkipSerialize implements Field {}
+   readonly class NoSerialize implements Field {}
 }
