@@ -10,6 +10,8 @@ use Attributes\Strictify\Fields\NoSerialize;
 use Attributes\Strictify\Fields\Sensitive;
 use DateTimeImmutable;
 
+use function Attributes\Strictify\validate;
+
 it('composes includeNulls with includeNoSerialize', function () {
     $model = new class extends BaseModel {
         public string $name = 'John';
@@ -109,6 +111,155 @@ class MixedOptionsInnerModel extends BaseModel
 {
     #[Alias('display_label')]
     public string $label = 'visible';
+
+    public ?string $note = null;
+
+    #[NoSerialize]
+    public ?string $internal = null;
+}
+
+it('composes includeUnset with includeNoSerialize', function () {
+    $model = new class extends BaseModel {
+        public string $name = 'default';
+        public string $city = 'unknown';
+
+        #[NoSerialize]
+        public string $internal = 'secret';
+    };
+
+    validate(['name' => 'John', 'internal' => 'value'], $model);
+
+    // name was in the payload, city kept its default, internal is NoSerialize
+    expect($model->toDict())->toBe(['name' => 'John', 'city' => 'unknown']);
+    expect($model->toDict(includeUnset: false))->toBe(['name' => 'John']);
+    expect($model->toDict(includeNoSerialize: true))->toBe([
+        'name' => 'John',
+        'city' => 'unknown',
+        'internal' => 'value',
+    ]);
+    expect($model->toDict(includeUnset: false, includeNoSerialize: true))->toBe([
+        'name' => 'John',
+        'internal' => 'value',
+    ]);
+});
+
+it('composes includeUnset with includeSensitive', function () {
+    $secret = str_repeat('x', 8);
+    $model = new class extends BaseModel {
+        public string $name = 'default';
+        public string $city = 'unknown';
+
+        #[Sensitive]
+        public string $password = 'changeme';
+    };
+
+    validate(['name' => 'John', 'password' => $secret], $model);
+
+    expect($model->toDict())->toBe(['name' => 'John', 'city' => 'unknown']);
+    expect($model->toDict(includeUnset: false))->toBe(['name' => 'John']);
+    expect($model->toDict(includeSensitive: true))->toBe([
+        'name' => 'John',
+        'city' => 'unknown',
+        'password' => $secret,
+    ]);
+    expect($model->toDict(includeUnset: false, includeSensitive: true))->toBe([
+        'name' => 'John',
+        'password' => $secret,
+    ]);
+});
+
+it('composes all six toDict options together', function () {
+    $secret = str_repeat('x', 8);
+    $model = new class extends BaseModel {
+        #[Alias('display_name')]
+        public string $name = 'default';
+
+        public string $city = 'unknown';
+
+        #[Alias('secret_value')]
+        #[Sensitive]
+        public string $password = 'changeme';
+
+        #[NoSerialize]
+        public string $internal = 'secret';
+
+        public ?string $nickname = null;
+    };
+
+    validate([
+        'display_name' => 'John',
+        'secret_value' => $secret,
+        'internal' => 'value',
+        'nickname' => null,
+    ], $model);
+
+    // Everything set except $city, which kept its default
+    expect($model->toDict(
+        includeSensitive: true,
+        useAlias: true,
+        mode: 'php',
+        includeNulls: false,
+        includeNoSerialize: true,
+        includeUnset: false,
+    ))->toBe([
+        'display_name' => 'John',
+        'secret_value' => $secret,
+        'internal' => 'value',
+    ]);
+
+    // Same but includeUnset: true brings back the defaulted $city
+    expect($model->toDict(
+        includeSensitive: true,
+        useAlias: true,
+        mode: 'php',
+        includeNulls: false,
+        includeNoSerialize: true,
+        includeUnset: true,
+    ))->toBe([
+        'display_name' => 'John',
+        'city' => 'unknown',
+        'secret_value' => $secret,
+        'internal' => 'value',
+    ]);
+
+    // Positional order: sensitive, useAlias, mode, includeNulls, includeNoSerialize, includeUnset
+    expect($model->toDict(true, true, 'php', false, true, false))->toBe([
+        'display_name' => 'John',
+        'secret_value' => $secret,
+        'internal' => 'value',
+    ]);
+});
+
+it('propagates includeUnset through nested models alongside other options', function () {
+    $model = new class extends BaseModel {
+        public MixedOptionsUnsetInner $inner;
+        public string $name = 'default';
+        public string $city = 'unknown';
+    };
+
+    validate(['inner' => ['display_label' => 'x'], 'name' => 'John'], $model);
+
+    // Inner: label was set (via its alias), note kept its null default, internal is NoSerialize
+    // Outer: name was set, city kept its default
+    expect($model->toDict(includeUnset: false))->toBe([
+        'inner' => ['label' => 'x'],
+        'name' => 'John',
+    ]);
+    expect($model->toDict(includeUnset: false, includeNulls: false, includeNoSerialize: true, useAlias: true))->toBe([
+        'inner' => ['display_label' => 'x'],
+        'name' => 'John',
+    ]);
+    expect($model->toDict(includeUnset: true, includeNoSerialize: true))->toBe([
+        'inner' => ['label' => 'x', 'note' => null, 'internal' => null],
+        'name' => 'John',
+        'city' => 'unknown',
+    ]);
+});
+
+class MixedOptionsUnsetInner extends BaseModel
+{
+    #[Alias('display_label')]
+    public string $label = 'default';
 
     public ?string $note = null;
 
