@@ -145,6 +145,18 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- **BC note:** `validate()` and `call()` no longer bypass PHP's readonly checks when writing model properties. A readonly property is initialized once, the way `unserialize()` hydrates, but a second write throws an `Error` instead of silently overwriting it.
+
+  ```php
+  class User extends BaseModel {
+      public readonly int $id;
+  }
+
+  $user = new User();
+  validate(['id' => 1], $user); // ok: initialized once
+  validate(['id' => 2], $user); // Error: Cannot modify readonly property User::$id
+  ```
+
 - **BC note:** the `cache` flag of `#[Depends]` is renamed `useCache`, and the readonly property with it. A marker written `#[Depends(cache: true)]` no longer reads the filed values. A positional `#[Depends(true)]` is unaffected.
 
   ```php

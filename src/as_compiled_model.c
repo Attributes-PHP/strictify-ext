@@ -1444,6 +1444,18 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
         }
 #endif
 
+        /* Readonly properties go through the standard write path so
+         * PHP's readonly checks run: the direct offset write below
+         * would bypass them and silently overwrite readonly state. */
+        if (cf->prop->flags & ZEND_ACC_READONLY) {
+            zend_update_property(ce, Z_OBJ_P(model), ZSTR_VAL(cf->prop->name), ZSTR_LEN(cf->prop->name), field.value);
+            release_owned_value(&resolved);
+            if (UNEXPECTED(EG(exception) != NULL)) {
+                return false;
+            }
+            continue;
+        }
+
         // Direct offset write: the value is already of the declared
         // type, so the property name lookup and the type
         // re-verification of zend_update_property() are redundant
