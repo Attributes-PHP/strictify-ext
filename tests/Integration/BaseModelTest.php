@@ -212,7 +212,7 @@ describe('toDict includeUnset', function () {
         expect($model->toDict(includeUnset: false))->toBe(['name' => 'John']);
     });
 
-    it('the fifth positional argument is includeUnset', function () {
+    it('the sixth positional argument is includeUnset', function () {
         $model = new class extends BaseModel {
             public string $name = 'default';
             public int $age = 0;
@@ -220,7 +220,7 @@ describe('toDict includeUnset', function () {
 
         validate(['name' => 'John'], $model);
 
-        expect($model->toDict(false, false, 'json', true, false))->toBe(['name' => 'John']);
+        expect($model->toDict(false, false, 'json', true, false, false))->toBe(['name' => 'John']);
     });
 
     it('propagates into nested models', function () {
