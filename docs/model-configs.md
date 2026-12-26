@@ -110,6 +110,7 @@ call(fn (User $user): User => $user, ['user' => ['age' => '30']], strict: false)
 
 call(fn (LooseUser $user): LooseUser => $user, ['user' => ['age' => '30']], strict: true);
 // coerced: ModelConfigs(strict: false) wins over the $strict argument
+```
 
 ## stopAtFirstError
 

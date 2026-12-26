@@ -246,7 +246,7 @@ class Request extends BaseModel
 Passes: `'123e4567-e89b-12d3-a456-426614174000'`, `'123E4567-E89B-12D3-A456-426614174000'`. Fails: wrong length, a dash in the wrong position, a non-hex character, and non-string values.
 
 ### `Alnum`
-The string contains characters other than letters, numbers and `$extra`. Constructor: `(string $extra = '')`. Non-string values fail.
+Letters, numbers and `$extra` only. Constructor: `(string $extra = '')`. Non-string values fail.
 
 ```php
 <?php
@@ -263,7 +263,7 @@ class Username extends BaseModel
 Passes: `abc123`, `ABC`, `''`. Fails: `abc-123`, `a b`.
 
 ### `Alpha`
-The string contains non-letter characters (beyond `$extra`). Constructor: `(string $extra = '')`. Non-string values fail.
+Letters and `$extra` only. Constructor: `(string $extra = '')`. Non-string values fail.
 
 ```php
 <?php
@@ -280,7 +280,7 @@ class Name extends BaseModel
 Passes: `abc`, `ABCdef`, `''`. Fails: `abc1`, `a b`.
 
 ### `Digit`
-The string is empty or contains non-digit characters. Constructor: `()`. Non-string values fail.
+Digits only; the empty string fails. Constructor: `()`. Non-string values fail.
 
 ```php
 <?php
@@ -294,7 +294,7 @@ class Quantity extends BaseModel
 Passes: `0123456789`, `42`. Fails: `12a`, `''` (empty).
 
 ### `Xdigit`
-The string is empty or contains non-hexadecimal characters. Constructor: `()`. Non-string values fail.
+Hexadecimal digits only; the empty string fails. Constructor: `()`. Non-string values fail.
 
 ```php
 <?php
@@ -308,7 +308,7 @@ class Color extends BaseModel
 Passes: `0aF9`, `FF`. Fails: `0g`, `''` (empty).
 
 ### `Slug`
-The string is not a lowercase slug (`hello-world-2`). Constructor: `()`. Non-string values fail.
+A lowercase slug (`hello-world-2`). Constructor: `()`. Non-string values fail.
 
 ```php
 <?php
@@ -322,7 +322,7 @@ class Post extends BaseModel
 Passes: `hello-world`, `php8`, `a`. Fails: `Hello` (uppercase), `-lead`, `trail-`, `a__b`.
 
 ### `Base64`
-The string is not valid base64 (length a multiple of 4, padding only at the end). Constructor: `()`. Non-string values fail.
+Valid base64 (length a multiple of 4, padding only at the end). Constructor: `()`. Non-string values fail.
 
 ```php
 <?php
@@ -336,7 +336,7 @@ class Blob extends BaseModel
 Passes: `aGVsbG8=`, `AAAA`, `''`. Fails: `aGVsbG8` (length not a multiple of 4), `aGVsbG8===` (padding), `a b=`.
 
 ### `Json`
-The string is not valid JSON. Constructor: `()`. Non-string values fail.
+Valid JSON. Constructor: `()`. Non-string values fail.
 
 ```php
 <?php
@@ -350,7 +350,7 @@ class Payload extends BaseModel
 Passes: `{"a":1}`, `[1,2,3]`, `"str"`, `null`, `42`. Fails: `{invalid}`, `[1,`. Nesting is checked with `json_decode`'s default depth of 512 levels, so a document nested deeper fails as `Must be valid JSON`.
 
 ### `HexRgbColor`
-The string is not a hex RGB(A) color (`#fff`, `#ff0080`). Constructor: `()`. Non-string values fail.
+A hex RGB(A) color (`#fff`, `#ff0080`). Constructor: `()`. Non-string values fail.
 
 ```php
 <?php
@@ -431,7 +431,7 @@ class Pack extends BaseModel
 Passes: `20`, `0.3`. Fails: `21`, `0.35`, and non-numeric values. The divisor may be negative — `MultipleOf(-5)` accepts `-10` — and only `0` is a multiple of `0`, for the integer `0` and the float `0.0` alike.
 
 ### `Even`
-The number is not even. Constructor: `()`. Non-numeric values fail.
+The number is even. Constructor: `()`. Non-numeric values fail.
 
 ```php
 <?php
@@ -445,7 +445,7 @@ class Counter extends BaseModel
 Passes: `2`, `0`, `-4`. Fails: `3`, `2.5`, and non-numeric values.
 
 ### `Odd`
-The number is not odd. Constructor: `()`. Non-numeric values fail.
+The number is odd. Constructor: `()`. Non-numeric values fail.
 
 ```php
 <?php
@@ -459,7 +459,7 @@ class Ticket extends BaseModel
 Passes: `3`, `1`, `-1`. Fails: `2`, `0`, `3.5`, and non-numeric values.
 
 ### `Positive`
-The number is not greater than zero. Constructor: `()`. Non-numeric values fail.
+The number is greater than zero. Constructor: `()`. Non-numeric values fail.
 
 ```php
 <?php
@@ -473,7 +473,7 @@ class Balance extends BaseModel
 Passes: `1`, `0.5`. Fails: `0`, `-1`, and non-numeric values.
 
 ### `Negative`
-The number is not less than zero. Constructor: `()`. Non-numeric values fail.
+The number is less than zero. Constructor: `()`. Non-numeric values fail.
 
 ```php
 <?php
@@ -487,7 +487,7 @@ class Debt extends BaseModel
 Passes: `-1`, `-0.5`. Fails: `0`, `1`, and non-numeric values.
 
 ### `PrimeNumber`
-The integer is not prime. Constructor: `()`. Non-numeric values fail.
+The integer is prime. Constructor: `()`. Non-numeric values fail.
 
 ```php
 <?php
@@ -653,7 +653,7 @@ class Link extends BaseModel
 Passes: any absolute URL with a scheme — `https://example.com/path?q=1`, `http://localhost:8080`, `ftp://files.example.com/x`. Fails: `example.com` (no scheme), `https://` (no host), `://no-scheme`, `https://exa mple.com`, and — with the arguments declared — `http://example.com` under `protocol: 'https'` (`Must be a URL using an allowed protocol: 'https'`) or `https://gmail.com` under `domain: 'example.com'` (`Must be a URL on an allowed domain: 'example.com'`).
 
 ### `Domain`
-The string is not a valid domain name. Constructor: `()`.
+A valid domain name. Constructor: `()`.
 
 ```php
 <?php
@@ -667,7 +667,7 @@ class Site extends BaseModel
 Passes: `example.com`, `sub.domain.co.uk`, `a-b.io`. Fails: `-bad.com` (leading dash), `example` (no TLD), `example.c` (one-letter TLD), `exa mple.com`.
 
 ### `Ip`
-The string is not an IP address (`v4`/`v6` restricts the family). Constructor: `(?string $version = null)`.
+An IP address (`v4`/`v6` restricts the family). Constructor: `(?string $version = null)`.
 
 ```php
 <?php
@@ -687,7 +687,7 @@ class Request extends BaseModel
 Passes: any IPv4 or IPv6 literal (`192.168.0.1`, `::1`, `2001:db8::ff00:42:8329`). Fails: `256.1.1.1` (octet above 255), `1.2.3` (incomplete), `hello`. With `version: 'v4'`/`'v6'` the other family fails too. The error names the family the attribute asked for: `Ip('v4')` reports `Must be a valid IPv4 address`, `Ip('v6')` reports `Must be a valid IPv6 address`, and a bare `#[Ip]` keeps `Must be a valid IP address`.
 
 ### `Iban`
-The string is not a valid IBAN (mod-97 checksum). Constructor: `()`.
+A valid IBAN (mod-97 checksum). Constructor: `()`.
 
 ```php
 <?php
@@ -701,7 +701,7 @@ class BankAccount extends BaseModel
 Passes: `DE89370400440532013000`, `GB29NWBK60161331926819`, and the lowercase form of either (`de89370400440532013000`). Fails: `DE89370400440532013001` (mod-97 checksum), `XX00123` (no such country code), `DE89 3704` (spaces).
 
 ### `Isbn`
-The string is not a valid ISBN-10 or ISBN-13. Constructor: `()`.
+A valid ISBN-10 or ISBN-13. Constructor: `()`.
 
 ```php
 <?php
@@ -715,7 +715,7 @@ class Book extends BaseModel
 Passes: ISBN-10 (`0-306-40615-2`) and ISBN-13 (`978-0-13-468599-1`, `9783161484100`), with or without dashes. Fails: `0-306-40615-3` (bad check digit), `12345` (too short), `97831614841XX`.
 
 ### `CreditCard`
-The string is not a 12-19 digit number passing the Luhn check. Constructor: `()`.
+A 12-19 digit number passing the Luhn check. Constructor: `()`.
 
 ```php
 <?php
@@ -729,7 +729,7 @@ class Card extends BaseModel
 Passes: 12-19 digits, spaces or dashes allowed, Luhn check — `4111 1111 1111 1111`, `5500-0000-0000-0004`, `378282246310005`. Fails: `4111 1111 1111 1112` (Luhn), `1234` (too short), `abcd` (non-digits).
 
 ### `Version`
-The string is not a semantic version (`1.2.3`, `v2.0.0-rc.1+build`). Constructor: `()`.
+A semantic version (`1.2.3`, `v2.0.0-rc.1+build`). Constructor: `()`.
 
 ```php
 <?php
@@ -743,7 +743,7 @@ class Release extends BaseModel
 Passes: full semantic versions — `1.0.0`, `v2.3.1`, `1.0.0-rc.1+build.5`. Fails: `1.0` (missing patch), `01.2.3` (leading zero), `1.0.0-` (empty pre-release), `latest`.
 
 ### `MacAddress`
-The string is not a MAC address (`00:1A:2B:3C:4D:5E`). Constructor: `()`.
+A MAC address (`00:1A:2B:3C:4D:5E`). Constructor: `()`.
 
 ```php
 <?php

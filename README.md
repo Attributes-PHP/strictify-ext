@@ -21,7 +21,7 @@
 
 Every PHP version still in security support is supported.
 
-## How it works?
+## How it works
 
 ```php
 <?php
