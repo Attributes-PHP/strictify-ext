@@ -5,6 +5,7 @@ site_description = "A type-hint validation library for PHP"
 copyright = "© 2026 Attributes-PHP"
 docs_dir = "docs"
 site_dir = "site"
+extra_css = ["assets/stylesheets/custom.css"]
 
 nav = [
   { "Overview" = "index.md" },
@@ -36,6 +37,7 @@ nav = [
 ]
 
 [project.theme]
+logo = "assets/images/strictify-ext-logo-black.png"
 features = [
   "navigation.tracking",
   "navigation.top",
