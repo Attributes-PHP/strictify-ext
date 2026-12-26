@@ -22,6 +22,7 @@ ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, includeSensitive, _IS_BOOL, 0, "false")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, useAlias, _IS_BOOL, 0, "false")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, mode, IS_STRING, 0, "\'json\'")
 ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, includeNulls, _IS_BOOL, 0, "true")
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, includeSkipped, _IS_BOOL, 0, "true")
 ZEND_END_ARG_INFO()
 
 ZEND_METHOD(AS_BaseModel, beforeValidation);
