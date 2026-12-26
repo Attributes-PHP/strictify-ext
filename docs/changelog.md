@@ -11,6 +11,13 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `Container::has()` checks whether a definition exists without throwing. It accepts the same id and reflection declaration as `get()`. A definition set to `null` still exists.
+
+  ```php
+  $container->has('logger', $reflection);  // true
+  $container->has('missing', $reflection); // false
+  ```
+
 - `#[NoSerialize]` omits a property from `toDict()` by default. The new fifth argument `includeNoSerialize` defaults to `false`. Pass `includeNoSerialize: true` to serialize marked properties, including in nested models and arrays.
 
   ```php

@@ -330,6 +330,40 @@ ZEND_METHOD(AS_Container, get)
     RETURN_COPY(definition);
 }
 
+ZEND_METHOD(AS_Container, has)
+{
+    zval *id;
+    zval *reflection;
+
+    ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_ZVAL(id)
+    Z_PARAM_OBJECT(reflection)
+    ZEND_PARSE_PARAMETERS_END();
+
+    zend_class_entry *parameter_ce = reflection_parameter_class();
+    zend_class_entry *property_ce = reflection_property_class();
+    const bool is_reflection = (parameter_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), parameter_ce)) || (property_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), property_ce));
+
+    if (!is_reflection) {
+        zend_argument_type_error(2, "must be of type ReflectionParameter|ReflectionProperty, %s given", zend_zval_type_name(reflection));
+        RETURN_THROWS();
+    }
+
+    zval rv;
+    zval *definitions = zend_read_property(AS_Container_ce, Z_OBJ_P(getThis()), "definitions", sizeof("definitions") - 1, 0, &rv);
+    bool exists = false;
+
+    if (Z_TYPE_P(definitions) == IS_ARRAY) {
+        if (Z_TYPE_P(id) == IS_STRING) {
+            exists = zend_hash_exists(Z_ARRVAL_P(definitions), Z_STR_P(id));
+        } else if (Z_TYPE_P(id) == IS_LONG) {
+            exists = zend_hash_index_exists(Z_ARRVAL_P(definitions), Z_LVAL_P(id));
+        }
+    }
+
+    RETURN_BOOL(exists);
+}
+
 void as_register_Container_class(void)
 {
     zend_class_entry ce;

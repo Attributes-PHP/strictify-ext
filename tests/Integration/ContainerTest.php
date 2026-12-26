@@ -65,6 +65,26 @@ describe('container lookup', function () {
         expect($container->get('value', $parameter))->toBe($factory);
     });
 
+    it('checks for definitions by name and position', function () {
+        $parameter = new ReflectionParameter(fn (string $value) => $value, 0);
+        $container = new Container(['value' => 'from-container', 7]);
+
+        expect($container->has('value', $parameter))->toBeTrue()
+            ->and($container->has(0, $parameter))
+            ->toBeTrue()
+            ->and($container->has('missing', $parameter))
+            ->toBeFalse()
+            ->and($container->has(1, $parameter))
+            ->toBeFalse();
+    });
+
+    it('treats a null definition as existing', function () {
+        $parameter = new ReflectionParameter(fn (?string $value) => $value, 0);
+        $container = new Container(['value' => null]);
+
+        expect($container->has('value', $parameter))->toBeTrue();
+    });
+
     it('throws a NotFoundException for a definition it does not hold', function () {
         $parameter = new ReflectionParameter(fn (string $value) => $value, 0);
 
