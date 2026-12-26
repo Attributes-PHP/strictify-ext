@@ -11,6 +11,13 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `BaseModel::toDict()` gains an `$includeUnset` parameter: `toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json', bool $includeNulls = true, bool $includeUnset = true): array`. Set it to `false` to drop every property the payload omitted during `validate()` — those still holding their class default. The flag propagates into nested models. Dynamic properties from `extra: 'allow'` are always kept.
+
+  ```php
+  $user->toDict();                    // ['name' => 'John', 'nickname' => 'default']
+  $user->toDict(includeUnset: false); // ['name' => 'John']
+  ```
+
 - `Attributes\Strictify\Fields\Dependency` lets an attribute provide a field value. `Constraint` is optional.
 
   ```php
