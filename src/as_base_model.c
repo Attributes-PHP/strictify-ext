@@ -30,13 +30,15 @@ ZEND_METHOD(AS_BaseModel, toDict)
     bool use_alias = false;
     zend_string *mode = NULL;
     bool include_nulls = true;
+    bool include_unset = true;
 
-    ZEND_PARSE_PARAMETERS_START(0, 4)
+    ZEND_PARSE_PARAMETERS_START(0, 5)
     Z_PARAM_OPTIONAL
     Z_PARAM_BOOL(include_sensitive)
     Z_PARAM_BOOL(use_alias)
     Z_PARAM_STR(mode)
     Z_PARAM_BOOL(include_nulls)
+    Z_PARAM_BOOL(include_unset)
     ZEND_PARSE_PARAMETERS_END();
 
     // omitted $mode keeps the arginfo default 'json'
@@ -52,9 +54,32 @@ ZEND_METHOD(AS_BaseModel, toDict)
         }
     }
 
-    if (!as_compiled_model_to_dict(getThis(), include_sensitive, include_nulls, use_alias, mode_json, return_value)) {
+    if (!as_compiled_model_to_dict(getThis(), include_sensitive, include_nulls, include_unset, use_alias, mode_json, return_value)) {
         RETURN_THROWS();
     }
+}
+
+void as_base_model_mark_property_set(zval *model, zend_property_info *prop)
+{
+    as_base_model_object *obj = as_base_model_from_obj(Z_OBJ_P(model));
+
+    if (obj->set_properties == NULL) {
+        obj->set_properties = emalloc(sizeof(HashTable));
+        zend_hash_init(obj->set_properties, 8, NULL, NULL, 0);
+    }
+
+    zend_hash_index_add_empty_element(obj->set_properties, (zend_ulong)(uintptr_t)prop);
+}
+
+bool as_base_model_is_property_set(zval *model, zend_property_info *prop)
+{
+    as_base_model_object *obj = as_base_model_from_obj(Z_OBJ_P(model));
+
+    if (obj->set_properties == NULL) {
+        return false;
+    }
+
+    return zend_hash_index_exists(obj->set_properties, (zend_ulong)(uintptr_t)prop);
 }
 
 /*
@@ -124,12 +149,25 @@ static HashTable *as_base_model_get_debug_info(zend_object *object, int *is_temp
 
 static zend_object *as_base_model_create_object(zend_class_entry *ce)
 {
-    zend_object *object = zend_objects_new(ce);
+    as_base_model_object *obj = ecalloc(1, sizeof(as_base_model_object) + zend_object_properties_size(ce));
 
-    object_properties_init(object, ce);
-    object->handlers = &as_base_model_object_handlers;
+    zend_object_std_init(&obj->std, ce);
+    object_properties_init(&obj->std, ce);
+    obj->std.handlers = &as_base_model_object_handlers;
 
-    return object;
+    return &obj->std;
+}
+
+static void as_base_model_free_obj(zend_object *object)
+{
+    as_base_model_object *obj = as_base_model_from_obj(object);
+
+    if (obj->set_properties != NULL) {
+        zend_hash_destroy(obj->set_properties);
+        efree(obj->set_properties);
+    }
+
+    zend_object_std_dtor(object);
 }
 
 /* Registration function */
@@ -142,8 +180,10 @@ void as_register_BaseModel_class(void)
     AS_BaseModel_ce->ce_flags |= ZEND_ACC_ABSTRACT;
 
     memcpy(&as_base_model_object_handlers, &std_object_handlers, sizeof(zend_object_handlers));
+    as_base_model_object_handlers.offset = XtOffsetOf(as_base_model_object, std);
     as_base_model_object_handlers.get_properties_for = as_base_model_get_properties_for;
     as_base_model_object_handlers.get_debug_info = as_base_model_get_debug_info;
+    as_base_model_object_handlers.free_obj = as_base_model_free_obj;
     AS_BaseModel_ce->create_object = as_base_model_create_object;
 }
 

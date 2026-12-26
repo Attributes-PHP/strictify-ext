@@ -186,6 +186,121 @@ describe('toDict nulls', function () {
     });
 });
 
+describe('toDict includeUnset', function () {
+    it('keeps all properties by default and drops unset ones with includeUnset: false', function () {
+        $model = new class extends BaseModel {
+            public string $name = 'default';
+            public int $age = 0;
+            public string $city = 'unknown';
+        };
+
+        validate(['name' => 'John', 'age' => 30], $model);
+
+        expect($model->toDict())->toBe(['name' => 'John', 'age' => 30, 'city' => 'unknown']);
+        expect($model->toDict(includeUnset: false))->toBe(['name' => 'John', 'age' => 30]);
+    });
+
+    it('drops properties that were not in the payload even when they have defaults', function () {
+        $model = new class extends BaseModel {
+            public string $name = 'default';
+            public ?string $nick = null;
+            public int $age = 18;
+        };
+
+        validate(['name' => 'John'], $model);
+
+        expect($model->toDict(includeUnset: false))->toBe(['name' => 'John']);
+    });
+
+    it('the fifth positional argument is includeUnset', function () {
+        $model = new class extends BaseModel {
+            public string $name = 'default';
+            public int $age = 0;
+        };
+
+        validate(['name' => 'John'], $model);
+
+        expect($model->toDict(false, false, 'json', true, false))->toBe(['name' => 'John']);
+    });
+
+    it('propagates into nested models', function () {
+        class IncludeUnsetInner extends BaseModel {
+            public string $label = 'default';
+            public string $value = 'unset';
+        }
+
+        $model = new class extends BaseModel {
+            public IncludeUnsetInner $inner;
+            public string $name = 'default';
+        };
+
+        validate(['inner' => ['label' => 'x'], 'name' => 'John'], $model);
+
+        expect($model->toDict())->toBe(['inner' => ['label' => 'x', 'value' => 'unset'], 'name' => 'John']);
+        expect($model->toDict(includeUnset: false))->toBe(['inner' => ['label' => 'x'], 'name' => 'John']);
+    });
+
+    it('keeps dynamic properties from extra: allow regardless of includeUnset', function () {
+        $model = new
+            #[\AllowDynamicProperties]
+            #[ModelConfigs(extra: 'allow')]
+            class extends BaseModel {
+                public string $name = 'default';
+            };
+
+        $result = validate(['name' => 'John', 'junk' => 'value'], $model);
+
+        expect($result->toDict(includeUnset: false))->toBe(['name' => 'John', 'junk' => 'value']);
+    });
+
+    it('returns empty array when no properties were set', function () {
+        $model = new class extends BaseModel {
+            public string $name = 'default';
+            public int $age = 0;
+        };
+
+        validate([], $model);
+
+        expect($model->toDict(includeUnset: false))->toBe([]);
+    });
+
+    it('includeUnset: false combined with includeNulls: false', function () {
+        $model = new class extends BaseModel {
+            public string $name = 'default';
+            public ?string $nick = null;
+            public int $age = 0;
+        };
+
+        validate(['name' => 'John', 'nick' => null], $model);
+
+        expect($model->toDict(includeUnset: false))->toBe(['name' => 'John', 'nick' => null]);
+        expect($model->toDict(includeUnset: false, includeNulls: false))->toBe(['name' => 'John']);
+    });
+
+    it('works with useAlias', function () {
+        $model = new class extends BaseModel {
+            #[Alias('user_name')]
+            public string $name = 'default';
+            public int $age = 0;
+        };
+
+        validate(['user_name' => 'John'], $model);
+
+        expect($model->toDict(includeUnset: false, useAlias: true))->toBe(['user_name' => 'John']);
+    });
+
+    it('treats properties set directly (not via validate) as unset', function () {
+        $model = new class extends BaseModel {
+            public string $name = 'default';
+            public int $age = 0;
+        };
+
+        $model->name = 'John';
+
+        expect($model->toDict(includeUnset: false))->toBe([]);
+    });
+});
+
 it('toDict round-trips through validate', function () {
     $model = new class extends BaseModel {
         public string $name;

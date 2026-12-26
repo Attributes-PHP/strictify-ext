@@ -83,6 +83,31 @@ print_r($user->toDict(includeNulls: false)); // Array ( [name] => John [address]
 
 Null elements of an array are always kept, so a list never changes shape.
 
+## Unset properties
+
+Properties the payload omitted during `validate()` still hold their class default. Pass `includeUnset: false` to drop them, nested models included:
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\BaseModel;
+use function Attributes\Strictify\validate;
+
+class User extends BaseModel
+{
+    public string $name = 'default';
+    public string $nickname = 'anonymous';
+    public int $age = 0;
+}
+
+$user = validate(['name' => 'John', 'age' => 30], new User());
+
+print_r($user->toDict());                    // Array ( [name] => John [nickname] => anonymous [age] => 30 )
+print_r($user->toDict(includeUnset: false)); // Array ( [name] => John [age] => 30 )
+```
+
+Dynamic properties stored by `extra: 'allow'` are always kept, since they came from the payload.
+
 ## Value serialization
 
 Values come out as plain data: nested models become arrays, and `#[DateTime]` properties use their declared format. The [toDict() reference](/toDict/#value-serialization) lists every type.
