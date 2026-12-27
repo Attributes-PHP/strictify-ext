@@ -7,6 +7,12 @@
 /* Class entry */
 extern zend_class_entry *AS_Fields_Constraint_ce;
 
+typedef enum {
+    AS_DEPENDENCY_FAILED = -1,
+    AS_DEPENDENCY_MISSING = 0,
+    AS_DEPENDENCY_FOUND = 1,
+} as_dependency_result;
+
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Fields_Constraint_validate, 0, 1, _IS_BOOL, 0)
 ZEND_ARG_TYPE_INFO(0, value, IS_MIXED, 0)
 ZEND_END_ARG_INFO()
@@ -24,7 +30,7 @@ void as_register_Constraint_interface(void);
 /* Validation logic for userland Constraint implementations: calls the
  * instance's validate() and, on failure, message() methods. */
 bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors);
-bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_property_info *property, zval *value);
+as_dependency_result as_resolve_dependency_constraint(zval *constraint, as_field *field, as_property_info *property, zval *value);
 
 /* Argument rules of a compiled built-in constraint instance, run once per
  * declaration compile: rejects the arguments that would make the constraint

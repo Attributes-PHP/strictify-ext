@@ -10,6 +10,7 @@ extern zend_class_entry *class_AS_Exceptions_InvalidBaseModelException;
 extern zend_class_entry *class_AS_Exceptions_MaxDepthException;
 extern zend_class_entry *class_AS_Exceptions_CallException;
 extern zend_class_entry *class_AS_Exceptions_NotFoundException;
+extern zend_class_entry *class_AS_Exceptions_NoValueFoundException;
 extern zend_class_entry *class_AS_Exceptions_InvalidDependencyException;
 
 /* Method declaration */
@@ -33,6 +34,8 @@ static const zend_function_entry class_AS_Exceptions_MaxDepthException_methods[]
 static const zend_function_entry class_AS_Exceptions_CallException_methods[] = {ZEND_FE_END};
 
 static const zend_function_entry class_AS_Exceptions_NotFoundException_methods[] = {ZEND_FE_END};
+
+static const zend_function_entry class_AS_Exceptions_NoValueFoundException_methods[] = {ZEND_FE_END};
 
 static const zend_function_entry class_AS_Exceptions_InvalidDependencyException_methods[] = {ZEND_FE_END};
 

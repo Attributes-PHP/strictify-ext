@@ -8,6 +8,8 @@ use ArgumentCountError;
 use Attributes\Strictify\Exceptions\CallException;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\MaxDepthException;
+use Attributes\Strictify\Exceptions\NoValueFoundException;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\StrictifyThrowable;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Error;
@@ -73,6 +75,14 @@ it('throws CallException from the ArgumentCountError branch', function () {
         ->toBeInstanceOf(StrictifyThrowable::class)
         ->and($exception->getMessage())
         ->toBe('Testing');
+});
+
+it('exposes NoValueFoundException as a compatible missing-value exception', function () {
+    $exception = new NoValueFoundException('Testing');
+
+    expect($exception)->toBeInstanceOf(NotFoundException::class)
+        ->and($exception)->toBeInstanceOf(StrictifyThrowable::class)
+        ->and($exception->getMessage())->toBe('Testing');
 });
 
 it('is missed by a plain Exception catch', function () {

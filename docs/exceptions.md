@@ -1,6 +1,6 @@
 ---
 title: "Exceptions"
-description: "Reference for the exceptions Strictify throws: ValidationException and its getErrors() structure, InvalidBaseModelException, InvalidDependencyException, MaxDepthException, CallException, NotFoundException, and the ValueError/TypeError cases left to the engine."
+description: "Reference for the exceptions Strictify throws: ValidationException and its getErrors() structure, InvalidBaseModelException, InvalidDependencyException, MaxDepthException, CallException, NoValueFoundException, NotFoundException, and the ValueError/TypeError cases left to the engine."
 ---
 
 # Exceptions
@@ -13,8 +13,9 @@ description: "Reference for the exceptions Strictify throws: ValidationException
 | `InvalidBaseModelException` | `\Error` | the model declaration is malformed — a rejected attribute argument, an attribute on a property type it can never check, a duplicate input key, an empty `#[Alias]`, an invalid `#[ModelConfigs]`/`#[CallConfigs]` option, or a `#[Depends]` factory parameter the dependencies cannot fill. Enumerated below |
 | `MaxDepthException` | `\Error` | the payload nests models deeper than the limit (512 by default, or `$maxDepth`), or `#[Depends]` factories resolve each other deeper than it |
 | `CallException` | `\ArgumentCountError` | `call()` cannot name the parameter that has no value because it is a `#[\SensitiveParameter]` (`No value provided for parameter 2 of f().`) |
-| `NotFoundException` | `\Exception` | a [Container](/call/#containers) holds no definition for the id it was asked for. `call()` catches it and falls back to its own `Field is required` / `Must be <class>` errors, so userland sees it only from `Container::get()` |
-| `StrictifyThrowable` | `\Throwable` | an interface, not a class: the six above implement it, so one catch covers every extension error |
+| `NoValueFoundException` | `NotFoundException` | a [Container](/call/#containers) or dependency provider cannot supply a value. Strictify catches it and applies the declared default or required-value rule |
+| `NotFoundException` | `\Exception` | the parent of `NoValueFoundException`, retained so existing catches continue to work |
+| `StrictifyThrowable` | `\Throwable` | an interface, not a class: the seven exception classes implement it, so one catch covers every extension error |
 | `InvalidDependencyException` | `\Error` | a point marked `#[Depends]` holds a definition that cannot build a value — the marker asks for a callable factory, and the definition is not one |
 | `ValueError` | `\ValueError` | a call argument is unusable (`$maxDepth` below 1), or a constraint constructor called directly in userland rejects an argument as a value |
 | `TypeError` | `\TypeError` | a value or callback PHP refuses by type — a `$dependencies` that is neither `array` nor `Container`, a non-callable translator or one returning something other than `?string`, a non-string `#[ErrorMessage]`, or an attribute object built in userland with a wrong argument type. Detailed below |
@@ -103,6 +104,12 @@ A `TypeError` covers the wrong-type and wrong-return cases PHP reports that way:
 
 The `ErrorTranslator` return and the non-string `#[ErrorMessage]` value surface during a run rather than while the model is compiled, so they are not rewritten into `InvalidBaseModelException`.
 
+## NoValueFoundException
+
+`Attributes\Strictify\Exceptions\NoValueFoundException` extends `NotFoundException` and signals that a container lookup or dependency provider cannot supply a value. `Container::get()` throws it for a missing id. A `Fields\Dependency` implementation can throw it from `resolve()` when it has no value to provide.
+
+Strictify catches this exception and applies the declared default. When no default exists, the usual required-field or missing-argument error applies. Other exceptions propagate unchanged. The `NotFoundException` parent remains available so existing catches continue to work.
+
 ## InvalidDependencyException
 
 `Attributes\Strictify\Exceptions\InvalidDependencyException` extends `\Error` and is thrown when a point marked `#[Depends]` resolves a definition that cannot build a value. The marker asks for a callable factory, so a definition holding a plain value is a wiring mistake rather than a data error:
@@ -142,11 +149,11 @@ call(login(...), ['user' => 'andre']);
 // CallException: No value provided for parameter 2 of login().
 ```
 
-Every other missing parameter of a call is a field error: `ValidationException` with the parameter under its field name, `['email' => ['Field is required']]`. Optional parameters never reach either exception, since the engine applies their declared defaults. Exceptions thrown inside the callable or inside a dependency container propagate as-is — they are not wrapped.
+Every other missing parameter of a call is a field error: `ValidationException` with the parameter under its field name, `['email' => ['Field is required']]`. Optional parameters never reach either exception, since the engine applies their declared defaults. Except for `NoValueFoundException`, exceptions thrown inside the callable or inside a dependency container propagate as-is — they are not wrapped.
 
 ## StrictifyThrowable
 
-`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all six classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods of its own; the `Extends` column above lists each parent class.
+`Attributes\Strictify\Exceptions\StrictifyThrowable` is an interface extending `\Throwable`, implemented by all seven classes, so `catch (StrictifyThrowable $e)` handles every error the extension raises on purpose. It has no methods of its own; the `Extends` column above lists each parent class.
 
 ## See also
 

@@ -394,11 +394,14 @@ static bool validate_dependency_parameter(zend_function *function, uint32_t inde
         if (!constraints[i].dependency || from_payload) {
             continue;
         }
-        if (!as_resolve_dependency_constraint(&constraints[i].instance, &field, &property, value)) {
+        const as_dependency_result resolution = as_resolve_dependency_constraint(&constraints[i].instance, &field, &property, value);
+        if (resolution == AS_DEPENDENCY_FAILED) {
             as_free_constraints(constraints, count);
             return false;
         }
-        provided = true;
+        if (resolution == AS_DEPENDENCY_FOUND) {
+            provided = true;
+        }
     }
 
     if (Z_TYPE_P(value) == IS_UNDEF) {
@@ -847,7 +850,7 @@ static void as_dependency_release(as_dependency *dependency)
 /*
  * Fetches $id from the container, handing it the ReflectionParameter of the
  * parameter being filled. A definition the container does not hold is a
- * caught NotFoundException, so the caller keeps its default / field-error
+ * caught NoValueFoundException (or its NotFoundException parent), so the caller keeps its default / field-error
  * path; any other container exception propagates as-is. Returns false without
  * touching the dependency when the lookup found nothing.
  */

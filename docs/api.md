@@ -139,7 +139,6 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(array $definitions = [])` |
 | `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed` |
-| `public function has(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): bool` |
 
 ### `Attributes\Strictify\Depends` — readonly class
 
@@ -189,6 +188,10 @@ description: "Generated API reference for the Strictify extension: functions, cl
 - Attribute: no
 
 ### `Attributes\Strictify\Exceptions\NotFoundException` — class extends `\Exception` implements StrictifyThrowable
+
+- Attribute: no
+
+### `Attributes\Strictify\Exceptions\NoValueFoundException` — class extends `NotFoundException`
 
 - Attribute: no
 

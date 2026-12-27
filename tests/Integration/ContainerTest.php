@@ -6,7 +6,7 @@ namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Container;
-use Attributes\Strictify\Exceptions\NotFoundException;
+use Attributes\Strictify\Exceptions\NoValueFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use ReflectionParameter;
 use ReflectionProperty;
@@ -65,31 +65,29 @@ describe('container lookup', function () {
         expect($container->get('value', $parameter))->toBe($factory);
     });
 
-    it('checks for definitions by name and position', function () {
-        $parameter = new ReflectionParameter(fn (string $value) => $value, 0);
-        $container = new Container(['value' => 'from-container', 7]);
-
-        expect($container->has('value', $parameter))->toBeTrue()
-            ->and($container->has(0, $parameter))
-            ->toBeTrue()
-            ->and($container->has('missing', $parameter))
-            ->toBeFalse()
-            ->and($container->has(1, $parameter))
-            ->toBeFalse();
-    });
-
-    it('treats a null definition as existing', function () {
+    it('returns a null definition as a value', function () {
         $parameter = new ReflectionParameter(fn (?string $value) => $value, 0);
         $container = new Container(['value' => null]);
 
-        expect($container->has('value', $parameter))->toBeTrue();
+        expect($container->get('value', $parameter))->toBeNull();
     });
 
-    it('throws a NotFoundException for a definition it does not hold', function () {
+    it('does not expose a has method', function () {
+        expect(method_exists(Container::class, 'has'))->toBeFalse();
+    });
+
+    it('throws NoValueFoundException for a definition it does not hold', function () {
         $parameter = new ReflectionParameter(fn (string $value) => $value, 0);
 
         expect(fn () => (new Container)->get('value', $parameter))
-            ->toThrow(NotFoundException::class, 'No definition for "value".');
+            ->toThrow(NoValueFoundException::class, 'No definition for "value".');
+    });
+
+    it('throws NoValueFoundException for a missing position', function () {
+        $parameter = new ReflectionParameter(fn (string $value) => $value, 0);
+
+        expect(fn () => (new Container([7]))->get(1, $parameter))
+            ->toThrow(NoValueFoundException::class, 'No definition for dependency 1.');
     });
 });
 
@@ -120,27 +118,22 @@ describe('container as call() dependencies', function () {
         expect($result)->toBe(99);
     });
 
-    it('does not call get when has returns false', function () {
+    it('uses the declared default when get throws NoValueFoundException', function () {
         $container = new class extends Container {
             public int $getCalls = 0;
-
-            public function has(string|int $id, ReflectionParameter|ReflectionProperty $reflection): bool
-            {
-                return false;
-            }
 
             public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
             {
                 $this->getCalls++;
 
-                return 7;
+                throw new NoValueFoundException('missing');
             }
         };
 
         $result = call(fn (int $id = 99): int => $id, [], $container);
 
         expect($result)->toBe(99)
-            ->and($container->getCalls)->toBe(0);
+            ->and($container->getCalls)->toBeGreaterThan(0);
     });
 
     it('reports a required parameter the container cannot resolve', function () {

@@ -18,6 +18,7 @@
 #include "constraints/as_url.h"
 #include "../as_call_configs.h"
 #include "../as_depends.h"
+#include "../as_exception.h"
 #include "../as_globals.h"
 #include "../as_model_configs.h"
 #include "../helpers/as_error_messages.h"
@@ -101,13 +102,13 @@ static void add_invalid_custom_error_message(zval *constraint, as_field *field, 
     zend_string_release(rendered);
 }
 
-bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_property_info *property, zval *value)
+as_dependency_result as_resolve_dependency_constraint(zval *constraint, as_field *field, as_property_info *property, zval *value)
 {
     zend_class_entry *ce = Z_OBJCE_P(constraint);
 
     as_set_configs_if_aware(constraint, property);
     if (UNEXPECTED(EG(exception) != NULL)) {
-        return false;
+        return AS_DEPENDENCY_FAILED;
     }
 
     zend_function *set_field_name = zend_hash_str_find_ptr(&ce->function_table, "setfieldname", sizeof("setfieldname") - 1);
@@ -123,7 +124,7 @@ bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_prop
     zend_call_known_instance_method_with_1_params(set_field_name, Z_OBJ_P(constraint), NULL, &field_name);
     zval_ptr_dtor(&field_name);
     if (UNEXPECTED(EG(exception) != NULL)) {
-        return false;
+        return AS_DEPENDENCY_FAILED;
     }
 
     zval callable;
@@ -138,10 +139,17 @@ bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_prop
     zval_ptr_dtor(&callable);
 
     if (!built) {
+        if (EG(exception) != NULL && instanceof_function(EG(exception)->ce, class_AS_Exceptions_NoValueFoundException)) {
+            zend_clear_exception();
+            if (Z_TYPE(resolved) != IS_UNDEF) {
+                zval_ptr_dtor(&resolved);
+            }
+            return AS_DEPENDENCY_MISSING;
+        }
         if (Z_TYPE(resolved) != IS_UNDEF) {
             zval_ptr_dtor(&resolved);
         }
-        return false;
+        return AS_DEPENDENCY_FAILED;
     }
 
     if (Z_TYPE_P(value) != IS_UNDEF) {
@@ -150,7 +158,7 @@ bool as_resolve_dependency_constraint(zval *constraint, as_field *field, as_prop
     ZVAL_COPY_VALUE(value, &resolved);
     field->value = value;
 
-    return true;
+    return AS_DEPENDENCY_FOUND;
 }
 
 bool as_validate_userland_constraint(zval *constraint, as_field *field, as_property_info *property, zval *errors)

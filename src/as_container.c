@@ -126,23 +126,6 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
         return AS_CONTAINER_MISSING;
     }
 
-    zval has_retval;
-    ZVAL_UNDEF(&has_retval);
-
-    zend_call_method_with_2_params(Z_OBJ_P(container), Z_OBJCE_P(container), NULL, "has", &has_retval, id, reflection);
-
-    if (UNEXPECTED(EG(exception) != NULL)) {
-        zval_ptr_dtor(&has_retval);
-        return AS_CONTAINER_FAILED;
-    }
-
-    const bool has_definition = zend_is_true(&has_retval);
-    zval_ptr_dtor(&has_retval);
-
-    if (!has_definition) {
-        return AS_CONTAINER_MISSING;
-    }
-
     zval retval;
     ZVAL_UNDEF(&retval);
 
@@ -334,9 +317,9 @@ ZEND_METHOD(AS_Container, get)
 
     if (definition == NULL) {
         if (Z_TYPE_P(id) == IS_STRING) {
-            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for \"%s\".", Z_STRVAL_P(id));
+            zend_throw_exception_ex(class_AS_Exceptions_NoValueFoundException, 0, "No definition for \"%s\".", Z_STRVAL_P(id));
         } else {
-            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for dependency " ZEND_LONG_FMT ".", Z_LVAL_P(id));
+            zend_throw_exception_ex(class_AS_Exceptions_NoValueFoundException, 0, "No definition for dependency " ZEND_LONG_FMT ".", Z_LVAL_P(id));
         }
 
         RETURN_THROWS();
@@ -345,40 +328,6 @@ ZEND_METHOD(AS_Container, get)
     /* A definition is handed over as it is: the #[Depends] marker of the
      * parameter or property that consumes it is what asks for a build. */
     RETURN_COPY(definition);
-}
-
-ZEND_METHOD(AS_Container, has)
-{
-    zval *id;
-    zval *reflection;
-
-    ZEND_PARSE_PARAMETERS_START(2, 2)
-    Z_PARAM_ZVAL(id)
-    Z_PARAM_OBJECT(reflection)
-    ZEND_PARSE_PARAMETERS_END();
-
-    zend_class_entry *parameter_ce = reflection_parameter_class();
-    zend_class_entry *property_ce = reflection_property_class();
-    const bool is_reflection = (parameter_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), parameter_ce)) || (property_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), property_ce));
-
-    if (!is_reflection) {
-        zend_argument_type_error(2, "must be of type ReflectionParameter|ReflectionProperty, %s given", zend_zval_type_name(reflection));
-        RETURN_THROWS();
-    }
-
-    zval rv;
-    zval *definitions = zend_read_property(AS_Container_ce, Z_OBJ_P(getThis()), "definitions", sizeof("definitions") - 1, 0, &rv);
-    bool exists = false;
-
-    if (Z_TYPE_P(definitions) == IS_ARRAY) {
-        if (Z_TYPE_P(id) == IS_STRING) {
-            exists = zend_hash_exists(Z_ARRVAL_P(definitions), Z_STR_P(id));
-        } else if (Z_TYPE_P(id) == IS_LONG) {
-            exists = zend_hash_index_exists(Z_ARRVAL_P(definitions), Z_LVAL_P(id));
-        }
-    }
-
-    RETURN_BOOL(exists);
 }
 
 void as_register_Container_class(void)

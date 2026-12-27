@@ -7,6 +7,7 @@ namespace Attributes\Strictify\Tests\Integration\Constraints;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
+use Attributes\Strictify\Exceptions\NoValueFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraint;
@@ -103,6 +104,17 @@ final class ThrowingDependencyValue implements Dependency
     public function resolve(): mixed
     {
         throw new RuntimeException('dependency resolution failure');
+    }
+}
+
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
+final class MissingDependencyValue implements Dependency
+{
+    public function setFieldName(string $fieldName): void {}
+
+    public function resolve(): mixed
+    {
+        throw new NoValueFoundException('No value available');
     }
 }
 
@@ -227,6 +239,28 @@ describe('Dependency constraints', function () {
         expect(call(fn (#[ResolvesValue] string $value): string => $value, []))->toBe('resolved')
             ->and(call(fn (#[ResolvesValue] string $value = 'default'): string => $value, []))
             ->toBe('resolved');
+    });
+
+    it('lets Strictify apply model defaults and required rules when a provider finds no value', function () {
+        $default = new class extends BaseModel {
+            #[MissingDependencyValue]
+            public string $value = 'default';
+        };
+        $required = new class extends BaseModel {
+            #[MissingDependencyValue]
+            public string $value;
+        };
+
+        validate([], $default);
+
+        expect($default->value)->toBe('default');
+        expect(fn () => validate([], $required))->toThrow(ValidationException::class);
+    });
+
+    it('lets Strictify apply call defaults and required rules when a provider finds no value', function () {
+        expect(call(fn (#[MissingDependencyValue] string $value = 'default'): string => $value, []))->toBe('default');
+        expect(fn () => call(fn (#[MissingDependencyValue] string $value): string => $value, []))
+            ->toThrow(ValidationException::class, 'Invalid data');
     });
 
     it('provides model parameter values before hydration', function () {

@@ -862,7 +862,7 @@ The parameter is typed `ModelConfigs|CallConfigs`, so an implementation that dec
 
 Implement `Attributes\Strictify\Fields\Dependency` on an attribute when it should provide the field value. `Constraint` is optional. `Dependency` enforces `setFieldName(string $fieldName): void`, which the engine calls before `resolve()` with the resolved alias or, when no alias exists, the property or parameter name.
 
-Implementations provide a public `resolve()` method returning `mixed`. Its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls it like a callable factory: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation.
+Implementations provide a public `resolve()` method returning `mixed`. Its signature is deliberately not declared so required typed dependency parameters remain valid. The engine calls it like a callable factory: unmarked parameters receive their definitions as-is, `#[Depends]` parameters are built, and `#[CallConfigs]` on the method controls argument validation. Throw `Attributes\Strictify\Exceptions\NoValueFoundException` from `resolve()` when no value can be provided; Strictify catches it and applies the declared default or required-value rule.
 
 The payload always wins. The attribute provides the value only when the payload omits the key, exactly like a definition, and it still replaces the declared default. The provided value runs through native type validation. An attribute implementing both `Dependency` and `Constraint` also runs `validate()` and `message()` against the field's value — the provided value, or the payload when the payload wins.
 
@@ -907,4 +907,4 @@ validate([], $product);
 // role: 'reader', status: 'draft' — both provided by resolve()
 ```
 
-Exceptions thrown by `setFieldName()` or `resolve()` propagate like exceptions from `validate()` and `message()`.
+`NoValueFoundException` from `resolve()` is caught so Strictify can apply the field's default or required-value rule. Other exceptions thrown by `setFieldName()` or `resolve()` propagate like exceptions from `validate()` and `message()`.
