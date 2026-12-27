@@ -120,6 +120,29 @@ describe('container as call() dependencies', function () {
         expect($result)->toBe(99);
     });
 
+    it('does not call get when has returns false', function () {
+        $container = new class extends Container {
+            public int $getCalls = 0;
+
+            public function has(string|int $id, ReflectionParameter|ReflectionProperty $reflection): bool
+            {
+                return false;
+            }
+
+            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+            {
+                $this->getCalls++;
+
+                return 7;
+            }
+        };
+
+        $result = call(fn (int $id = 99): int => $id, [], $container);
+
+        expect($result)->toBe(99)
+            ->and($container->getCalls)->toBe(0);
+    });
+
     it('reports a required parameter the container cannot resolve', function () {
         expect(fn () => call(fn (int $id): int => $id, [], new Container))
             ->toThrow(ValidationException::class, 'Invalid data');
