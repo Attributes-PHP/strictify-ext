@@ -126,6 +126,23 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
         return AS_CONTAINER_MISSING;
     }
 
+    zval has_retval;
+    ZVAL_UNDEF(&has_retval);
+
+    zend_call_method_with_2_params(Z_OBJ_P(container), Z_OBJCE_P(container), NULL, "has", &has_retval, id, reflection);
+
+    if (UNEXPECTED(EG(exception) != NULL)) {
+        zval_ptr_dtor(&has_retval);
+        return AS_CONTAINER_FAILED;
+    }
+
+    const bool has_definition = zend_is_true(&has_retval);
+    zval_ptr_dtor(&has_retval);
+
+    if (!has_definition) {
+        return AS_CONTAINER_MISSING;
+    }
+
     zval retval;
     ZVAL_UNDEF(&retval);
 

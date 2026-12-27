@@ -11,7 +11,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `Container::has()` checks whether a definition exists without throwing. It accepts the same id and reflection declaration as `get()`. A definition set to `null` still exists.
+- `Container::has()` checks whether a definition exists without throwing. It accepts the same id and reflection declaration as `get()`. `call()` consults it before `get()` and skips `get()` when it returns `false`. A definition set to `null` still exists.
 
   ```php
   $container->has('logger', $reflection);  // true
