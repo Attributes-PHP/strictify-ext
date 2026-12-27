@@ -1351,11 +1351,14 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
                 continue;
             }
 
-            if (!as_resolve_dependency_constraint(&compiled->instance, &field, &property_info, &resolved)) {
+            const as_dependency_result resolution = as_resolve_dependency_constraint(&compiled->instance, &field, &property_info, &resolved);
+            if (resolution == AS_DEPENDENCY_FAILED) {
                 release_owned_value(&resolved);
                 return false;
             }
-            from_container = true;
+            if (resolution == AS_DEPENDENCY_FOUND) {
+                from_container = true;
+            }
         }
 
         if (field.value == NULL || Z_TYPE_P(field.value) == IS_UNDEF) {

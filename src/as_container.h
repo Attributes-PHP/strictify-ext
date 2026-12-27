@@ -20,20 +20,11 @@ ZEND_ARG_OBJ_TYPE_MASK(0, reflection, ReflectionParameter|ReflectionProperty, 0,
 /* clang-format on */
 ZEND_END_ARG_INFO()
 
-ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_AS_Container_has, 0, 2, _IS_BOOL, 0)
-ZEND_ARG_TYPE_MASK(0, id, MAY_BE_STRING | MAY_BE_LONG, NULL)
-/* clang-format off */
-ZEND_ARG_OBJ_TYPE_MASK(0, reflection, ReflectionParameter|ReflectionProperty, 0, NULL)
-/* clang-format on */
-ZEND_END_ARG_INFO()
-
 ZEND_METHOD(AS_Container, __construct);
 ZEND_METHOD(AS_Container, get);
-ZEND_METHOD(AS_Container, has);
 
 static const zend_function_entry class_AS_Container_methods[] = {ZEND_ME(AS_Container, __construct, arginfo_class_AS_Container___construct, ZEND_ACC_PUBLIC)
-                                                                     ZEND_ME(AS_Container, get, arginfo_class_AS_Container_get, ZEND_ACC_PUBLIC) ZEND_ME(AS_Container, has, arginfo_class_AS_Container_has, ZEND_ACC_PUBLIC)
-                                                                         ZEND_FE_END};
+                                                                     ZEND_ME(AS_Container, get, arginfo_class_AS_Container_get, ZEND_ACC_PUBLIC) ZEND_FE_END};
 
 /*
  * Outcome of a container lookup: the definition exists, the container has no

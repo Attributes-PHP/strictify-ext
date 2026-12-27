@@ -11,11 +11,10 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `Container::has()` checks whether a definition exists without throwing. It accepts the same id and reflection declaration as `get()`. `call()` consults it before `get()` and skips `get()` when it returns `false`. A definition set to `null` still exists.
+- Dependency providers can throw `NotFoundException` from `resolve()` when they cannot provide a value. Strictify catches it and applies the declared default or required-value rule.
 
   ```php
-  $container->has('logger', $reflection);  // true
-  $container->has('missing', $reflection); // false
+  throw new NotFoundException('No value available');
   ```
 
 - `#[NoSerialize]` omits a property from `toDict()` by default. The new fifth argument `includeNoSerialize` defaults to `false`. Pass `includeNoSerialize: true` to serialize marked properties, including in nested models and arrays.
@@ -165,6 +164,8 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 - `Exceptions\NotFoundException`: a new exception class. `Container::get()` throws it when it holds no definition for the id. `call()` and `validate()` catch it to fall back to the declared default and then to their own `Field is required` / `Must be <class>` errors, so an absent definition never changes the shape of a payload. It extends `\Exception` and implements `StrictifyThrowable`.
 
 ### Changed
+
+- **BC note:** `Container::has()` is removed. Missing lookups throw `NotFoundException`; Strictify catches it to apply defaults and required-value rules.
 
 - **BC note:** `validate()` and `call()` no longer bypass PHP's readonly checks when writing model properties. A readonly property is initialized once, the way `unserialize()` hydrates, but a second write throws an `Error` instead of silently overwriting it.
 

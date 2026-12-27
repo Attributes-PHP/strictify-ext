@@ -139,7 +139,6 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | ------ |
 | `public function __construct(array $definitions = [])` |
 | `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed` |
-| `public function has(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): bool` |
 
 ### `Attributes\Strictify\Depends` — readonly class
 
