@@ -317,9 +317,9 @@ ZEND_METHOD(AS_Container, get)
 
     if (definition == NULL) {
         if (Z_TYPE_P(id) == IS_STRING) {
-            zend_throw_exception_ex(class_AS_Exceptions_NoValueFoundException, 0, "No definition for \"%s\".", Z_STRVAL_P(id));
+            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for \"%s\".", Z_STRVAL_P(id));
         } else {
-            zend_throw_exception_ex(class_AS_Exceptions_NoValueFoundException, 0, "No definition for dependency " ZEND_LONG_FMT ".", Z_LVAL_P(id));
+            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for dependency " ZEND_LONG_FMT ".", Z_LVAL_P(id));
         }
 
         RETURN_THROWS();

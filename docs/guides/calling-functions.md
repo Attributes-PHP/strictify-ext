@@ -240,7 +240,7 @@ echo call('ship', [], $container), "\n"; // shipping with app
 
 The source also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same `Container` or definitions array, with the payload always winning. An unmarked property is only served by a `Container`; a property marked `#[Depends]` reads either source and builds its definition. `validate()` on its own takes no source.
 
-A lookup the container cannot satisfy throws `NoValueFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error. Any other exception thrown by the container propagates as-is. Passing anything other than an `array` or a `Container` throws a `TypeError`.
+A lookup the container cannot satisfy throws `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error. Any other exception thrown by the container propagates as-is. Passing anything other than an `array` or a `Container` throws a `TypeError`.
 
 ## Sensitive parameters
 

@@ -139,7 +139,7 @@ as_dependency_result as_resolve_dependency_constraint(zval *constraint, as_field
     zval_ptr_dtor(&callable);
 
     if (!built) {
-        if (EG(exception) != NULL && instanceof_function(EG(exception)->ce, class_AS_Exceptions_NoValueFoundException)) {
+        if (EG(exception) != NULL && instanceof_function(EG(exception)->ce, class_AS_Exceptions_NotFoundException)) {
             zend_clear_exception();
             if (Z_TYPE(resolved) != IS_UNDEF) {
                 zval_ptr_dtor(&resolved);

@@ -28,7 +28,7 @@ static const zend_function_entry class_AS_Container_methods[] = {ZEND_ME(AS_Cont
 
 /*
  * Outcome of a container lookup: the definition exists, the container has no
- * definition for the id (a caught NoValueFoundException or its NotFoundException parent), or the lookup itself
+ * definition for the id (a caught NotFoundException), or the lookup itself
  * failed with a pending exception the caller must propagate.
  */
 typedef enum {

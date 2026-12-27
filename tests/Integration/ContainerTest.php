@@ -6,7 +6,7 @@ namespace Attributes\Strictify\Tests\Integration;
 
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Container;
-use Attributes\Strictify\Exceptions\NoValueFoundException;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use ReflectionParameter;
 use ReflectionProperty;
@@ -76,18 +76,18 @@ describe('container lookup', function () {
         expect(method_exists(Container::class, 'has'))->toBeFalse();
     });
 
-    it('throws NoValueFoundException for a definition it does not hold', function () {
+    it('throws NotFoundException for a definition it does not hold', function () {
         $parameter = new ReflectionParameter(fn (string $value) => $value, 0);
 
         expect(fn () => (new Container)->get('value', $parameter))
-            ->toThrow(NoValueFoundException::class, 'No definition for "value".');
+            ->toThrow(NotFoundException::class, 'No definition for "value".');
     });
 
-    it('throws NoValueFoundException for a missing position', function () {
+    it('throws NotFoundException for a missing position', function () {
         $parameter = new ReflectionParameter(fn (string $value) => $value, 0);
 
         expect(fn () => (new Container([7]))->get(1, $parameter))
-            ->toThrow(NoValueFoundException::class, 'No definition for dependency 1.');
+            ->toThrow(NotFoundException::class, 'No definition for dependency 1.');
     });
 });
 
@@ -118,7 +118,7 @@ describe('container as call() dependencies', function () {
         expect($result)->toBe(99);
     });
 
-    it('uses the declared default when get throws NoValueFoundException', function () {
+    it('uses the declared default when get throws NotFoundException', function () {
         $container = new class extends Container {
             public int $getCalls = 0;
 
@@ -126,7 +126,7 @@ describe('container as call() dependencies', function () {
             {
                 $this->getCalls++;
 
-                throw new NoValueFoundException('missing');
+                throw new NotFoundException('missing');
             }
         };
 

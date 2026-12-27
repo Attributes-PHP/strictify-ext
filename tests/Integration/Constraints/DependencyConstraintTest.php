@@ -7,7 +7,7 @@ namespace Attributes\Strictify\Tests\Integration\Constraints;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
-use Attributes\Strictify\Exceptions\NoValueFoundException;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraint;
@@ -114,7 +114,7 @@ final class MissingDependencyValue implements Dependency
 
     public function resolve(): mixed
     {
-        throw new NoValueFoundException('No value available');
+        throw new NotFoundException('No value available');
     }
 }
 

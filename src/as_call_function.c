@@ -850,7 +850,7 @@ static void as_dependency_release(as_dependency *dependency)
 /*
  * Fetches $id from the container, handing it the ReflectionParameter of the
  * parameter being filled. A definition the container does not hold is a
- * caught NoValueFoundException (or its NotFoundException parent), so the caller keeps its default / field-error
+ * caught NotFoundException, so the caller keeps its default / field-error
  * path; any other container exception propagates as-is. Returns false without
  * touching the dependency when the lookup found nothing.
  */

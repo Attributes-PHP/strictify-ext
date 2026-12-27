@@ -278,7 +278,7 @@ function ship(stdClass $logger): string
 call('ship', [], $container);
 ```
 
-A definition is handed over as it is: `Container::get()` does not invoke it. The `#[Depends]` marker of the parameter or property that consumes the definition is what asks for a build, so a subclass overriding `get()` still chooses the definition while the marker decides what happens to it. A definition the container does not hold throws `NoValueFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error, so an absent service never changes the shape of a payload. Any other exception thrown by the container propagates as-is.
+A definition is handed over as it is: `Container::get()` does not invoke it. The `#[Depends]` marker of the parameter or property that consumes the definition is what asks for a build, so a subclass overriding `get()` still chooses the definition while the marker decides what happens to it. A definition the container does not hold throws `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error, so an absent service never changes the shape of a payload. Any other exception thrown by the container propagates as-is.
 
 A `ReflectionParameter` exposes the parameter's own attributes through `getAttributes()`, which is what lets a container read a marker such as `#[Inject('db')]` and pick the definition from the declaration instead of the name:
 
