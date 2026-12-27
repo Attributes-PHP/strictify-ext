@@ -638,6 +638,9 @@ static void free_compiled_field(as_compiled_field *cf)
     if (cf->name != NULL) {
         zend_string_release(cf->name);
     }
+    if (cf->preprocess_method != NULL) {
+        zend_string_release(cf->preprocess_method);
+    }
     if (cf->arms != NULL) {
         efree(cf->arms);
     }
@@ -1052,6 +1055,19 @@ static bool compile_field(as_compiled_field *cf, as_compiled_model *plan)
     cf->name = (resolved == cf->prop->name) ? zend_string_copy(cf->prop->name) : resolved;
 
     cf->has_default = has_property_default_value(&property_info);
+
+    zend_string *property_name = as_to_pascal_case(cf->prop->name);
+    zend_string *method_name = zend_strpprintf(0, "preprocess%s", ZSTR_VAL(property_name));
+    cf->preprocess_method = zend_string_tolower(method_name);
+    zend_string_release(method_name);
+    zend_string_release(property_name);
+
+    zend_function *preprocess = zend_hash_find_ptr(&cf->declaring_ce->function_table, cf->preprocess_method);
+    if (preprocess == NULL || (preprocess->common.fn_flags & (ZEND_ACC_PRIVATE | ZEND_ACC_STATIC)) != 0) {
+        zend_string_release(cf->preprocess_method);
+        cf->preprocess_method = NULL;
+    }
+
     return true;
 }
 
@@ -1167,6 +1183,29 @@ static void as_transform_field_value(as_compiled_field *cf, as_field *field, con
     zend_string *transformed = as_apply_string_transforms(Z_STR_P(field->value), properties);
     zval_ptr_dtor(field->value);
     ZVAL_STR(field->value, transformed);
+}
+
+static bool as_preprocess_field_value(zval *model, as_compiled_field *cf, as_field *field)
+{
+    if (cf->preprocess_method == NULL) {
+        return true;
+    }
+
+    zval result;
+    ZVAL_UNDEF(&result);
+    zend_call_method_with_1_params(Z_OBJ_P(model), Z_OBJCE_P(model), NULL, ZSTR_VAL(cf->preprocess_method), &result, field->value);
+
+    if (UNEXPECTED(EG(exception) != NULL)) {
+        if (Z_TYPE(result) != IS_UNDEF) {
+            zval_ptr_dtor(&result);
+        }
+        return false;
+    }
+
+    zval_ptr_dtor(field->value);
+    ZVAL_COPY_VALUE(field->value, &result);
+
+    return true;
 }
 
 /*
@@ -1373,12 +1412,15 @@ static bool as_validate_model_body(zval *raw_data, zval *model, as_model_configs
             continue;
         }
 
-        // String normalizations run before the type check, so constraints
-        // and the written property see the normalized value. A value the
-        // container resolved is already the value it means to hand over, so
-        // it is left untouched.
+        // String normalization and field preprocessing run before the type
+        // check. A value the container resolved is already the value it means
+        // to hand over, so it is left untouched.
         if (!from_container) {
             as_transform_field_value(cf, &field, properties);
+            if (!as_preprocess_field_value(model, cf, &field)) {
+                release_owned_value(&resolved);
+                return false;
+            }
         }
 
         const bool is_valid = as_validate_compiled_type_hint(&field, cf, &property_info, properties, errors);

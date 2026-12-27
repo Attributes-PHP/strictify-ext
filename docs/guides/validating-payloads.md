@@ -151,6 +151,34 @@ echo $user->email, "\n"; // john@example.com
 
 `beforeValidation()` may return a modified copy of `$rawData`; `afterValidation()` runs only when validation succeeded. The resolved `ModelConfigs` object is passed to both — see [ModelConfigs](/model-configs/).
 
+### Field preprocessing
+
+A model may define a public or protected, non-static method named `preprocess` followed by the property's PascalCase name. For example, `$tags` uses `preprocessTags()`, and both `$firstName` and `$first_name` use `preprocessFirstName()`. The method name follows the property name, not its input alias.
+
+The method receives the payload value as `mixed` and returns its replacement as `mixed`. It runs after `beforeValidation()` and the model's string normalizations, but before type-hint validation and constraints. The transformed value must satisfy the property's type-hint and constraints. Exceptions thrown by the method propagate.
+
+Missing values keep their default or required-value behavior and do not invoke the method. Values resolved from a container or dependency are also left untouched.
+
+```php
+<?php
+// doctest: run
+use Attributes\Strictify\BaseModel;
+use function Attributes\Strictify\validate;
+
+class Article extends BaseModel
+{
+    public array $tags;
+
+    protected function preprocessTags(mixed $value): mixed
+    {
+        return is_string($value) ? explode(',', $value) : $value;
+    }
+}
+
+$article = validate(['tags' => 'php,attributes,hooks'], new Article());
+echo implode('|', $article->tags), "\n"; // php|attributes|hooks
+```
+
 ## See also
 
 - [Nested models and arrays](/guides/nested-models/)

@@ -71,7 +71,8 @@ typedef struct {
     zend_property_info *prop;
     zend_class_entry *declaring_ce;
 
-    zend_string *name;      // resolved field name, owned; NULL until compiled
+    zend_string *name; // resolved field name, owned; NULL until compiled
+    zend_string *preprocess_method;
     uint32_t contains_code; // bit per type code accepted by the native hint
     as_compiled_arm *arms;  // flattened zend_type arms, NULL when untyped
     uint32_t arms_count;

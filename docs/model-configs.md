@@ -156,7 +156,7 @@ validate(['name' => 'John', 'junk' => 1], new User());
 
 ## strToLower, strToUpper, stripWhitespace
 
-Normalize string input values before the type check, so constraints and the written property see the normalized value. Applied only to values of properties whose hint accepts `string` (including `mixed` and string arms of unions) — non-string values, and strings bound for non-string hints such as `DateTime` coercion, are left untouched. The order is strip → lower → upper, so `strToUpper` wins when both case flags are set. Works in strict and loose mode. Normalization applies to the model's own properties only — nested models resolve their own configs:
+Normalize string input values before field preprocessing and the type check. Constraints and the written property see the normalized value unless a field preprocessing hook replaces it. Applied only to values of properties whose hint accepts `string` (including `mixed` and string arms of unions) — non-string values, and strings bound for non-string hints such as `DateTime` coercion, are left untouched. The order is strip → lower → upper, so `strToUpper` wins when both case flags are set. Works in strict and loose mode. Normalization applies to the model's own properties only — nested models resolve their own configs:
 
 ```php
 <?php
@@ -173,7 +173,7 @@ class User extends BaseModel
 validate(['name' => '  JOHN DOE  ', 'age' => 30], new User())->name; // "john doe"
 ```
 
-Case conversion is byte-wise ASCII: `'ÄNDRE'` lowercases to `'Ändre'`, not `'ändre'`, and no locale rule applies. Array elements are never normalized — only the string value bound to a property is, so a `string` property holding a serialized list keeps its inner casing. The normalized value is what the constraints and the type check see.
+Case conversion is byte-wise ASCII: `'ÄNDRE'` lowercases to `'Ändre'`, not `'ändre'`, and no locale rule applies. Array elements are never normalized — only the string value bound to a property is, so a `string` property holding a serialized list keeps its inner casing. A `preprocess{Property}()` hook runs next and may replace the normalized value before constraints and the type check.
 
 ## Resolved-config getters
 

@@ -11,6 +11,26 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- Models may define `preprocess{Property}()` to transform one payload value before type validation. The method receives `mixed` and returns the replacement `mixed`.
+
+  ```php
+  class Article extends BaseModel
+  {
+      public array $tags;
+
+      protected function preprocessTags(mixed $value): mixed
+      {
+          return is_string($value) ? explode(',', $value) : $value;
+      }
+  }
+  ```
+
+- The method name uses the property's PascalCase name, not its alias.
+- Field preprocessing runs after `beforeValidation()` and string normalization.
+- Type validation and constraints run on the transformed value.
+- Missing values and container or dependency values do not invoke the method.
+- Exceptions from the method propagate.
+
 - Dependency providers can throw `NotFoundException` from `resolve()` when they cannot provide a value. Strictify catches it and applies the declared default or required-value rule.
 
   ```php
