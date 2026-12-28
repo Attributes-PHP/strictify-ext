@@ -7,6 +7,7 @@
 #include "Zend/zend_API.h"
 #include "Zend/zend_closures.h"
 #include "Zend/zend_compile.h"
+#include "Zend/zend_enum.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_execute.h"
 #include "Zend/zend_interfaces.h"
