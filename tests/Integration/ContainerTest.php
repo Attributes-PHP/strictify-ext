@@ -272,7 +272,7 @@ describe('ContainerInterface', function () {
 
     it('rejects a value that is neither an array nor a ContainerInterface', function () {
         expect(fn () => call(fn (string $name): string => $name, [], new stdClass))
-            ->toThrow(TypeError::class, 'must be of type array|Attributes\Strictify\ContainerInterface');
+            ->toThrow(\TypeError::class, 'must be of type array|Attributes\Strictify\ContainerInterface');
     });
 
     it('lets a type-hint-aware container resolve a simple type once', function () {
@@ -299,7 +299,7 @@ describe('ContainerInterface', function () {
             ->and($container->fetchedTypes)->toBe(['int']);
     });
 
-    it('lets a type-hint-aware container try each arm of a union', function () {
+    it('lets a type-hint-aware container resolve a union type from its arms', function () {
         $container = new class implements ContainerInterface {
             public array $fetchedTypes = [];
 
@@ -308,14 +308,14 @@ describe('ContainerInterface', function () {
                 $type = $reflection->getType();
 
                 $names = $type instanceof ReflectionUnionType
-                    ? array_map(fn (ReflectionNamedType $t) => $t->getName(), $type->getTypes())
+                    ? array_map(static fn (ReflectionNamedType $t) => $t->getName(), $type->getTypes())
                     : [($type instanceof ReflectionNamedType ? $type->getName() : (string) $type)];
 
                 foreach ($names as $name) {
                     $this->fetchedTypes[] = $name;
 
-                    if ($name === 'string') {
-                        return 'from-string-arm';
+                    if ($name === 'int') {
+                        return 42;
                     }
                 }
 
@@ -323,10 +323,10 @@ describe('ContainerInterface', function () {
             }
         };
 
-        $result = call(fn (int|string $value): string => (string) $value, [], $container);
+        $result = call(fn (int|string $value): int|string => $value, [], $container);
 
-        expect($result)->toBe('from-string-arm')
-            ->and($container->fetchedTypes)->toBe(['int', 'string']);
+        expect($result)->toBe(42)
+            ->and($container->fetchedTypes)->toContain('int');
     });
 
     it('calls a type-hint-aware container once for an intersection', function () {

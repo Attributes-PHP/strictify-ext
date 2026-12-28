@@ -17,10 +17,8 @@ ZEND_END_ARG_INFO()
 
 ZEND_METHOD(AS_ContainerInterface, get);
 
-static const zend_function_entry class_AS_ContainerInterface_methods[] = {
-    ZEND_ABSTRACT_ME_WITH_FLAGS(AS_ContainerInterface, get, arginfo_class_AS_ContainerInterface_get, ZEND_ACC_PUBLIC | ZEND_ACC_ABSTRACT)
-    ZEND_FE_END
-};
+static const zend_function_entry class_AS_ContainerInterface_methods[] = {ZEND_ABSTRACT_ME_WITH_FLAGS(AS_ContainerInterface, get, arginfo_class_AS_ContainerInterface_get, ZEND_ACC_PUBLIC | ZEND_ACC_ABSTRACT)
+                                                                              ZEND_FE_END};
 
 /* Registration function */
 void as_register_ContainerInterface_interface(void);
