@@ -316,12 +316,13 @@ The descriptor describes the arm being tried:
 
 - A **builtin type** (`int`, `float`, `string`, `bool`, `array`, `object`, `null`) is its `Type` enum case — `Type::int`, `Type::string`, `Type::array`, `Type::null`, and so on.
 - A **class, interface or enum** type is its full-namespace name string.
+- An **intersection** type is an `Attributes\Strictify\Fields\Intersection` instance whose `->of` lists the member class names.
 
 For a `TypeHintContainer`, `call()` tries a union arm by arm in validation order, handing each arm's descriptor to `get()`:
 
 - A **simple type** (`int $name`) is a single call with `Type::int`.
 - A **union type** (`int|string $name`) calls `get($id, $reflection, Type::int)` first, then `get($id, $reflection, Type::string)` when the first throws `NotFoundException`. The first arm served wins, and the value still passes the usual type-hint validation. Class arms come in declaration order, then the builtin arms in the engine's coercion order (int, float, string, bool, array, object, null).
-- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call — one call for all of its type-hints, since the value must satisfy every member.
+- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call — one call for all of its type-hints, since the value must satisfy every member — carrying an `Attributes\Strictify\Fields\Intersection` instance whose `->of` lists the member class names.
 
 The built-in `Container` and every other `ContainerInterface` implementation keep the plain calling convention: one call per lookup, no type context, no arm iteration.
 
