@@ -306,35 +306,45 @@ The source of the call also answers for the properties of a model it hydrates, s
 
 ### Type-hint-aware containers
 
-`TypeHintContainer` is the container that resolves values by type-hint instead of by field name. Its definitions are keyed by type name, and `get()` receives the name of the type arm currently being tried as an optional third argument:
+`TypeHintContainer` extends `Container` and receives the same definitions. By default it resolves exactly like a `Container` — the definitions are looked up by id and the type hint is ignored. The difference is that `get()` also receives the name of the type arm currently being validated as an optional third argument, so a subclass can let the arm change which value is returned:
 
 ```php
 public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
 ```
 
-`call()` resolves a `TypeHintContainer` value arm by arm in validation order:
+For a `TypeHintContainer`, `call()` tries a union arm by arm in validation order, handing each arm's name to `get()`:
 
 - A **simple type** (`int $name`) is a single call with `'int'`.
-- A **union type** (`int|string $name`) is tried arm by arm: `get($id, $reflection, 'int')` first, then `get($id, $reflection, 'string')` when the first throws `NotFoundException`. The first arm the container serves wins, and the value still passes the usual type-hint validation. Class arms come in declaration order, then the builtin arms in the engine's coercion order (int, float, string, bool, array, object).
-- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call with `null` — one call for all of its type-hints, since the value must satisfy every member; the lookup then falls back to the field name.
+- A **union type** (`int|string $name`) calls `get($id, $reflection, 'int')` first, then `get($id, $reflection, 'string')` when the first throws `NotFoundException`. The first arm served wins, and the value still passes the usual type-hint validation. Class arms come in declaration order, then the builtin arms in the engine's coercion order (int, float, string, bool, array, object).
+- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call with `null` — one call for all of its type-hints, since the value must satisfy every member.
 
 The built-in `Container` and every other `ContainerInterface` implementation keep the plain calling convention: one call per lookup, no type context, no arm iteration.
 
 ```php
 <?php
 use Attributes\Strictify\TypeHintContainer;
+use Attributes\Strictify\Exceptions\NotFoundException;
+use ReflectionParameter;
+use ReflectionProperty;
 use function Attributes\Strictify\call;
 
-$container = new TypeHintContainer([
-    'int' => 42,
-    'string' => 'hello',
-]);
+// Same definitions as a Container; the subclass decides how the arm is used
+$container = new class(['value' => 'default']) extends TypeHintContainer {
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+    {
+        return match ($typeHint) {
+            'int' => 42,
+            'string' => 'hello',
+            default => parent::get($id, $reflection, $typeHint),
+        };
+    }
+};
 
 call(fn (int $value): int => $value, [], $container);          // 42, one call with 'int'
 call(fn (int|string $v): int|string => $v, [], $container);    // 42, the 'int' arm is served first
 ```
 
-Subclass `TypeHintContainer` and override `get()` to resolve the type arm your own way — from a service locator, a factory map, or any other source:
+A subclass that cannot serve an arm throws `NotFoundException`, and the run tries the next arm:
 
 Passing anything other than an `array` or a `ContainerInterface` implementation (an integer, a plain object, a string) throws a `TypeError`.
 

@@ -501,6 +501,53 @@ ZEND_METHOD(AS_Container, __construct)
     }
 }
 
+/*
+ * The lookup shared by Container::get() and TypeHintContainer::get():
+ * validates the reflection, reads the definitions property of $object and
+ * finds $id in it. The definitions property is private to Container, so the
+ * read scope is AS_Container_ce for subclasses too. Returns the definition
+ * (borrowed from the definitions array) on success, or NULL with a pending
+ * exception — a type error for a reflection that is neither a
+ * ReflectionParameter nor a ReflectionProperty, or a NotFoundException for
+ * an id the container does not hold.
+ */
+zval *as_container_find_definition(zval *object, zval *id, zval *reflection)
+{
+    zend_class_entry *parameter_ce = reflection_parameter_class();
+    zend_class_entry *property_ce = reflection_property_class();
+    const bool is_reflection = (parameter_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), parameter_ce)) || (property_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), property_ce));
+
+    if (!is_reflection) {
+        zend_argument_type_error(2, "must be of type ReflectionParameter|ReflectionProperty, %s given", zend_zval_type_name(reflection));
+        return NULL;
+    }
+
+    zval rv;
+    zval *definitions = zend_read_property(AS_Container_ce, Z_OBJ_P(object), "definitions", sizeof("definitions") - 1, 0, &rv);
+
+    zval *definition = NULL;
+
+    if (Z_TYPE_P(definitions) == IS_ARRAY) {
+        if (Z_TYPE_P(id) == IS_STRING) {
+            definition = zend_hash_find(Z_ARRVAL_P(definitions), Z_STR_P(id));
+        } else if (Z_TYPE_P(id) == IS_LONG) {
+            definition = zend_hash_index_find(Z_ARRVAL_P(definitions), Z_LVAL_P(id));
+        }
+    }
+
+    if (definition == NULL) {
+        if (Z_TYPE_P(id) == IS_STRING) {
+            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for \"%s\".", Z_STRVAL_P(id));
+        } else {
+            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for dependency " ZEND_LONG_FMT ".", Z_LVAL_P(id));
+        }
+
+        return NULL;
+    }
+
+    return definition;
+}
+
 ZEND_METHOD(AS_Container, get)
 {
     zval *id;
@@ -511,35 +558,9 @@ ZEND_METHOD(AS_Container, get)
     Z_PARAM_OBJECT(reflection)
     ZEND_PARSE_PARAMETERS_END();
 
-    zend_class_entry *parameter_ce = reflection_parameter_class();
-    zend_class_entry *property_ce = reflection_property_class();
-    const bool is_reflection = (parameter_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), parameter_ce)) || (property_ce != NULL && instanceof_function(Z_OBJCE_P(reflection), property_ce));
-
-    if (!is_reflection) {
-        zend_argument_type_error(2, "must be of type ReflectionParameter|ReflectionProperty, %s given", zend_zval_type_name(reflection));
-        RETURN_THROWS();
-    }
-
-    zval rv;
-    zval *definitions = zend_read_property(AS_Container_ce, Z_OBJ_P(getThis()), "definitions", sizeof("definitions") - 1, 0, &rv);
-
-    zval *definition = NULL;
-
-    if (Z_TYPE_P(definitions) != IS_ARRAY) {
-        definition = NULL;
-    } else if (Z_TYPE_P(id) == IS_STRING) {
-        definition = zend_hash_find(Z_ARRVAL_P(definitions), Z_STR_P(id));
-    } else if (Z_TYPE_P(id) == IS_LONG) {
-        definition = zend_hash_index_find(Z_ARRVAL_P(definitions), Z_LVAL_P(id));
-    }
+    zval *definition = as_container_find_definition(getThis(), id, reflection);
 
     if (definition == NULL) {
-        if (Z_TYPE_P(id) == IS_STRING) {
-            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for \"%s\".", Z_STRVAL_P(id));
-        } else {
-            zend_throw_exception_ex(class_AS_Exceptions_NotFoundException, 0, "No definition for dependency " ZEND_LONG_FMT ".", Z_LVAL_P(id));
-        }
-
         RETURN_THROWS();
     }
 

@@ -100,6 +100,15 @@ zend_class_entry *reflection_parameter_class(void);
 zend_class_entry *reflection_property_class(void);
 
 /*
+ * The lookup shared by Container::get() and TypeHintContainer::get():
+ * validates the reflection and finds $id in the object's definitions.
+ * Returns the definition (borrowed) on success, or NULL with a pending
+ * exception (a type error for a bad reflection, NotFoundException for an
+ * id the container does not hold).
+ */
+zval *as_container_find_definition(zval *object, zval *id, zval *reflection);
+
+/*
  * Applies a $dependencies argument for the duration of one validate()/call()
  * run. Returns the previous container, which the caller restores once the run
  * is over, so a hook that validates again starts without one.

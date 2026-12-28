@@ -2,10 +2,7 @@
 /** @generate-class-entries */
 
 namespace Attributes\Strictify {
-   class TypeHintContainer implements ContainerInterface {
-      private array $definitions;
-
-      public function __construct(array $definitions = []) {}
+   class TypeHintContainer extends Container {
       public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, ?string $typeHint = null): mixed {}
    }
 }
