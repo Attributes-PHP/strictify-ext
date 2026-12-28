@@ -11,6 +11,28 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
+- `Attributes\Strictify\ContainerInterface`: a new interface for dependency containers. `call()` now accepts any implementation in place of the built-in `Container`, which itself implements the interface — existing code keeps working unchanged. Because `get()` receives the `ReflectionParameter` or `ReflectionProperty` of the declaration being resolved, a custom implementation can fetch the value according to the type-hint: a simple type is resolved with one call, a union lets the container try each arm, and an intersection is resolved with a single call for the whole intersection.
+
+  ```php
+  use Attributes\Strictify\ContainerInterface;
+
+  $container = new class implements ContainerInterface {
+      public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed
+      {
+          $type = $reflection->getType();
+          $name = $type instanceof \ReflectionNamedType ? $type->getName() : (string) $type;
+
+          return match ($name) {
+              'int' => 42,
+              'string' => 'hello',
+              default => throw new NotFoundException("No definition for type \"{$name}\"."),
+          };
+      }
+  };
+
+  call(fn (int $value): int => $value, [], $container); // 42
+  ```
+
 - Dependency providers can throw `NotFoundException` from `resolve()` when they cannot provide a value. Strictify catches it and applies the declared default or required-value rule.
 
   ```php

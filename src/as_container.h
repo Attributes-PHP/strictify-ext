@@ -3,6 +3,7 @@
 
 #include "php.h"
 #include "as_compiled_model.h"
+#include "as_container_interface.h"
 
 /* Class entry */
 extern zend_class_entry *AS_Container_ce;

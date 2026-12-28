@@ -2,7 +2,7 @@
 /** @generate-class-entries */
 
 namespace Attributes\Strictify {
-   class Container {
+   class Container implements ContainerInterface {
       private array $definitions;
 
       public function __construct(array $definitions = []) {}

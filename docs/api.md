@@ -15,7 +15,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Function | Signature |
 | -------- | --------- |
 | `validate()` | `function validate(array $rawData, BaseModel $model, int $maxDepth = 512): BaseModel` |
-| `call()` | `function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512, ?bool $strict = null): mixed` |
+| `call()` | `function call(string|callable $function, array $params, array|ContainerInterface $dependencies = [], int $maxDepth = 512, ?bool $strict = null): mixed` |
 
 ### `Attributes\Strictify\BaseModel` — abstract class
 
@@ -123,7 +123,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `dict` | `268435456` |
 | `object` | `256` |
 
-### `Attributes\Strictify\Container` — class
+### `Attributes\Strictify\Container` — class implements ContainerInterface
 
 - Attribute: no
 
@@ -138,6 +138,16 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | Method |
 | ------ |
 | `public function __construct(array $definitions = [])` |
+| `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed` |
+
+### `Attributes\Strictify\ContainerInterface` — interface
+
+- Attribute: no
+
+**Methods**
+
+| Method |
+| ------ |
 | `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed` |
 
 ### `Attributes\Strictify\Depends` — readonly class

@@ -17,6 +17,7 @@
 #include "src/as_model_configs.h"
 #include "src/as_error_translator.h"
 #include "src/as_depends.h"
+#include "src/as_container_interface.h"
 #include "src/as_container.h"
 #include "src/as_type.h"
 #include "src/fields/as_constraint.h"
@@ -116,6 +117,7 @@ PHP_MINIT_FUNCTION(strictify)
     as_register_ErrorTranslator_class();
     as_register_Depends_class();
     as_register_all_exception_classes();
+    as_register_ContainerInterface_interface();
     as_register_Container_class();
 
     // Register the Type enum and its namespace constants

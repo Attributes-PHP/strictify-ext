@@ -216,7 +216,7 @@ The [call() reference](/call/#parameter-constraints) covers malformed constraint
 
 ## Containers
 
-Instead of an array, pass a `Container`. It is only asked for the dependencies the call actually consumes, so a definition that builds a service runs only when a parameter needs it:
+Instead of an array, pass a `ContainerInterface` implementation. The built-in `Container` resolves definitions by field name; you can also write your own implementation that resolves from the type-hint, a marker attribute, or an external service. The container is only asked for the dependencies the call actually consumes, so a definition that builds a service runs only when a parameter needs it:
 
 ```php
 <?php
@@ -238,9 +238,11 @@ echo call('ship', [], $container), "\n"; // shipping with app
 
 `Container::get()` receives the `ReflectionParameter` of the parameter it serves, so a subclass can read a marker declared on the parameter — an `#[Inject('db')]`, say — and choose the definition from the declaration rather than the name. The definition comes back as it is: the `#[Depends]` marker on the parameter decides whether it is invoked.
 
-The source also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same `Container` or definitions array, with the payload always winning. An unmarked property is only served by a `Container`; a property marked `#[Depends]` reads either source and builds its definition. `validate()` on its own takes no source.
+Any class implementing `ContainerInterface` can serve as the source, not just the built-in `Container`. Because `get()` receives the reflection of the declaration being resolved, a custom implementation can fetch the value according to the type-hint: a simple type (`int $name`) is resolved with one call, a union (`int|string $name`) lets the container try each arm, and an intersection (`A&B $name`) is resolved with a single call for the whole intersection. See the [call() reference](/call/#type-hint-aware-containers) for an example.
 
-A lookup the container cannot satisfy throws `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error. Any other exception thrown by the container propagates as-is. Passing anything other than an `array` or a `Container` throws a `TypeError`.
+The source also answers for the properties of a model the call hydrates: a nested model or a service the payload omits is read from the same `ContainerInterface` implementation or definitions array, with the payload always winning. An unmarked property is only served by a container; a property marked `#[Depends]` reads either source and builds its definition. `validate()` on its own takes no source.
+
+A lookup the container cannot satisfy throws `NotFoundException`, which `call()` catches to fall back to the declared default and then to its own `Field is required` error. Any other exception thrown by the container propagates as-is. Passing anything other than an `array` or a `ContainerInterface` implementation throws a `TypeError`.
 
 ## Sensitive parameters
 

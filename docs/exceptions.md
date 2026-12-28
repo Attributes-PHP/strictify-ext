@@ -17,7 +17,7 @@ description: "Reference for the exceptions Strictify throws: ValidationException
 | `StrictifyThrowable` | `\Throwable` | an interface, not a class: the six above implement it, so one catch covers every extension error |
 | `InvalidDependencyException` | `\Error` | a point marked `#[Depends]` holds a definition that cannot build a value — the marker asks for a callable factory, and the definition is not one |
 | `ValueError` | `\ValueError` | a call argument is unusable (`$maxDepth` below 1), or a constraint constructor called directly in userland rejects an argument as a value |
-| `TypeError` | `\TypeError` | a value or callback PHP refuses by type — a `$dependencies` that is neither `array` nor `Container`, a non-callable translator or one returning something other than `?string`, a non-string `#[ErrorMessage]`, or an attribute object built in userland with a wrong argument type. Detailed below |
+| `TypeError` | `\TypeError` | a value or callback PHP refuses by type — a `$dependencies` that is neither `array` nor `ContainerInterface`, a non-callable translator or one returning something other than `?string`, a non-string `#[ErrorMessage]`, or an attribute object built in userland with a wrong argument type. Detailed below |
 | `Error` | `\Error` | an unknown argument to `#[ModelConfigs]`/`#[CallConfigs]`, or an `Error` thrown inside the callable or a dependency container, which propagates as-is. Neither is a `StrictifyThrowable`, so `catch (StrictifyThrowable $e)` misses them |
 
 `catch (StrictifyThrowable $e)` covers every error the extension raises on purpose; `ValueError`, `TypeError` and `Error` stay outside it.
@@ -98,7 +98,7 @@ A `TypeError` covers the wrong-type and wrong-return cases PHP reports that way:
 - a non-callable `ErrorTranslator::set()` argument — `must be a valid callback, function "nope" not found or invalid function name`,
 - an `ErrorTranslator` callable that returns something other than `?string`,
 - a non-string `#[ErrorMessage]` argument (`#[ErrorMessage(min: 5)]`), reported when the template is first resolved during validation instead of when the model is compiled,
-- `call()` receiving a `$dependencies` value that is neither `array` nor `Container`,
+- `call()` receiving a `$dependencies` value that is neither `array` nor `ContainerInterface`,
 - constructing an attribute object in userland with a wrong argument type — `new Size('x')`.
 
 The `ErrorTranslator` return and the non-string `#[ErrorMessage]` value surface during a run rather than while the model is compiled, so they are not rewritten into `InvalidBaseModelException`.

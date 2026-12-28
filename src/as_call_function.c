@@ -1,6 +1,7 @@
 #include "as_call_function.h"
 #include "as_base_model.h"
 #include "as_container.h"
+#include "as_container_interface.h"
 #include "as_depends.h"
 #include "as_compiled_model.h"
 #include "fields/as_constraint.h"
@@ -1606,11 +1607,11 @@ static void as_call_with_arguments(INTERNAL_FUNCTION_PARAMETERS, zval *function,
         .positional_cursor = 0,
     };
 
-    // Only a plain array or the library's own Container feeds the arguments:
-    // the container is the single seam that receives the declaration behind
-    // every parameter it resolves
-    if (dependencies != NULL && !dependencies_source.is_array && (Z_TYPE_P(dependencies) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce))) {
-        zend_argument_type_error(3, "must be of type array|Attributes\\Strictify\\Container, %s given", zend_zval_type_name(dependencies));
+    // Only a plain array or a ContainerInterface implementation feeds the
+    // arguments: the container is the single seam that receives the
+    // declaration behind every parameter it resolves
+    if (dependencies != NULL && !dependencies_source.is_array && (Z_TYPE_P(dependencies) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(dependencies), AS_ContainerInterface_ce))) {
+        zend_argument_type_error(3, "must be of type array|Attributes\\Strictify\\ContainerInterface, %s given", zend_zval_type_name(dependencies));
         RETURN_THROWS();
     }
 

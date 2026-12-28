@@ -256,7 +256,7 @@ zval *as_apply_dependencies(zval *dependencies)
 
     AS_G(call_depth)++;
 
-    const bool source = dependencies != NULL && (Z_TYPE_P(dependencies) == IS_ARRAY || (Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_Container_ce)));
+    const bool source = dependencies != NULL && (Z_TYPE_P(dependencies) == IS_ARRAY || (Z_TYPE_P(dependencies) == IS_OBJECT && instanceof_function(Z_OBJCE_P(dependencies), AS_ContainerInterface_ce)));
 
     AS_G(dependencies) = source ? dependencies : NULL;
 
@@ -337,6 +337,7 @@ void as_register_Container_class(void)
     INIT_NS_CLASS_ENTRY(ce, "Attributes\\Strictify", "Container", class_AS_Container_methods);
     AS_Container_ce = zend_register_internal_class(&ce);
     ZEND_ASSERT(AS_Container_ce != NULL);
+    zend_class_implements(AS_Container_ce, 1, AS_ContainerInterface_ce);
 
     /* The definitions the constructor seeds: string keys are the field names
      * of a call() parameter or of a model property, integer keys the

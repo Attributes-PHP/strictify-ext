@@ -6,13 +6,13 @@ description: 'Reference for the Attributes\Strictify\call() function: model hydr
 
 # call()
 
-Calls a function or callable with validated models: `BaseModel` parameters hydrate from the raw data array through the same engine [validate()](/validate/) uses, and every other parameter is injected from a dependencies array or a `Container`.
+Calls a function or callable with validated models: `BaseModel` parameters hydrate from the raw data array through the same engine [validate()](/validate/) uses, and every other parameter is injected from a dependencies array or a `ContainerInterface` implementation.
 
 ```php
 <?php
 namespace Attributes\Strictify;
 
-function call(string|callable $function, array $params, array|Container $dependencies = [], int $maxDepth = 512, ?bool $strict = null): mixed
+function call(string|callable $function, array $params, array|ContainerInterface $dependencies = [], int $maxDepth = 512, ?bool $strict = null): mixed
 ```
 
 ```php
@@ -28,7 +28,7 @@ $result = call(myFunction(...), $rawData, $dependencies);
 | --------- | ---- | ----------- |
 | `$function` | `string\|callable` | The function name or callable to invoke. |
 | `$params` | `array` | The raw data, taken by field name (the parameter name or its `#[Alias]` name) or positionally and hydrated into every `BaseModel` parameter exactly like [validate()](/validate/). |
-| `$dependencies` | `array\|Container` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) is asked for the declaration behind every parameter it serves. |
+| `$dependencies` | `array\|ContainerInterface` | Values for the non-model parameters, matched by field name first and then positionally. Defaults to `[]`. A [Container](/call/#containers) (or any `ContainerInterface` implementation) is asked for the declaration behind every parameter it serves. |
 | `$maxDepth` | `int` | Nesting limit for this run: how many models deep the hydrated parameters may nest, and how deep `#[Depends]` factories may resolve each other, before a `MaxDepthException` is thrown. Defaults to 512; the value must be greater than 0. |
 | `$strict` | `?bool` | Strictness of the scalar parameters of the callable for this run, when its [`#[CallConfigs]`](/call-configs/#strict) leaves `strict` null. `true` requires the exact type, `false` coerces like a loose-mode property. Defaults to `null`, which falls through to the `strict_types` of the file that calls `call()`. Model parameters keep their own [`#[ModelConfigs]`](/model-configs/). |
 
@@ -163,7 +163,7 @@ Non-model parameters take a `$params` entry named after their field name, the ne
 - Internal functions (whose signatures cannot declare models) are only matched positionally: `call('str_repeat', [], ['x', 3])` returns `xxx`.
 - A definition is injected as it is — an array, an object, a closure included. Mark the parameter `#[Depends]` to build it instead: the definition must then be a callable factory, and its result is the value. The result goes through the same type check as any other value: a loose call coerces it, and a factory returning the wrong type is a field error on that parameter. A marked point whose definition is not callable throws an [`InvalidDependencyException`](/exceptions/#invaliddependencyexception).
 - Every marked point files the value it built under its field name for the run. `#[Depends(useCache: true)]` reads that file, so the point reuses the value an earlier point of the field produced instead of calling the factory again; without the flag a marked point ignores the file and builds a value of its own. The flag belongs to the point, so an `#[Alias]` lets a second consumer read what the first one built. A nested `call()`, from a hook or from a factory, shares the file of the run it was called from. [`Depends::cacheScope(per: 'request')`](#cache-scope) makes the file outlive the run instead, and `Depends::cacheClear()` drops it on demand.
-- A model the call hydrates reads the properties its payload omits from the same source, and the payload always wins. A marked property builds its definition like a marked parameter does; an unmarked one is only served by a `Container`. Only a public instance property is part of the schema, so a marker on a static, protected or private property does nothing.
+- A model the call hydrates reads the properties its payload omits from the same source, and the payload always wins. A marked property builds its definition like a marked parameter does; an unmarked one is only served by a `ContainerInterface` implementation. Only a public instance property is part of the schema, so a marker on a static, protected or private property does nothing.
 - A factory declares what it needs as its parameters. Each parameter name is a definition of the same `$dependencies`, and an `#[Alias]` names the definition when the id is not a valid parameter name (`#[Alias('db.read')]`). A factory parameter receives its definition as it is, except that one declaring a `BaseModel` class hydrates an array definition into that model, the way a `call()` parameter hydrates its payload; one marked `#[Depends]` is built instead. Every argument then passes the type check of its parameter, under the [`#[CallConfigs]`](/call-configs/) of the factory: strict, the default, requires the declared type, and loose coerces a scalar, so a mismatch reports under the definition id instead of reaching the engine. A parameter the dependencies hold no definition for keeps its declared default, a required one without a definition is an `InvalidBaseModelException`, a parameter taken by reference is rejected, and a variadic parameter receives nothing.
 - A missing value for an optional parameter lets the engine apply the declared default, and the parameters after it are passed by name.
 - A missing value for a required parameter is a field error, like any other failure of that parameter: `call(fn (int $id) => $id, [])` throws a `ValidationException` with `['id' => ['Field is required']]`. It uses the `required` catalogue key, so an `ErrorTranslator` translates it with the rest.
@@ -259,7 +259,7 @@ echo call('slug', [], $container), "\n"; // hello
 
 ## Containers
 
-Instead of an array, pass a `Container`. It is only asked for the dependencies the call actually consumes, so a definition that builds a service runs only when a parameter needs it, and it receives the `ReflectionParameter` of the parameter it serves:
+Instead of an array, pass a `ContainerInterface` implementation. The built-in `Container` resolves definitions by field name; any class implementing `ContainerInterface` can resolve them its own way — from the type-hint, from a marker attribute, or from an external service. The container is only asked for the dependencies the call actually consumes, so a definition that builds a service runs only when a parameter needs it, and it receives the `ReflectionParameter` of the parameter it serves:
 
 ```php
 <?php
@@ -304,7 +304,44 @@ $container = new class(['db' => $db]) extends Container {
 
 The source of the call also answers for the properties of a model it hydrates, so a nested model or a service can hydrate without being part of the payload. A container is asked with the `ReflectionProperty` of the field, so a subclass reads the property's own markers; a definitions array is read under the field name, and only for a property marked `#[Depends]`. `#[Depends(useCache: true)]` files the value under the property's field name for the run. `validate()` on its own takes no source: the wiring belongs to the `call()` run.
 
-Passing anything other than an `array` or a `Container` (an integer, a plain object, a string) throws a `TypeError`.
+### Type-hint-aware containers
+
+Because `get()` receives the `ReflectionParameter` or `ReflectionProperty` of the declaration being resolved, a `ContainerInterface` implementation can fetch the value according to the type-hint instead of the field name. The reflection exposes the declared type through `getType()`:
+
+- A **simple type** (`int $name`) is resolved with a single `get()` call — the container reads the type name and returns the matching value.
+- A **union type** (`int|string $name`) lets the container try each arm in turn — it inspects `ReflectionUnionType::getTypes()` and returns the first arm it can satisfy.
+- An **intersection type** (`Countable&IteratorAggregate $name`) is resolved with a single `get()` call — the value must satisfy every member, so the container returns one value for the whole intersection.
+
+```php
+<?php
+use Attributes\Strictify\ContainerInterface;
+use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionProperty;
+use ReflectionUnionType;
+
+$container = new class implements ContainerInterface {
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+    {
+        $type = $reflection->getType();
+
+        $names = $type instanceof ReflectionUnionType
+            ? array_map(fn (ReflectionNamedType $t) => $t->getName(), $type->getTypes())
+            : [$type instanceof ReflectionNamedType ? $type->getName() : (string) $type];
+
+        foreach ($names as $name) {
+            $value = $this->fetchForType($name);
+            if ($value !== null) {
+                return $value;
+            }
+        }
+
+        throw new NotFoundException("No definition for type.");
+    }
+};
+```
+
+Passing anything other than an `array` or a `ContainerInterface` implementation (an integer, a plain object, a string) throws a `TypeError`.
 
 ## Sensitive parameters
 
