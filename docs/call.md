@@ -306,41 +306,35 @@ The source of the call also answers for the properties of a model it hydrates, s
 
 ### Type-hint-aware containers
 
-A `ContainerInterface` implementation can opt into receiving the type-hint being validated by declaring an optional third parameter on `get()`:
+`TypeHintContainer` is the container that resolves values by type-hint instead of by field name. Its definitions are keyed by type name, and `get()` receives the name of the type arm currently being tried as an optional third argument:
 
 ```php
 public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
 ```
 
-When the third parameter is declared, `call()` hands over the name of the type arm currently being tried, and resolves the value arm by arm in validation order:
+`call()` resolves a `TypeHintContainer` value arm by arm in validation order:
 
 - A **simple type** (`int $name`) is a single call with `'int'`.
 - A **union type** (`int|string $name`) is tried arm by arm: `get($id, $reflection, 'int')` first, then `get($id, $reflection, 'string')` when the first throws `NotFoundException`. The first arm the container serves wins, and the value still passes the usual type-hint validation. Class arms come in declaration order, then the builtin arms in the engine's coercion order (int, float, string, bool, array, object).
-- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call with `null` — one call for all of its type-hints, since the value must satisfy every member.
+- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call with `null` — one call for all of its type-hints, since the value must satisfy every member; the lookup then falls back to the field name.
 
-A container that declares only the two interface parameters keeps the plain calling convention: one call per lookup, no type context, no arm iteration. Existing containers are unaffected.
+The built-in `Container` and every other `ContainerInterface` implementation keep the plain calling convention: one call per lookup, no type context, no arm iteration.
 
 ```php
 <?php
-use Attributes\Strictify\ContainerInterface;
-use Attributes\Strictify\Exceptions\NotFoundException;
-use ReflectionParameter;
-use ReflectionProperty;
+use Attributes\Strictify\TypeHintContainer;
+use function Attributes\Strictify\call;
 
-$container = new class implements ContainerInterface {
-    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
-    {
-        return match ($typeHint) {
-            'int' => 42,
-            'string' => 'hello',
-            default => throw new NotFoundException("No definition for type \"{$typeHint}\"."),
-        };
-    }
-};
+$container = new TypeHintContainer([
+    'int' => 42,
+    'string' => 'hello',
+]);
 
 call(fn (int $value): int => $value, [], $container);          // 42, one call with 'int'
 call(fn (int|string $v): int|string => $v, [], $container);    // 42, the 'int' arm is served first
 ```
+
+Subclass `TypeHintContainer` and override `get()` to resolve the type arm your own way — from a service locator, a factory map, or any other source:
 
 Passing anything other than an `array` or a `ContainerInterface` implementation (an integer, a plain object, a string) throws a `TypeError`.
 

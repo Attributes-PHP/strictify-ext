@@ -2,6 +2,7 @@
 #include "as_depends.h"
 #include "as_exception.h"
 #include "as_globals.h"
+#include "as_type_hint_container.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_closures.h"
 #include "Zend/zend_compile.h"
@@ -25,12 +26,12 @@ static zend_class_entry *lookup_reflection_class(const char *lcname, size_t leng
     return ce;
 }
 
-static zend_class_entry *reflection_parameter_class(void)
+zend_class_entry *reflection_parameter_class(void)
 {
     return lookup_reflection_class("ReflectionParameter", sizeof("ReflectionParameter") - 1);
 }
 
-static zend_class_entry *reflection_property_class(void)
+zend_class_entry *reflection_property_class(void)
 {
     return lookup_reflection_class("ReflectionProperty", sizeof("ReflectionProperty") - 1);
 }
@@ -150,20 +151,14 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
 }
 
 /*
- * Whether the container's get() method declares a third parameter (or is
- * variadic), so a type-arm name can be handed over on the call. A container
- * declaring only the two interface parameters keeps the plain calling
- * convention, exactly as before: the type context is opt-in.
+ * Whether the container is a TypeHintContainer: only those receive the type
+ * context. Every other container — the built-in Container and any other
+ * ContainerInterface implementation — keeps the plain calling convention:
+ * one call, no type-arm name, no arm iteration.
  */
-static bool container_get_accepts_type(zval *container)
+static bool container_is_type_hint_container(zval *container)
 {
-    zend_function *get = zend_hash_str_find_ptr(&Z_OBJCE_P(container)->function_table, "get", sizeof("get") - 1);
-
-    if (get == NULL) {
-        return false;
-    }
-
-    return get->common.num_args >= 3 || (get->common.fn_flags & ZEND_ACC_VARIADIC) != 0;
+    return instanceof_function(Z_OBJCE_P(container), AS_TypeHintContainer_ce);
 }
 
 /*
@@ -327,12 +322,12 @@ as_container_result as_container_fetch_typed(zval *container, zval *id, zval *re
         return AS_CONTAINER_MISSING;
     }
 
-    const bool typed = container_get_accepts_type(container);
+    const bool typed = container_is_type_hint_container(container);
 
     /*
-     * No type context to hand over — a container declaring only the two
-     * interface parameters, an untyped or mixed declaration, or an
-     * intersection, which is one call for all of its type-hints.
+     * No type context to hand over — a container that is not a
+     * TypeHintContainer, an untyped or mixed declaration, or an intersection,
+     * which is one call for all of its type-hints.
      */
     if (!typed || !ZEND_TYPE_IS_SET(type) || ZEND_TYPE_IS_INTERSECTION(type)) {
         return typed ? container_get_call_typed(container, id, reflection, NULL, out) : as_container_get(container, id, reflection, out);

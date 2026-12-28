@@ -50,21 +50,22 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
 
 /*
  * Asks a container for $id on behalf of a declaration whose native hint is
- * $type, handing over the declaration in $reflection and — when the
- * container's get() method declares a third parameter — the name of the type
- * arm currently being tried.
+ * $type, handing over the declaration in $reflection and — for a
+ * TypeHintContainer — the name of the type arm currently being tried as a
+ * third get() argument.
  *
- * A union hint is tried arm by arm in validation order: the class arms in
- * declaration order first, then the builtin arms in the engine's coercion
- * order (int, float, string, bool, array, object). The first arm the
- * container serves wins; a caught NotFoundException moves to the next arm,
- * and any other exception propagates. The value still passes the usual
- * type-hint validation afterwards, exactly like a plain lookup. Any other
- * hint is a single call carrying the hint's own type name, or NULL for an
- * intersection, untyped or mixed declaration.
+ * For a TypeHintContainer, a union hint is tried arm by arm in validation
+ * order: the class arms in declaration order first, then the builtin arms in
+ * the engine's coercion order (int, float, string, bool, array, object). The
+ * first arm the container serves wins; a caught NotFoundException moves to
+ * the next arm, and any other exception propagates. The value still passes
+ * the usual type-hint validation afterwards, exactly like a plain lookup.
+ * Any other hint is a single call carrying the hint's own type name, or NULL
+ * for an intersection, untyped or mixed declaration.
  *
- * A container whose get() declares only the two interface parameters keeps
- * the plain calling convention: one call, no type context, no arm iteration.
+ * Any other container — the built-in Container and every other
+ * ContainerInterface implementation — keeps the plain calling convention:
+ * one call, no type context, no arm iteration.
  *
  * On AS_CONTAINER_FOUND, $out owns the resolved value; on AS_CONTAINER_FAILED
  * an exception is pending; on AS_CONTAINER_MISSING $out stays undefined.
@@ -92,6 +93,11 @@ as_container_result as_dependency_fetch(zval *source, zend_string *id, zval *cal
  */
 bool as_reflection_parameter(zval *callable, uint32_t index, zval *out);
 bool as_reflection_property(zend_class_entry *ce, zend_string *name, zval *out);
+
+/* The ext/reflection class entries, looked up by name (ext/reflection does
+ * not export them). Shared with the TypeHintContainer implementation. */
+zend_class_entry *reflection_parameter_class(void);
+zend_class_entry *reflection_property_class(void);
 
 /*
  * Applies a $dependencies argument for the duration of one validate()/call()

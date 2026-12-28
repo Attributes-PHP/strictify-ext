@@ -13,21 +13,15 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 - `Attributes\Strictify\ContainerInterface`: a new interface for dependency containers. `call()` now accepts any implementation in place of the built-in `Container`, which itself implements the interface — existing code keeps working unchanged.
 
-  An implementation that declares an optional third parameter `?string $typeHint = null` on `get()` also receives the name of the type arm being validated, and union hints are tried arm by arm in validation order: a simple type (`int $name`) is one call with `'int'`; a union (`int|string $name`) calls `get($id, $reflection, 'int')` first and `get($id, $reflection, 'string')` when the first throws `NotFoundException`, the first arm served winning; an intersection (`A&B $name`) is a single call with `null`. A container declaring only the two interface parameters keeps the plain single-call behavior, so existing containers are unaffected.
+- `Attributes\Strictify\TypeHintContainer`: a container that resolves values by type-hint instead of by field name. Its definitions are keyed by type name, and `get()` receives the name of the type arm being validated as an optional third argument `?string $typeHint = null`. Union hints are tried arm by arm in validation order: a simple type (`int $name`) is one call with `'int'`; a union (`int|string $name`) calls `get($id, $reflection, 'int')` first and `get($id, $reflection, 'string')` when the first throws `NotFoundException`, the first arm served winning; an intersection (`A&B $name`) is a single call with `null`. The built-in `Container` and other `ContainerInterface` implementations keep the plain single-call behavior — the type-hint logic applies only to `TypeHintContainer` classes. Subclass it and override `get()` to resolve type arms from your own source.
 
   ```php
-  use Attributes\Strictify\ContainerInterface;
+  use Attributes\Strictify\TypeHintContainer;
 
-  $container = new class implements ContainerInterface {
-      public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, ?string $typeHint = null): mixed
-      {
-          return match ($typeHint) {
-              'int' => 42,
-              'string' => 'hello',
-              default => throw new NotFoundException("No definition for type \"{$typeHint}\"."),
-          };
-      }
-  };
+  $container = new TypeHintContainer([
+      'int' => 42,
+      'string' => 'hello',
+  ]);
 
   call(fn (int $value): int => $value, [], $container);        // 42, one call with 'int'
   call(fn (int|string $v): int|string => $v, [], $container);  // 42, the 'int' arm is served first

@@ -7,6 +7,7 @@ namespace Attributes\Strictify\Tests\Integration;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Container;
 use Attributes\Strictify\ContainerInterface;
+use Attributes\Strictify\TypeHintContainer;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use ReflectionParameter;
@@ -42,6 +43,18 @@ class ContainerUnionModel extends BaseModel
 function container_union_model(ContainerUnionModel $model): ContainerUnionModel
 {
     return $model;
+}
+
+class RecordingTypeHintContainer extends TypeHintContainer
+{
+    public array $calls = [];
+
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+    {
+        $this->calls[] = $typeHint;
+
+        return parent::get($id, $reflection, $typeHint);
+    }
 }
 
 describe('container lookup', function () {
@@ -283,20 +296,16 @@ describe('ContainerInterface', function () {
             ->toThrow(\TypeError::class, 'must be of type array|Attributes\Strictify\ContainerInterface');
     });
 
-    it('hands a simple type name to a container declaring a third parameter', function () {
-        $container = new class implements ContainerInterface {
-            public array $calls = [];
+    it('resolves a simple type by its type name', function () {
+        $container = new TypeHintContainer(['int' => 42]);
 
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
-            {
-                $this->calls[] = $typeHint;
+        $result = call(fn (int $value): int => $value, [], $container);
 
-                return match ($typeHint) {
-                    'int' => 42,
-                    default => throw new NotFoundException('No definition.'),
-                };
-            }
-        };
+        expect($result)->toBe(42);
+    });
+
+    it('hands the simple type name as the third get() argument', function () {
+        $container = new RecordingTypeHintContainer(['int' => 42]);
 
         $result = call(fn (int $value): int => $value, [], $container);
 
@@ -305,20 +314,7 @@ describe('ContainerInterface', function () {
     });
 
     it('tries each arm of a union in turn, passing the arm type name', function () {
-        $container = new class implements ContainerInterface {
-            public array $calls = [];
-
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
-            {
-                $this->calls[] = $typeHint;
-
-                if ($typeHint === 'string') {
-                    return 'from-string-arm';
-                }
-
-                throw new NotFoundException('No definition.');
-            }
-        };
+        $container = new RecordingTypeHintContainer(['string' => 'from-string-arm']);
 
         $result = call(fn (int|string $value): string => (string) $value, [], $container);
 
@@ -327,20 +323,7 @@ describe('ContainerInterface', function () {
     });
 
     it('uses the first arm of a union the container serves', function () {
-        $container = new class implements ContainerInterface {
-            public array $calls = [];
-
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
-            {
-                $this->calls[] = $typeHint;
-
-                return match ($typeHint) {
-                    'int' => 42,
-                    'string' => 'hello',
-                    default => throw new NotFoundException('No definition.'),
-                };
-            }
-        };
+        $container = new RecordingTypeHintContainer(['int' => 42, 'string' => 'hello']);
 
         $result = call(fn (int|string $value): int|string => $value, [], $container);
 
@@ -348,27 +331,20 @@ describe('ContainerInterface', function () {
             ->and($container->calls)->toBe(['int']);
     });
 
-    it('calls a type-aware container once with null for an intersection', function () {
-        $container = new class implements ContainerInterface {
-            public array $calls = [];
+    it('calls a TypeHintContainer once with null for an intersection', function () {
+        $container = new RecordingTypeHintContainer([
+            'value' => new class implements \Countable, \IteratorAggregate {
+                public function count(): int
+                {
+                    return 0;
+                }
 
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
-            {
-                $this->calls[] = $typeHint;
-
-                return new class implements \Countable, \IteratorAggregate {
-                    public function count(): int
-                    {
-                        return 0;
-                    }
-
-                    public function getIterator(): \Traversable
-                    {
-                        return new \ArrayIterator([]);
-                    }
-                };
-            }
-        };
+                public function getIterator(): \Traversable
+                {
+                    return new \ArrayIterator([]);
+                }
+            },
+        ]);
 
         $result = call(fn (\Countable&\IteratorAggregate $value): int => $value->count(), [], $container);
 
@@ -376,7 +352,25 @@ describe('ContainerInterface', function () {
             ->and($container->calls)->toBe([null]);
     });
 
-    it('keeps a two-parameter container on a single plain call for a union', function () {
+    it('keeps a plain Container on a single call for a union, without type context', function () {
+        $container = new class(['value' => 'plain']) extends Container {
+            public int $calls = 0;
+
+            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+            {
+                $this->calls++;
+
+                return parent::get($id, $reflection);
+            }
+        };
+
+        $result = call(fn (int|string $value): string => (string) $value, [], $container);
+
+        expect($result)->toBe('plain')
+            ->and($container->calls)->toBe(1);
+    });
+
+    it('keeps a two-parameter ContainerInterface implementation on a single plain call for a union', function () {
         $container = new class implements ContainerInterface {
             public int $calls = 0;
 
@@ -395,24 +389,19 @@ describe('ContainerInterface', function () {
     });
 
     it('tries each arm of a union for a model property', function () {
-        $container = new class implements ContainerInterface {
-            public array $calls = [];
-
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
-            {
-                $this->calls[] = $typeHint;
-
-                if ($typeHint === 'string') {
-                    return 'from-string-arm';
-                }
-
-                throw new NotFoundException('No definition.');
-            }
-        };
+        $container = new RecordingTypeHintContainer(['string' => 'from-string-arm']);
 
         $model = call(container_union_model(...), ['model' => []], $container);
 
         expect($model->value)->toBe('from-string-arm')
             ->and($container->calls)->toBe(['int', 'string']);
+    });
+
+    it('throws NotFoundException for a type a TypeHintContainer does not hold', function () {
+        $parameter = new ReflectionParameter(fn (float $value) => $value, 0);
+        $container = new TypeHintContainer(['int' => 42]);
+
+        expect(fn () => $container->get('value', $parameter, 'float'))
+            ->toThrow(NotFoundException::class, 'No definition for "float".');
     });
 });

@@ -168,6 +168,23 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `public static function cacheScope(string $per = 'run'): void` |
 | `public static function cacheClear(): void` |
 
+### `Attributes\Strictify\TypeHintContainer` — class implements ContainerInterface
+
+- Attribute: no
+
+**Properties**
+
+| Property | Default |
+| -------- | ------- |
+| `private array $definitions` | — |
+
+**Methods**
+
+| Method |
+| ------ |
+| `public function __construct(array $definitions = [])` |
+| `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, ?string $typeHint = null): mixed` |
+
 ## `Attributes\Strictify\Exceptions`
 
 ### `Attributes\Strictify\Exceptions\StrictifyThrowable` — interface extends `\Throwable`
