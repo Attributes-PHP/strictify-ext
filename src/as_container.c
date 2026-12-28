@@ -2,6 +2,7 @@
 #include "as_depends.h"
 #include "as_exception.h"
 #include "as_globals.h"
+#include "as_type.h"
 #include "as_type_hint_container.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_closures.h"
@@ -162,13 +163,13 @@ static bool container_is_type_hint_container(zval *container)
 }
 
 /*
- * Calls the container's get() with the type-arm name as a third argument,
+ * Calls the container's get() with the type descriptor as a third argument,
  * mirroring as_container_get()'s contract: a caught NotFoundException is
  * AS_CONTAINER_MISSING, any other pending exception is AS_CONTAINER_FAILED,
  * and an undefined return is AS_CONTAINER_MISSING. $id, $reflection and
- * $type_name are borrowed and outlive the call.
+ * $descriptor are borrowed and outlive the call.
  */
-static as_container_result container_get_call_typed(zval *container, zval *id, zval *reflection, zend_string *type_name, zval *out)
+static as_container_result container_get_call_typed(zval *container, zval *id, zval *reflection, zval *descriptor, zval *out)
 {
     ZVAL_UNDEF(out);
 
@@ -179,8 +180,8 @@ static as_container_result container_get_call_typed(zval *container, zval *id, z
     ZVAL_COPY_VALUE(&params[0], id);
     ZVAL_COPY_VALUE(&params[1], reflection);
 
-    if (type_name != NULL) {
-        ZVAL_STR(&params[2], type_name);
+    if (descriptor != NULL) {
+        ZVAL_COPY_VALUE(&params[2], descriptor);
     } else {
         ZVAL_NULL(&params[2]);
     }
@@ -213,105 +214,107 @@ static as_container_result container_get_call_typed(zval *container, zval *id, z
 #define AS_MAX_HINT_ARMS 16
 
 /*
- * The builtin arms of a mask, in the engine's coercion order (int, float,
- * string, bool, array, object, resource), each an owned zend_string* the
- * caller releases. The null arm is not a fetch arm — null comes from
- * defaults and nullable handling — so it is skipped, and so is a mixed mask,
- * which carries no single name.
+ * Appends the Type enum case $case_value as an owned descriptor zval. Enum
+ * case objects are owned by the class constants table, so the case object
+ * comes back borrowed and ZVAL_OBJ_COPY takes the descriptor's own reference,
+ * mirroring coerce_enum()'s int-backed lookup.
  */
-static uint32_t collect_mask_names(uint32_t mask, zend_string **names, uint32_t capacity)
+static void append_type_case(zval *descriptors, uint32_t *count, zend_long case_value)
 {
-    uint32_t count = 0;
-
-    if (mask == MAY_BE_ANY) {
-        return 0;
+    if (*count >= AS_MAX_HINT_ARMS) {
+        return;
     }
 
-    if ((mask & MAY_BE_LONG) && count < capacity) {
-        names[count++] = zend_string_init("int", sizeof("int") - 1, 0);
+    zend_object *case_obj = NULL;
+    if (zend_enum_get_case_by_value(&case_obj, AS_Type_ce, case_value, NULL, false) == SUCCESS && case_obj != NULL) {
+        ZVAL_OBJ_COPY(&descriptors[*count], case_obj);
+        (*count)++;
     }
-
-    if ((mask & MAY_BE_DOUBLE) && count < capacity) {
-        names[count++] = zend_string_init("float", sizeof("float") - 1, 0);
-    }
-
-    if ((mask & MAY_BE_STRING) && count < capacity) {
-        names[count++] = zend_string_init("string", sizeof("string") - 1, 0);
-    }
-
-    /* A lone true/false bit names itself (PHP 8.2 standalone hints) */
-    if ((mask & MAY_BE_BOOL) && count < capacity) {
-        if ((mask & MAY_BE_BOOL) == MAY_BE_BOOL) {
-            names[count++] = zend_string_init("bool", sizeof("bool") - 1, 0);
-        } else if (mask & MAY_BE_TRUE) {
-            names[count++] = zend_string_init("true", sizeof("true") - 1, 0);
-        } else {
-            names[count++] = zend_string_init("false", sizeof("false") - 1, 0);
-        }
-    }
-
-    if ((mask & MAY_BE_ARRAY) && count < capacity) {
-        names[count++] = zend_string_init("array", sizeof("array") - 1, 0);
-    }
-
-    if ((mask & MAY_BE_OBJECT) && count < capacity) {
-        names[count++] = zend_string_init("object", sizeof("object") - 1, 0);
-    }
-
-    if ((mask & MAY_BE_RESOURCE) && count < capacity) {
-        names[count++] = zend_string_init("resource", sizeof("resource") - 1, 0);
-    }
-
-    return count;
 }
 
 /*
- * Collects the type-arm names of $type in validation order into $names: the
- * class arms of a list in declaration order, then the builtin arms of the
- * mask. Each entry is an owned zend_string* the caller releases, or NULL for
- * an intersection arm, which carries no single name. Returns the arm count,
- * capped at $capacity.
+ * Appends the descriptors of the builtin arms of $mask in the engine's
+ * coercion order (int, float, string, bool, array, object, null), each an
+ * owned zval holding the arm's Type enum case. A mixed mask carries no single
+ * descriptor and appends nothing.
  */
-static uint32_t collect_arm_names(zend_type type, zend_string **names, uint32_t capacity)
+static void append_mask_descriptors(uint32_t mask, zval *descriptors, uint32_t *count)
 {
-    uint32_t count = 0;
+    if (mask == MAY_BE_ANY) {
+        return;
+    }
 
+    if (mask & MAY_BE_LONG) {
+        append_type_case(descriptors, count, AS_TYPE_INT);
+    }
+
+    if (mask & MAY_BE_DOUBLE) {
+        append_type_case(descriptors, count, AS_TYPE_FLOAT);
+    }
+
+    if (mask & MAY_BE_STRING) {
+        append_type_case(descriptors, count, AS_TYPE_STRING);
+    }
+
+    if (mask & MAY_BE_BOOL) {
+        append_type_case(descriptors, count, AS_TYPE_BOOL);
+    }
+
+    if (mask & MAY_BE_ARRAY) {
+        append_type_case(descriptors, count, AS_TYPE_ARRAY);
+    }
+
+    if (mask & MAY_BE_OBJECT) {
+        append_type_case(descriptors, count, AS_TYPE_OBJECT);
+    }
+
+    if (mask & MAY_BE_NULL) {
+        append_type_case(descriptors, count, AS_TYPE_NULL);
+    }
+}
+
+/*
+ * Appends the descriptors of $type's arms in validation order into
+ * $descriptors: the class arms of a list in declaration order (a
+ * full-namespace class-name string, or null for an intersection member,
+ * which carries no single descriptor yet), then the builtin arms of the mask
+ * as Type enum cases. Each entry is an owned zval the caller releases.
+ */
+static void append_arm_descriptors(zend_type type, zval *descriptors, uint32_t *count)
+{
     if (ZEND_TYPE_HAS_LIST(type)) {
         const zend_type *member;
 
         ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), member)
         {
-            if (count >= capacity) {
+            if (*count >= AS_MAX_HINT_ARMS) {
                 break;
             }
 
             if (ZEND_TYPE_IS_INTERSECTION(*member)) {
-                names[count++] = NULL;
+                ZVAL_NULL(&descriptors[*count]);
+                (*count)++;
             } else if (ZEND_TYPE_HAS_NAME(*member)) {
-                names[count++] = zend_string_copy(ZEND_TYPE_NAME(*member));
+                ZVAL_STR_COPY(&descriptors[*count], ZEND_TYPE_NAME(*member));
+                (*count)++;
             } else {
-                count += collect_mask_names(ZEND_TYPE_PURE_MASK(*member), &names[count], capacity - count);
+                append_mask_descriptors(ZEND_TYPE_PURE_MASK(*member), descriptors, count);
             }
         }
         ZEND_TYPE_LIST_FOREACH_END();
 
         /* The builtin arms of a list hint live in its own mask */
-        if (count < capacity) {
-            count += collect_mask_names(ZEND_TYPE_PURE_MASK(type), &names[count], capacity - count);
-        }
+        append_mask_descriptors(ZEND_TYPE_PURE_MASK(type), descriptors, count);
 
-        return count;
+        return;
     }
 
-    if (ZEND_TYPE_HAS_NAME(type) && count < capacity) {
-        names[count++] = zend_string_copy(ZEND_TYPE_NAME(type));
+    if (ZEND_TYPE_HAS_NAME(type) && *count < AS_MAX_HINT_ARMS) {
+        ZVAL_STR_COPY(&descriptors[*count], ZEND_TYPE_NAME(type));
+        (*count)++;
     }
 
-    if (count < capacity) {
-        count += collect_mask_names(ZEND_TYPE_PURE_MASK(type), &names[count], capacity - count);
-    }
-
-    return count;
+    append_mask_descriptors(ZEND_TYPE_PURE_MASK(type), descriptors, count);
 }
 
 as_container_result as_container_fetch_typed(zval *container, zval *id, zval *reflection, zend_type type, zval *out)
@@ -324,17 +327,26 @@ as_container_result as_container_fetch_typed(zval *container, zval *id, zval *re
 
     const bool typed = container_is_type_hint_container(container);
 
-    /*
-     * No type context to hand over — a container that is not a
-     * TypeHintContainer, an untyped or mixed declaration, or an intersection,
-     * which is one call for all of its type-hints.
-     */
-    if (!typed || !ZEND_TYPE_IS_SET(type) || ZEND_TYPE_IS_INTERSECTION(type)) {
-        return typed ? container_get_call_typed(container, id, reflection, NULL, out) : as_container_get(container, id, reflection, out);
+    /* A container that is not a TypeHintContainer keeps the plain calling
+     * convention: one call, no type context, no arm iteration. */
+    if (!typed) {
+        return as_container_get(container, id, reflection, out);
     }
 
-    zend_string *names[AS_MAX_HINT_ARMS];
-    const uint32_t count = collect_arm_names(type, names, AS_MAX_HINT_ARMS);
+    /* An untyped or mixed declaration, or an intersection (one call for all
+     * of its type-hints), carries no per-arm descriptor yet. */
+    if (!ZEND_TYPE_IS_SET(type) || ZEND_TYPE_IS_INTERSECTION(type)) {
+        return container_get_call_typed(container, id, reflection, NULL, out);
+    }
+
+    zval descriptors[AS_MAX_HINT_ARMS];
+    uint32_t count = 0;
+
+    for (uint32_t i = 0; i < AS_MAX_HINT_ARMS; i++) {
+        ZVAL_UNDEF(&descriptors[i]);
+    }
+
+    append_arm_descriptors(type, descriptors, &count);
 
     if (count == 0) {
         return container_get_call_typed(container, id, reflection, NULL, out);
@@ -344,11 +356,11 @@ as_container_result as_container_fetch_typed(zval *container, zval *id, zval *re
     uint32_t i = 0;
 
     for (; i < count; i++) {
-        result = container_get_call_typed(container, id, reflection, names[i], out);
+        result = container_get_call_typed(container, id, reflection, &descriptors[i], out);
 
-        if (names[i] != NULL) {
-            zend_string_release(names[i]);
-            names[i] = NULL;
+        if (Z_TYPE(descriptors[i]) != IS_UNDEF) {
+            zval_ptr_dtor(&descriptors[i]);
+            ZVAL_UNDEF(&descriptors[i]);
         }
 
         if (result != AS_CONTAINER_MISSING) {
@@ -358,8 +370,8 @@ as_container_result as_container_fetch_typed(zval *container, zval *id, zval *re
     }
 
     for (; i < count; i++) {
-        if (names[i] != NULL) {
-            zend_string_release(names[i]);
+        if (Z_TYPE(descriptors[i]) != IS_UNDEF) {
+            zval_ptr_dtor(&descriptors[i]);
         }
     }
 

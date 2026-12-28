@@ -9,13 +9,13 @@ ZEND_METHOD(AS_TypeHintContainer, get)
 {
     zval *id;
     zval *reflection;
-    zend_string *type_hint = NULL;
+    zval *type_hint = NULL;
 
     ZEND_PARSE_PARAMETERS_START(2, 3)
     Z_PARAM_ZVAL(id)
     Z_PARAM_OBJECT(reflection)
     Z_PARAM_OPTIONAL
-    Z_PARAM_STR_OR_NULL(type_hint)
+    Z_PARAM_ZVAL(type_hint)
     ZEND_PARSE_PARAMETERS_END();
 
     /*

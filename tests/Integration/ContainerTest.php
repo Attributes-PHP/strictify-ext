@@ -7,6 +7,7 @@ namespace Attributes\Strictify\Tests\Integration;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Container;
 use Attributes\Strictify\ContainerInterface;
+use Attributes\Strictify\Type;
 use Attributes\Strictify\TypeHintContainer;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
@@ -45,11 +46,16 @@ function container_union_model(ContainerUnionModel $model): ContainerUnionModel
     return $model;
 }
 
+class ContainerPlainType
+{
+    public string $city = 'Lisbon';
+}
+
 class RecordingTypeHintContainer extends TypeHintContainer
 {
     public array $calls = [];
 
-    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, mixed $typeHint = null): mixed
     {
         $this->calls[] = $typeHint;
 
@@ -309,26 +315,66 @@ describe('ContainerInterface', function () {
             ->and(new TypeHintContainer)->toBeInstanceOf(ContainerInterface::class);
     });
 
-    it('hands the type arm name to a subclass as the third get() argument', function () {
+    it('hands the Type case of the arm to a subclass as the third get() argument', function () {
         $container = new RecordingTypeHintContainer(['value' => 42]);
 
         $result = call(fn (int $value): int => $value, [], $container);
 
         expect($result)->toBe(42)
-            ->and($container->calls)->toBe(['int']);
+            ->and($container->calls)->toBe([Type::int]);
+    });
+
+    it('hands the full class name for a single class type-hint', function () {
+        $container = new RecordingTypeHintContainer(['value' => new ContainerPlainType]);
+
+        $result = call(fn (ContainerPlainType $value): string => $value->city, [], $container);
+
+        expect($result)->toBe('Lisbon')
+            ->and($container->calls)->toBe([ContainerPlainType::class]);
+    });
+
+    it('hands Type::array for a plain array type-hint', function () {
+        $container = new RecordingTypeHintContainer(['value' => [1, 2]]);
+
+        $result = call(fn (array $value): int => count($value), [], $container);
+
+        expect($result)->toBe(2)
+            ->and($container->calls)->toBe([Type::array]);
+    });
+
+    it('hands Type::null for the null arm of a nullable type-hint', function () {
+        $container = new class(['value' => null]) extends TypeHintContainer {
+            public array $calls = [];
+
+            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, mixed $typeHint = null): mixed
+            {
+                $this->calls[] = $typeHint;
+
+                if ($typeHint === Type::int) {
+                    throw new NotFoundException('No int definition.');
+                }
+
+                return parent::get($id, $reflection, $typeHint);
+            }
+        };
+
+        $result = call(fn (?int $value = 99): ?int => $value, [], $container);
+
+        expect($result)->toBeNull()
+            ->and($container->calls)->toBe([Type::int, Type::null]);
     });
 
     it('lets a subclass serve a different value per arm of a union', function () {
         $container = new class extends TypeHintContainer {
             public array $calls = [];
 
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, mixed $typeHint = null): mixed
             {
                 $this->calls[] = $typeHint;
 
                 return match ($typeHint) {
-                    'int' => 42,
-                    'string' => 'hello',
+                    Type::int => 42,
+                    Type::string => 'hello',
                     default => parent::get($id, $reflection, $typeHint),
                 };
             }
@@ -337,18 +383,18 @@ describe('ContainerInterface', function () {
         $result = call(fn (int|string $value): int|string => $value, [], $container);
 
         expect($result)->toBe(42)
-            ->and($container->calls)->toBe(['int']);
+            ->and($container->calls)->toBe([Type::int]);
     });
 
     it('tries the next arm when a subclass cannot serve the current one', function () {
         $container = new class(['value' => 'from-string-arm']) extends TypeHintContainer {
             public array $calls = [];
 
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, mixed $typeHint = null): mixed
             {
                 $this->calls[] = $typeHint;
 
-                if ($typeHint === 'int') {
+                if ($typeHint === Type::int) {
                     throw new NotFoundException('No int definition.');
                 }
 
@@ -359,7 +405,7 @@ describe('ContainerInterface', function () {
         $result = call(fn (int|string $value): string => (string) $value, [], $container);
 
         expect($result)->toBe('from-string-arm')
-            ->and($container->calls)->toBe(['int', 'string']);
+            ->and($container->calls)->toBe([Type::int, Type::string]);
     });
 
     it('calls a TypeHintContainer once with null for an intersection', function () {
@@ -387,11 +433,11 @@ describe('ContainerInterface', function () {
         $container = new class(['value' => 'from-string-arm']) extends TypeHintContainer {
             public array $calls = [];
 
-            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+            public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, mixed $typeHint = null): mixed
             {
                 $this->calls[] = $typeHint;
 
-                if ($typeHint === 'int') {
+                if ($typeHint === Type::int) {
                     throw new NotFoundException('No int definition.');
                 }
 
@@ -402,7 +448,7 @@ describe('ContainerInterface', function () {
         $model = call(container_union_model(...), ['model' => []], $container);
 
         expect($model->value)->toBe('from-string-arm')
-            ->and($container->calls)->toBe(['int', 'string']);
+            ->and($container->calls)->toBe([Type::int, Type::string]);
     });
 
     it('keeps a plain Container on a single call for a union, without type context', function () {

@@ -13,7 +13,7 @@ ZEND_ARG_TYPE_MASK(0, id, MAY_BE_STRING | MAY_BE_LONG, NULL)
 /* clang-format off */
 ZEND_ARG_OBJ_TYPE_MASK(0, reflection, ReflectionParameter|ReflectionProperty, 0, NULL)
 /* clang-format on */
-ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, typeHint, IS_STRING, 1, "null")
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, typeHint, IS_MIXED, 0, "null")
 ZEND_END_ARG_INFO()
 
 ZEND_METHOD(AS_TypeHintContainer, get);

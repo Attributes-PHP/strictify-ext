@@ -42,6 +42,14 @@ extern zend_class_entry *AS_Type_ce;
 /* Private dict bit: no engine mask exists for dict-shaped arrays */
 #define AS_TYPE_DICT ((zend_long)(1 << 28))
 
+/*
+ * Private array bit for the plain `array` type-hint descriptor handed to
+ * TypeHintContainer::get(). MAY_BE_ARRAY itself is already carried by the
+ * sequence case, and a backed enum cannot repeat a backing value, so the
+ * plain-array descriptor gets its own bit above every engine mask.
+ */
+#define AS_TYPE_ARRAY ((zend_long)(1 << 29))
+
 /* Every mask a Type case value may carry */
 #define AS_TYPE_ALL_BITS (MAY_BE_BOOL | MAY_BE_LONG | MAY_BE_DOUBLE | MAY_BE_STRING | MAY_BE_NULL | MAY_BE_ARRAY | MAY_BE_OBJECT | ((uint32_t)AS_TYPE_DICT))
 

@@ -51,17 +51,21 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
 /*
  * Asks a container for $id on behalf of a declaration whose native hint is
  * $type, handing over the declaration in $reflection and — for a
- * TypeHintContainer — the name of the type arm currently being tried as a
+ * TypeHintContainer — a descriptor of the type arm currently being tried as a
  * third get() argument.
+ *
+ * The descriptor is a Type enum case for a builtin arm (Type::int,
+ * Type::string, Type::array, Type::null, ...), the full-namespace class name
+ * string for a class/interface/enum arm, or NULL for an intersection,
+ * untyped or mixed declaration.
  *
  * For a TypeHintContainer, a union hint is tried arm by arm in validation
  * order: the class arms in declaration order first, then the builtin arms in
- * the engine's coercion order (int, float, string, bool, array, object). The
- * first arm the container serves wins; a caught NotFoundException moves to
- * the next arm, and any other exception propagates. The value still passes
- * the usual type-hint validation afterwards, exactly like a plain lookup.
- * Any other hint is a single call carrying the hint's own type name, or NULL
- * for an intersection, untyped or mixed declaration.
+ * the engine's coercion order (int, float, string, bool, array, object,
+ * null). The first arm the container serves wins; a caught NotFoundException
+ * moves to the next arm, and any other exception propagates. The value still
+ * passes the usual type-hint validation afterwards, exactly like a plain
+ * lookup. Any other hint is a single call carrying the hint's own descriptor.
  *
  * Any other container — the built-in Container and every other
  * ContainerInterface implementation — keeps the plain calling convention:

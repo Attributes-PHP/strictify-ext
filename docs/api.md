@@ -120,6 +120,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 | `string` | `64` |
 | `null` | `2` |
 | `sequence` | `128` |
+| `array` | `536870912` |
 | `dict` | `268435456` |
 | `object` | `256` |
 
@@ -176,7 +177,7 @@ description: "Generated API reference for the Strictify extension: functions, cl
 
 | Method |
 | ------ |
-| `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, ?string $typeHint = null): mixed` |
+| `public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, mixed $typeHint = null): mixed` |
 
 ## `Attributes\Strictify\Exceptions`
 
