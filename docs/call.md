@@ -306,22 +306,28 @@ The source of the call also answers for the properties of a model it hydrates, s
 
 ### Type-hint-aware containers
 
-`TypeHintContainer` extends `Container` and receives the same definitions. By default it resolves exactly like a `Container` — the definitions are looked up by id and the type hint is ignored. The difference is that `get()` also receives the name of the type arm currently being validated as an optional third argument, so a subclass can let the arm change which value is returned:
+`TypeHintContainer` extends `Container` and receives the same definitions. By default it resolves exactly like a `Container` — the definitions are looked up by id and the type hint is ignored. The difference is that `get()` also receives a **descriptor of the type arm currently being validated** as an optional third argument, so a subclass can let the arm change which value is returned:
 
 ```php
-public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, mixed $typeHint = null): mixed
 ```
 
-For a `TypeHintContainer`, `call()` tries a union arm by arm in validation order, handing each arm's name to `get()`:
+The descriptor describes the arm being tried:
 
-- A **simple type** (`int $name`) is a single call with `'int'`.
-- A **union type** (`int|string $name`) calls `get($id, $reflection, 'int')` first, then `get($id, $reflection, 'string')` when the first throws `NotFoundException`. The first arm served wins, and the value still passes the usual type-hint validation. Class arms come in declaration order, then the builtin arms in the engine's coercion order (int, float, string, bool, array, object).
-- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call with `null` — one call for all of its type-hints, since the value must satisfy every member.
+- A **builtin type** (`int`, `float`, `string`, `bool`, `array`, `object`, `null`) is its `Type` enum case — `Type::int`, `Type::string`, `Type::array`, `Type::null`, and so on.
+- A **class, interface or enum** type is its full-namespace name string.
+
+For a `TypeHintContainer`, `call()` tries a union arm by arm in validation order, handing each arm's descriptor to `get()`:
+
+- A **simple type** (`int $name`) is a single call with `Type::int`.
+- A **union type** (`int|string $name`) calls `get($id, $reflection, Type::int)` first, then `get($id, $reflection, Type::string)` when the first throws `NotFoundException`. The first arm served wins, and the value still passes the usual type-hint validation. Class arms come in declaration order, then the builtin arms in the engine's coercion order (int, float, string, bool, array, object, null).
+- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call — one call for all of its type-hints, since the value must satisfy every member.
 
 The built-in `Container` and every other `ContainerInterface` implementation keep the plain calling convention: one call per lookup, no type context, no arm iteration.
 
 ```php
 <?php
+use Attributes\Strictify\Type;
 use Attributes\Strictify\TypeHintContainer;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use ReflectionParameter;
@@ -330,18 +336,18 @@ use function Attributes\Strictify\call;
 
 // Same definitions as a Container; the subclass decides how the arm is used
 $container = new class(['value' => 'default']) extends TypeHintContainer {
-    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, mixed $typeHint = null): mixed
     {
         return match ($typeHint) {
-            'int' => 42,
-            'string' => 'hello',
+            Type::int => 42,
+            Type::string => 'hello',
             default => parent::get($id, $reflection, $typeHint),
         };
     }
 };
 
-call(fn (int $value): int => $value, [], $container);          // 42, one call with 'int'
-call(fn (int|string $v): int|string => $v, [], $container);    // 42, the 'int' arm is served first
+call(fn (int $value): int => $value, [], $container);          // 42, one call with Type::int
+call(fn (int|string $v): int|string => $v, [], $container);    // 42, the Type::int arm is served first
 ```
 
 A subclass that cannot serve an arm throws `NotFoundException`, and the run tries the next arm:

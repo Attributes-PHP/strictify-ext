@@ -13,17 +13,18 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 - `Attributes\Strictify\ContainerInterface`: a new interface for dependency containers. `call()` now accepts any implementation in place of the built-in `Container`, which itself implements the interface — existing code keeps working unchanged.
 
-- `Attributes\Strictify\TypeHintContainer`: a container that extends `Container` with the same definitions and, by default, resolves exactly like one — the definitions are looked up by id and the type hint is ignored. Its `get()` also receives the name of the type arm being validated as an optional third argument `?string $typeHint = null`, so a subclass can let the arm change which value is returned. For a `TypeHintContainer`, union hints are tried arm by arm in validation order: a simple type (`int $name`) is one call with `'int'`; a union (`int|string $name`) calls `get($id, $reflection, 'int')` first and `get($id, $reflection, 'string')` when the first throws `NotFoundException`, the first arm served winning; an intersection (`A&B $name`) is a single call with `null`. The built-in `Container` and other `ContainerInterface` implementations keep the plain single-call behavior — the type-hint logic applies only to `TypeHintContainer` classes.
+- `Attributes\Strictify\TypeHintContainer`: a container that extends `Container` with the same definitions and, by default, resolves exactly like one — the definitions are looked up by id and the type hint is ignored. Its `get()` also receives a descriptor of the type arm being validated as an optional third argument `mixed $typeHint = null`, so a subclass can let the arm change which value is returned. The descriptor is a `Type` enum case for a builtin arm (`Type::int`, `Type::string`, `Type::array`, `Type::null`, ...) and the full-namespace class-name string for a class/interface/enum arm. For a `TypeHintContainer`, union hints are tried arm by arm in validation order: a simple type (`int $name`) is one call with `Type::int`; a union (`int|string $name`) calls `get($id, $reflection, Type::int)` first and `get($id, $reflection, Type::string)` when the first throws `NotFoundException`, the first arm served winning; an intersection (`A&B $name`) is a single call. The built-in `Container` and other `ContainerInterface` implementations keep the plain single-call behavior — the type-hint logic applies only to `TypeHintContainer` classes. A new `Type::array` case (private bit `1 << 29`, since `MAY_BE_ARRAY` is held by `Type::sequence`) serves as the plain-array descriptor.
 
   ```php
+  use Attributes\Strictify\Type;
   use Attributes\Strictify\TypeHintContainer;
 
   $container = new class(['value' => 'default']) extends TypeHintContainer {
-      public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, ?string $typeHint = null): mixed
+      public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, mixed $typeHint = null): mixed
       {
           return match ($typeHint) {
-              'int' => 42,
-              'string' => 'hello',
+              Type::int => 42,
+              Type::string => 'hello',
               default => parent::get($id, $reflection, $typeHint),
           };
       }
