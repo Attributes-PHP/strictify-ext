@@ -226,41 +226,45 @@ static as_container_result container_get_call_typed(zval *container, zval *id, z
  */
 static uint32_t collect_mask_names(uint32_t mask, zend_string **names, uint32_t capacity)
 {
-    static const struct {
-        uint32_t bit;
-        const char *name;
-        size_t length;
-    } builtin[] = {
-        {MAY_BE_LONG, "int", sizeof("int") - 1},
-        {MAY_BE_DOUBLE, "float", sizeof("float") - 1},
-        {MAY_BE_STRING, "string", sizeof("string") - 1},
-        {MAY_BE_BOOL, "bool", sizeof("bool") - 1},
-        {MAY_BE_ARRAY, "array", sizeof("array") - 1},
-        {MAY_BE_OBJECT, "object", sizeof("object") - 1},
-        {MAY_BE_RESOURCE, "resource", sizeof("resource") - 1},
-    };
+    uint32_t count = 0;
 
     if (mask == MAY_BE_ANY) {
         return 0;
     }
 
-    uint32_t count = 0;
+    if ((mask & MAY_BE_LONG) && count < capacity) {
+        names[count++] = zend_string_init("int", sizeof("int") - 1, 0);
+    }
 
-    for (size_t i = 0; i < sizeof(builtin) / sizeof(builtin[0]) && count < capacity; i++) {
-        if (!(mask & builtin[i].bit)) {
-            continue;
+    if ((mask & MAY_BE_DOUBLE) && count < capacity) {
+        names[count++] = zend_string_init("float", sizeof("float") - 1, 0);
+    }
+
+    if ((mask & MAY_BE_STRING) && count < capacity) {
+        names[count++] = zend_string_init("string", sizeof("string") - 1, 0);
+    }
+
+    /* A lone true/false bit names itself (PHP 8.2 standalone hints) */
+    if ((mask & MAY_BE_BOOL) && count < capacity) {
+        if ((mask & MAY_BE_BOOL) == MAY_BE_BOOL) {
+            names[count++] = zend_string_init("bool", sizeof("bool") - 1, 0);
+        } else if (mask & MAY_BE_TRUE) {
+            names[count++] = zend_string_init("true", sizeof("true") - 1, 0);
+        } else {
+            names[count++] = zend_string_init("false", sizeof("false") - 1, 0);
         }
+    }
 
-        const char *name = builtin[i].name;
-        size_t length = builtin[i].length;
+    if ((mask & MAY_BE_ARRAY) && count < capacity) {
+        names[count++] = zend_string_init("array", sizeof("array") - 1, 0);
+    }
 
-        /* A lone true/false bit names itself (PHP 8.2 standalone hints) */
-        if (builtin[i].bit == MAY_BE_BOOL && (mask & MAY_BE_BOOL) != MAY_BE_BOOL) {
-            name = (mask & MAY_BE_TRUE) ? "true" : "false";
-            length = strlen(name);
-        }
+    if ((mask & MAY_BE_OBJECT) && count < capacity) {
+        names[count++] = zend_string_init("object", sizeof("object") - 1, 0);
+    }
 
-        names[count++] = zend_string_init(name, length, 0);
+    if ((mask & MAY_BE_RESOURCE) && count < capacity) {
+        names[count++] = zend_string_init("resource", sizeof("resource") - 1, 0);
     }
 
     return count;
