@@ -9,6 +9,7 @@ use Attributes\Strictify\Container;
 use Attributes\Strictify\ContainerInterface;
 use Attributes\Strictify\Type;
 use Attributes\Strictify\TypeHintContainer;
+use Attributes\Strictify\Fields\Intersection;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use ReflectionParameter;
@@ -408,7 +409,7 @@ describe('ContainerInterface', function () {
             ->and($container->calls)->toBe([Type::int, Type::string]);
     });
 
-    it('calls a TypeHintContainer once with null for an intersection', function () {
+    it('calls a TypeHintContainer once with an Intersection instance for an intersection', function () {
         $container = new RecordingTypeHintContainer([
             'value' => new class implements \Countable, \IteratorAggregate {
                 public function count(): int
@@ -426,7 +427,9 @@ describe('ContainerInterface', function () {
         $result = call(fn (\Countable&\IteratorAggregate $value): int => $value->count(), [], $container);
 
         expect($result)->toBe(0)
-            ->and($container->calls)->toBe([null]);
+            ->and($container->calls)->toHaveCount(1)
+            ->and($container->calls[0])->toBeInstanceOf(Intersection::class)
+            ->and($container->calls[0]->of)->toBe([\Countable::class, \IteratorAggregate::class]);
     });
 
     it('tries each arm of a union for a model property', function () {

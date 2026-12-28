@@ -4,6 +4,7 @@
 #include "as_globals.h"
 #include "as_type.h"
 #include "as_type_hint_container.h"
+#include "fields/as_intersection.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_closures.h"
 #include "Zend/zend_compile.h"
@@ -275,13 +276,64 @@ static void append_mask_descriptors(uint32_t mask, zval *descriptors, uint32_t *
 }
 
 /*
+ * Builds the Intersection attribute instance of a native intersection hint,
+ * its ->of set to the member class names, by calling the attribute's own
+ * constructor with those names — the same way a declared #[Intersection(...)]
+ * attribute is built, so the readonly ->of property is initialized in scope.
+ * Returns 0 on success with $out owning the instance, -1 with an exception
+ * pending when a member does not resolve to a class or interface.
+ */
+static int build_intersection_descriptor(zend_type type, zval *out)
+{
+    uint32_t count = 0;
+    const zend_type *member;
+
+    ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), member)
+    {
+        count++;
+    }
+    ZEND_TYPE_LIST_FOREACH_END();
+
+    zval *params = safe_emalloc(count, sizeof(zval), 0);
+    uint32_t i = 0;
+
+    ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), member)
+    {
+        ZVAL_STR_COPY(&params[i], ZEND_TYPE_NAME(*member));
+        i++;
+    }
+    ZEND_TYPE_LIST_FOREACH_END();
+
+    object_init_ex(out, AS_Fields_Intersection_ce);
+
+    zend_function *constructor = AS_Fields_Intersection_ce->constructor;
+    if (constructor != NULL) {
+        zend_call_known_function(constructor, Z_OBJ_P(out), AS_Fields_Intersection_ce, NULL, count, params, NULL);
+    }
+
+    for (uint32_t j = 0; j < count; j++) {
+        zval_ptr_dtor(&params[j]);
+    }
+    efree(params);
+
+    if (EG(exception) != NULL) {
+        zval_ptr_dtor(out);
+        ZVAL_UNDEF(out);
+        return -1;
+    }
+
+    return 0;
+}
+
+/*
  * Appends the descriptors of $type's arms in validation order into
  * $descriptors: the class arms of a list in declaration order (a
- * full-namespace class-name string, or null for an intersection member,
- * which carries no single descriptor yet), then the builtin arms of the mask
- * as Type enum cases. Each entry is an owned zval the caller releases.
+ * full-namespace class-name string, or the Intersection instance of an
+ * intersection member), then the builtin arms of the mask as Type enum cases.
+ * Each entry is an owned zval the caller releases. Returns 0 on success, -1
+ * with an exception pending when an intersection member fails to build.
  */
-static void append_arm_descriptors(zend_type type, zval *descriptors, uint32_t *count)
+static int append_arm_descriptors(zend_type type, zval *descriptors, uint32_t *count)
 {
     if (ZEND_TYPE_HAS_LIST(type)) {
         const zend_type *member;
@@ -293,7 +345,9 @@ static void append_arm_descriptors(zend_type type, zval *descriptors, uint32_t *
             }
 
             if (ZEND_TYPE_IS_INTERSECTION(*member)) {
-                ZVAL_NULL(&descriptors[*count]);
+                if (build_intersection_descriptor(*member, &descriptors[*count]) != 0) {
+                    return -1;
+                }
                 (*count)++;
             } else if (ZEND_TYPE_HAS_NAME(*member)) {
                 ZVAL_STR_COPY(&descriptors[*count], ZEND_TYPE_NAME(*member));
@@ -307,7 +361,7 @@ static void append_arm_descriptors(zend_type type, zval *descriptors, uint32_t *
         /* The builtin arms of a list hint live in its own mask */
         append_mask_descriptors(ZEND_TYPE_PURE_MASK(type), descriptors, count);
 
-        return;
+        return 0;
     }
 
     if (ZEND_TYPE_HAS_NAME(type) && *count < AS_MAX_HINT_ARMS) {
@@ -316,6 +370,8 @@ static void append_arm_descriptors(zend_type type, zval *descriptors, uint32_t *
     }
 
     append_mask_descriptors(ZEND_TYPE_PURE_MASK(type), descriptors, count);
+
+    return 0;
 }
 
 as_container_result as_container_fetch_typed(zval *container, zval *id, zval *reflection, zend_type type, zval *out)
@@ -334,10 +390,26 @@ as_container_result as_container_fetch_typed(zval *container, zval *id, zval *re
         return as_container_get(container, id, reflection, out);
     }
 
-    /* An untyped or mixed declaration, or an intersection (one call for all
-     * of its type-hints), carries no per-arm descriptor yet. */
-    if (!ZEND_TYPE_IS_SET(type) || ZEND_TYPE_IS_INTERSECTION(type)) {
+    /* An untyped or mixed declaration carries no type descriptor. */
+    if (!ZEND_TYPE_IS_SET(type)) {
         return container_get_call_typed(container, id, reflection, NULL, out);
+    }
+
+    /* An intersection is one call for all of its type-hints, carrying the
+     * Intersection instance whose ->of lists the member class names. */
+    if (ZEND_TYPE_IS_INTERSECTION(type)) {
+        zval descriptor;
+        ZVAL_UNDEF(&descriptor);
+
+        if (build_intersection_descriptor(type, &descriptor) != 0) {
+            return AS_CONTAINER_FAILED;
+        }
+
+        const as_container_result result = container_get_call_typed(container, id, reflection, &descriptor, out);
+
+        zval_ptr_dtor(&descriptor);
+
+        return result;
     }
 
     zval descriptors[AS_MAX_HINT_ARMS];
@@ -347,7 +419,14 @@ as_container_result as_container_fetch_typed(zval *container, zval *id, zval *re
         ZVAL_UNDEF(&descriptors[i]);
     }
 
-    append_arm_descriptors(type, descriptors, &count);
+    if (append_arm_descriptors(type, descriptors, &count) != 0) {
+        for (uint32_t i = 0; i < count; i++) {
+            if (Z_TYPE(descriptors[i]) != IS_UNDEF) {
+                zval_ptr_dtor(&descriptors[i]);
+            }
+        }
+        return AS_CONTAINER_FAILED;
+    }
 
     if (count == 0) {
         return container_get_call_typed(container, id, reflection, NULL, out);

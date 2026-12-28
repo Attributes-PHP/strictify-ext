@@ -56,8 +56,9 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
  *
  * The descriptor is a Type enum case for a builtin arm (Type::int,
  * Type::string, Type::array, Type::null, ...), the full-namespace class name
- * string for a class/interface/enum arm, or NULL for an intersection,
- * untyped or mixed declaration.
+ * string for a class/interface/enum arm, an Intersection attribute instance
+ * (its ->of listing the member class names) for an intersection, or NULL for
+ * an untyped or mixed declaration.
  *
  * For a TypeHintContainer, a union hint is tried arm by arm in validation
  * order: the class arms in declaration order first, then the builtin arms in
