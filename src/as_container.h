@@ -49,6 +49,29 @@ void as_register_Container_class(void);
 as_container_result as_container_get(zval *container, zval *id, zval *reflection, zval *out);
 
 /*
+ * Asks a container for $id on behalf of a declaration whose native hint is
+ * $type, handing over the declaration in $reflection and — when the
+ * container's get() method declares a third parameter — the name of the type
+ * arm currently being tried.
+ *
+ * A union hint is tried arm by arm in validation order: the class arms in
+ * declaration order first, then the builtin arms in the engine's coercion
+ * order (int, float, string, bool, array, object). The first arm the
+ * container serves wins; a caught NotFoundException moves to the next arm,
+ * and any other exception propagates. The value still passes the usual
+ * type-hint validation afterwards, exactly like a plain lookup. Any other
+ * hint is a single call carrying the hint's own type name, or NULL for an
+ * intersection, untyped or mixed declaration.
+ *
+ * A container whose get() declares only the two interface parameters keeps
+ * the plain calling convention: one call, no type context, no arm iteration.
+ *
+ * On AS_CONTAINER_FOUND, $out owns the resolved value; on AS_CONTAINER_FAILED
+ * an exception is pending; on AS_CONTAINER_MISSING $out stays undefined.
+ */
+as_container_result as_container_fetch_typed(zval *container, zval *id, zval *reflection, zend_type type, zval *out);
+
+/*
  * Looks $field up in the container of the current run. Returns
  * AS_CONTAINER_MISSING when the run has no container, so a validate() without
  * $dependencies behaves exactly as before.

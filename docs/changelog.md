@@ -11,26 +11,26 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Added
 
-- `Attributes\Strictify\ContainerInterface`: a new interface for dependency containers. `call()` now accepts any implementation in place of the built-in `Container`, which itself implements the interface — existing code keeps working unchanged. Because `get()` receives the `ReflectionParameter` or `ReflectionProperty` of the declaration being resolved, a custom implementation can fetch the value according to the type-hint: a simple type is resolved with one call, a union lets the container try each arm, and an intersection is resolved with a single call for the whole intersection.
+- `Attributes\Strictify\ContainerInterface`: a new interface for dependency containers. `call()` now accepts any implementation in place of the built-in `Container`, which itself implements the interface — existing code keeps working unchanged.
+
+  An implementation that declares an optional third parameter `?string $typeHint = null` on `get()` also receives the name of the type arm being validated, and union hints are tried arm by arm in validation order: a simple type (`int $name`) is one call with `'int'`; a union (`int|string $name`) calls `get($id, $reflection, 'int')` first and `get($id, $reflection, 'string')` when the first throws `NotFoundException`, the first arm served winning; an intersection (`A&B $name`) is a single call with `null`. A container declaring only the two interface parameters keeps the plain single-call behavior, so existing containers are unaffected.
 
   ```php
   use Attributes\Strictify\ContainerInterface;
 
   $container = new class implements ContainerInterface {
-      public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection): mixed
+      public function get(string|int $id, \ReflectionParameter|\ReflectionProperty $reflection, ?string $typeHint = null): mixed
       {
-          $type = $reflection->getType();
-          $name = $type instanceof \ReflectionNamedType ? $type->getName() : (string) $type;
-
-          return match ($name) {
+          return match ($typeHint) {
               'int' => 42,
               'string' => 'hello',
-              default => throw new NotFoundException("No definition for type \"{$name}\"."),
+              default => throw new NotFoundException("No definition for type \"{$typeHint}\"."),
           };
       }
   };
 
-  call(fn (int $value): int => $value, [], $container); // 42
+  call(fn (int $value): int => $value, [], $container);        // 42, one call with 'int'
+  call(fn (int|string $v): int|string => $v, [], $container);  // 42, the 'int' arm is served first
   ```
 
 - Dependency providers can throw `NotFoundException` from `resolve()` when they cannot provide a value. Strictify catches it and applies the declared default or required-value rule.

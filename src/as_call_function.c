@@ -74,7 +74,7 @@ static bool report_missing_class_error(const zend_function *function, uint32_t i
 static bool report_missing_argument_error(const zend_function *function, uint32_t index, zend_string *field_name, const char *raw_name, size_t raw_name_len, const char *callable_name);
 static void as_dependency_release(as_dependency *dependency);
 static bool fetch_container_dependency(as_dependencies *dependencies, zval *id, uint32_t parameter_index, as_dependency *dependency);
-static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, uint32_t parameter_index, as_dependency *dependency);
+static bool fetch_dependency_by_name(as_dependencies *dependencies, const zend_function *function, uint32_t parameter_index, zend_string *name, as_dependency *dependency);
 static bool fetch_next_positional_dependency(as_dependencies *dependencies, uint32_t parameter_index, as_dependency *dependency);
 
 /*
@@ -878,16 +878,43 @@ static bool fetch_container_dependency(as_dependencies *dependencies, zval *id, 
 
 /*
  * Fetches a dependency by parameter name, without touching the cursor. The
- * container is handed the declaration of the parameter being filled.
+ * container is handed the declaration of the parameter being filled and, when
+ * its get() declares a third parameter, the name of the type arm being tried:
+ * a union hint is tried arm by arm, and the first arm served wins.
  */
-static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, uint32_t parameter_index, as_dependency *dependency)
+static bool fetch_dependency_by_name(as_dependencies *dependencies, const zend_function *function, uint32_t parameter_index, zend_string *name, as_dependency *dependency)
 {
     if (dependencies->source == NULL || name == NULL) {
         return false;
     }
 
-    if (as_dependency_fetch(dependencies->source, name, dependencies->callable, parameter_index, &dependency->value) != AS_CONTAINER_FOUND) {
-        return false;
+    if (dependencies->is_array) {
+        if (as_dependency_fetch(dependencies->source, name, dependencies->callable, parameter_index, &dependency->value) != AS_CONTAINER_FOUND) {
+            return false;
+        }
+    } else {
+        zval reflection;
+        if (!as_reflection_parameter(dependencies->callable, parameter_index, &reflection)) {
+            return false;
+        }
+
+        zval id;
+        ZVAL_STR(&id, name);
+
+        zend_type type;
+        memset(&type, 0, sizeof(type));
+
+        if (target_has_user_arg_info(function) && parameter_index < function->common.num_args) {
+            type = function->common.arg_info[parameter_index].type;
+        }
+
+        const as_container_result result = as_container_fetch_typed(dependencies->source, &id, &reflection, type, &dependency->value);
+
+        zval_ptr_dtor(&reflection);
+
+        if (result != AS_CONTAINER_FOUND) {
+            return false;
+        }
     }
 
     dependency->owned = true;
@@ -955,7 +982,7 @@ static bool resolve_dependency(as_dependencies *dependencies, const zend_functio
     as_dependency dependency;
     bool found = false;
 
-    if (field_name != NULL && fetch_dependency_by_name(dependencies, field_name, index, &dependency)) {
+    if (field_name != NULL && fetch_dependency_by_name(dependencies, function, index, field_name, &dependency)) {
         found = true;
     } else if (fetch_next_positional_dependency(dependencies, index, &dependency)) {
         found = true;

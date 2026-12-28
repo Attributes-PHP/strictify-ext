@@ -4,6 +4,7 @@
 #include "as_globals.h"
 #include "Zend/zend_API.h"
 #include "Zend/zend_closures.h"
+#include "Zend/zend_compile.h"
 #include "Zend/zend_exceptions.h"
 #include "Zend/zend_execute.h"
 #include "Zend/zend_interfaces.h"
@@ -148,6 +149,224 @@ as_container_result as_container_get(zval *container, zval *id, zval *reflection
     return AS_CONTAINER_FOUND;
 }
 
+/*
+ * Whether the container's get() method declares a third parameter (or is
+ * variadic), so a type-arm name can be handed over on the call. A container
+ * declaring only the two interface parameters keeps the plain calling
+ * convention, exactly as before: the type context is opt-in.
+ */
+static bool container_get_accepts_type(zval *container)
+{
+    zend_function *get = zend_hash_str_find_ptr(&Z_OBJCE_P(container)->function_table, "get", sizeof("get") - 1);
+
+    if (get == NULL) {
+        return false;
+    }
+
+    return get->common.num_args >= 3 || (get->common.fn_flags & ZEND_ACC_VARIADIC) != 0;
+}
+
+/*
+ * Calls the container's get() with the type-arm name as a third argument,
+ * mirroring as_container_get()'s contract: a caught NotFoundException is
+ * AS_CONTAINER_MISSING, any other pending exception is AS_CONTAINER_FAILED,
+ * and an undefined return is AS_CONTAINER_MISSING. $id, $reflection and
+ * $type_name are borrowed and outlive the call.
+ */
+static as_container_result container_get_call_typed(zval *container, zval *id, zval *reflection, zend_string *type_name, zval *out)
+{
+    ZVAL_UNDEF(out);
+
+    zval method_name;
+    ZVAL_STRINGL(&method_name, "get", sizeof("get") - 1);
+
+    zval params[3];
+    ZVAL_COPY_VALUE(&params[0], id);
+    ZVAL_COPY_VALUE(&params[1], reflection);
+
+    if (type_name != NULL) {
+        ZVAL_STR(&params[2], type_name);
+    } else {
+        ZVAL_NULL(&params[2]);
+    }
+
+    zval retval;
+    ZVAL_UNDEF(&retval);
+
+    call_user_function(EG(function_table), container, &method_name, &retval, 3, params);
+
+    zval_ptr_dtor(&method_name);
+
+    if (UNEXPECTED(EG(exception) != NULL)) {
+        if (instanceof_function(EG(exception)->ce, class_AS_Exceptions_NotFoundException)) {
+            zend_clear_exception();
+            return AS_CONTAINER_MISSING;
+        }
+
+        return AS_CONTAINER_FAILED;
+    }
+
+    if (Z_TYPE(retval) == IS_UNDEF) {
+        return AS_CONTAINER_MISSING;
+    }
+
+    ZVAL_COPY_VALUE(out, &retval);
+    return AS_CONTAINER_FOUND;
+}
+
+/* Upper bound of the type arms a hint is tried with; realistic hints have far fewer. */
+#define AS_MAX_HINT_ARMS 16
+
+/*
+ * The builtin arms of a mask, in the engine's coercion order (int, float,
+ * string, bool, array, object, resource), each an owned zend_string* the
+ * caller releases. The null arm is not a fetch arm — null comes from
+ * defaults and nullable handling — so it is skipped, and so is a mixed mask,
+ * which carries no single name.
+ */
+static uint32_t collect_mask_names(uint32_t mask, zend_string **names, uint32_t capacity)
+{
+    static const struct {
+        uint32_t bit;
+        const char *name;
+        size_t length;
+    } builtin[] = {
+        {MAY_BE_LONG, "int", sizeof("int") - 1},
+        {MAY_BE_DOUBLE, "float", sizeof("float") - 1},
+        {MAY_BE_STRING, "string", sizeof("string") - 1},
+        {MAY_BE_BOOL, "bool", sizeof("bool") - 1},
+        {MAY_BE_ARRAY, "array", sizeof("array") - 1},
+        {MAY_BE_OBJECT, "object", sizeof("object") - 1},
+        {MAY_BE_RESOURCE, "resource", sizeof("resource") - 1},
+    };
+
+    if (mask == MAY_BE_ANY) {
+        return 0;
+    }
+
+    uint32_t count = 0;
+
+    for (size_t i = 0; i < sizeof(builtin) / sizeof(builtin[0]) && count < capacity; i++) {
+        if (!(mask & builtin[i].bit)) {
+            continue;
+        }
+
+        const char *name = builtin[i].name;
+        size_t length = builtin[i].length;
+
+        /* A lone true/false bit names itself (PHP 8.2 standalone hints) */
+        if (builtin[i].bit == MAY_BE_BOOL && (mask & MAY_BE_BOOL) != MAY_BE_BOOL) {
+            name = (mask & MAY_BE_TRUE) ? "true" : "false";
+            length = strlen(name);
+        }
+
+        names[count++] = zend_string_init(name, length, 0);
+    }
+
+    return count;
+}
+
+/*
+ * Collects the type-arm names of $type in validation order into $names: the
+ * class arms of a list in declaration order, then the builtin arms of the
+ * mask. Each entry is an owned zend_string* the caller releases, or NULL for
+ * an intersection arm, which carries no single name. Returns the arm count,
+ * capped at $capacity.
+ */
+static uint32_t collect_arm_names(zend_type type, zend_string **names, uint32_t capacity)
+{
+    uint32_t count = 0;
+
+    if (ZEND_TYPE_HAS_LIST(type)) {
+        const zend_type *member;
+
+        ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), member)
+        {
+            if (count >= capacity) {
+                break;
+            }
+
+            if (ZEND_TYPE_IS_INTERSECTION(*member)) {
+                names[count++] = NULL;
+            } else if (ZEND_TYPE_HAS_NAME(*member)) {
+                names[count++] = zend_string_copy(ZEND_TYPE_NAME(*member));
+            } else {
+                count += collect_mask_names(ZEND_TYPE_PURE_MASK(*member), &names[count], capacity - count);
+            }
+        }
+        ZEND_TYPE_LIST_FOREACH_END();
+
+        /* The builtin arms of a list hint live in its own mask */
+        if (count < capacity) {
+            count += collect_mask_names(ZEND_TYPE_PURE_MASK(type), &names[count], capacity - count);
+        }
+
+        return count;
+    }
+
+    if (ZEND_TYPE_HAS_NAME(type) && count < capacity) {
+        names[count++] = zend_string_copy(ZEND_TYPE_NAME(type));
+    }
+
+    if (count < capacity) {
+        count += collect_mask_names(ZEND_TYPE_PURE_MASK(type), &names[count], capacity - count);
+    }
+
+    return count;
+}
+
+as_container_result as_container_fetch_typed(zval *container, zval *id, zval *reflection, zend_type type, zval *out)
+{
+    ZVAL_UNDEF(out);
+
+    if (container == NULL || Z_TYPE_P(container) != IS_OBJECT) {
+        return AS_CONTAINER_MISSING;
+    }
+
+    const bool typed = container_get_accepts_type(container);
+
+    /*
+     * No type context to hand over — a container declaring only the two
+     * interface parameters, an untyped or mixed declaration, or an
+     * intersection, which is one call for all of its type-hints.
+     */
+    if (!typed || !ZEND_TYPE_IS_SET(type) || ZEND_TYPE_IS_INTERSECTION(type)) {
+        return typed ? container_get_call_typed(container, id, reflection, NULL, out) : as_container_get(container, id, reflection, out);
+    }
+
+    zend_string *names[AS_MAX_HINT_ARMS];
+    const uint32_t count = collect_arm_names(type, names, AS_MAX_HINT_ARMS);
+
+    if (count == 0) {
+        return container_get_call_typed(container, id, reflection, NULL, out);
+    }
+
+    as_container_result result = AS_CONTAINER_MISSING;
+    uint32_t i = 0;
+
+    for (; i < count; i++) {
+        result = container_get_call_typed(container, id, reflection, names[i], out);
+
+        if (names[i] != NULL) {
+            zend_string_release(names[i]);
+            names[i] = NULL;
+        }
+
+        if (result != AS_CONTAINER_MISSING) {
+            i++;
+            break;
+        }
+    }
+
+    for (; i < count; i++) {
+        if (names[i] != NULL) {
+            zend_string_release(names[i]);
+        }
+    }
+
+    return result;
+}
+
 as_container_result as_dependency_fetch(zval *source, zend_string *id, zval *callable, uint32_t index, zval *out)
 {
     if (source == NULL || id == NULL) {
@@ -217,7 +436,7 @@ as_container_result as_container_fetch_property(as_compiled_field *field, zval *
         zval id;
         ZVAL_STR(&id, field->name);
 
-        const as_container_result result = as_container_get(container, &id, &reflection, &definition);
+        const as_container_result result = as_container_fetch_typed(container, &id, &reflection, field->prop->type, &definition);
 
         zval_ptr_dtor(&reflection);
 

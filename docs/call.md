@@ -306,39 +306,40 @@ The source of the call also answers for the properties of a model it hydrates, s
 
 ### Type-hint-aware containers
 
-Because `get()` receives the `ReflectionParameter` or `ReflectionProperty` of the declaration being resolved, a `ContainerInterface` implementation can fetch the value according to the type-hint instead of the field name. The reflection exposes the declared type through `getType()`:
+A `ContainerInterface` implementation can opt into receiving the type-hint being validated by declaring an optional third parameter on `get()`:
 
-- A **simple type** (`int $name`) is resolved with a single `get()` call — the container reads the type name and returns the matching value.
-- A **union type** (`int|string $name`) lets the container try each arm in turn — it inspects `ReflectionUnionType::getTypes()` and returns the first arm it can satisfy.
-- An **intersection type** (`Countable&IteratorAggregate $name`) is resolved with a single `get()` call — the value must satisfy every member, so the container returns one value for the whole intersection.
+```php
+public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
+```
+
+When the third parameter is declared, `call()` hands over the name of the type arm currently being tried, and resolves the value arm by arm in validation order:
+
+- A **simple type** (`int $name`) is a single call with `'int'`.
+- A **union type** (`int|string $name`) is tried arm by arm: `get($id, $reflection, 'int')` first, then `get($id, $reflection, 'string')` when the first throws `NotFoundException`. The first arm the container serves wins, and the value still passes the usual type-hint validation. Class arms come in declaration order, then the builtin arms in the engine's coercion order (int, float, string, bool, array, object).
+- An **intersection type** (`Countable&IteratorAggregate $name`) is a single call with `null` — one call for all of its type-hints, since the value must satisfy every member.
+
+A container that declares only the two interface parameters keeps the plain calling convention: one call per lookup, no type context, no arm iteration. Existing containers are unaffected.
 
 ```php
 <?php
 use Attributes\Strictify\ContainerInterface;
-use ReflectionNamedType;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use ReflectionParameter;
 use ReflectionProperty;
-use ReflectionUnionType;
 
 $container = new class implements ContainerInterface {
-    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection, ?string $typeHint = null): mixed
     {
-        $type = $reflection->getType();
-
-        $names = $type instanceof ReflectionUnionType
-            ? array_map(fn (ReflectionNamedType $t) => $t->getName(), $type->getTypes())
-            : [$type instanceof ReflectionNamedType ? $type->getName() : (string) $type];
-
-        foreach ($names as $name) {
-            $value = $this->fetchForType($name);
-            if ($value !== null) {
-                return $value;
-            }
-        }
-
-        throw new NotFoundException("No definition for type.");
+        return match ($typeHint) {
+            'int' => 42,
+            'string' => 'hello',
+            default => throw new NotFoundException("No definition for type \"{$typeHint}\"."),
+        };
     }
 };
+
+call(fn (int $value): int => $value, [], $container);          // 42, one call with 'int'
+call(fn (int|string $v): int|string => $v, [], $container);    // 42, the 'int' arm is served first
 ```
 
 Passing anything other than an `array` or a `ContainerInterface` implementation (an integer, a plain object, a string) throws a `TypeError`.
