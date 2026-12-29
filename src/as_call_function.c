@@ -159,13 +159,18 @@ static bool validate_parameter_type(zend_function *function, uint32_t index, zen
         return true;
     }
 
-    /* The scalar arms rejected the value: a class arm of the union may still
+    /* The scalar arms rejected the value: a class arm of the hint may still
      * accept it. In loose mode an enum arm coerces a scalar the same way
      * validate() coerces a model property — backed enums take their backing
-     * value, pure enums take the case name. */
-    if (!configs->strict && value_type != IS_NULL && ZEND_TYPE_HAS_LIST(arg_info->type)) {
+     * value, pure enums take the case name.
+     *
+     * ZEND_TYPE_FOREACH covers both encodings of a class arm sharing the hint
+     * with builtin arms: a type list (several class arms) and a single class
+     * name carrying a builtin mask (one class arm, e.g. int|Status). */
+    if (!configs->strict && value_type != IS_NULL) {
+        const zend_type type = arg_info->type;
         const zend_type *arm;
-        ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(arg_info->type), arm)
+        ZEND_TYPE_FOREACH(type, arm)
         {
             if (!ZEND_TYPE_HAS_NAME(*arm)) {
                 continue;
@@ -181,7 +186,7 @@ static bool validate_parameter_type(zend_function *function, uint32_t index, zen
                 return true;
             }
         }
-        ZEND_TYPE_LIST_FOREACH_END();
+        ZEND_TYPE_FOREACH_END();
     }
 
     as_property_info property = {
