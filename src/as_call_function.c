@@ -47,12 +47,13 @@ typedef struct {
  * The class arms of a parameter type hint, resolved once before a value is
  * looked up.
  *
- * $model is the single BaseModel arm to hydrate: the class of a plain class
- * hint, or the only model arm of a union. $missing owns the class names of a
- * hint no non-null value can satisfy, so the caller can report them.
+ * $models holds the BaseModel arms in hydration order. $missing owns the
+ * class names of a hint no non-null value can satisfy, so the caller can
+ * report them.
  */
 typedef struct {
-    zend_class_entry *model;
+    zend_class_entry **models;
+    uint32_t model_count;
     bool model_from_union;
     zval missing;
     bool unsatisfiable;
@@ -69,6 +70,8 @@ static zend_string *parameter_field_name(const zend_function *function, uint32_t
 static void hint_init(as_parameter_hint *hint);
 static void hint_release(as_parameter_hint *hint);
 static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_entry *scope, as_parameter_hint *hint);
+static bool order_union_model_arms(const zend_function *function, uint32_t index, as_parameter_hint *hint);
+static bool capture_union_validation_error(const as_parameter_hint *hint, zval *error);
 static bool report_missing_class_error(const zend_function *function, uint32_t index, zend_string *field_name, zval *class_names, const char *raw_name, const char *callable_name);
 static bool report_missing_argument_error(const zend_function *function, uint32_t index, zend_string *field_name, const char *raw_name, size_t raw_name_len, const char *callable_name);
 static void as_dependency_release(as_dependency *dependency);
@@ -670,14 +673,9 @@ static bool union_satisfiable(zend_type type, zend_class_entry *scope, zval *mis
     return satisfiable;
 }
 
-/*
- * The only BaseModel arm of a union, or NULL when it names none or more than
- * one: an array payload then hydrates one model without ambiguity.
- */
-static zend_class_entry *union_model_arm(zend_type type, zend_class_entry *scope)
+/* The direct BaseModel arms of a union, in hydration order. */
+static void union_model_arms(zend_type type, zend_class_entry *scope, as_parameter_hint *hint)
 {
-    zend_class_entry *model = NULL;
-    uint32_t models = 0;
     const zend_type *arm;
 
     ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(type), arm)
@@ -689,22 +687,21 @@ static zend_class_entry *union_model_arm(zend_type type, zend_class_entry *scope
         zend_class_entry *ce = resolve_hint_class(ZEND_TYPE_NAME(*arm), scope);
 
         if (EG(exception) != NULL) {
-            return NULL;
+            return;
         }
 
         if (ce != NULL && instanceof_function(ce, AS_BaseModel_ce)) {
-            model = ce;
-            models++;
+            hint->models = erealloc(hint->models, (hint->model_count + 1) * sizeof(*hint->models));
+            hint->models[hint->model_count++] = ce;
         }
     }
     ZEND_TYPE_LIST_FOREACH_END();
-
-    return models == 1 ? model : NULL;
 }
 
 static void hint_init(as_parameter_hint *hint)
 {
-    hint->model = NULL;
+    hint->models = NULL;
+    hint->model_count = 0;
     hint->model_from_union = false;
     hint->unsatisfiable = false;
     hint->nullable = false;
@@ -713,15 +710,83 @@ static void hint_init(as_parameter_hint *hint)
 
 static void hint_release(as_parameter_hint *hint)
 {
+    if (hint->models != NULL) {
+        efree(hint->models);
+        hint->models = NULL;
+        hint->model_count = 0;
+    }
+
     if (Z_TYPE(hint->missing) != IS_UNDEF) {
         zval_ptr_dtor(&hint->missing);
         ZVAL_UNDEF(&hint->missing);
     }
 }
 
+static bool order_union_model_arms(const zend_function *function, uint32_t index, as_parameter_hint *hint)
+{
+    if (hint->model_count < 2 || function->common.attributes == NULL) {
+        return true;
+    }
+
+    zend_attribute *attribute = zend_get_parameter_attribute_str(function->common.attributes, "attributes\\strictify\\fields\\union", sizeof("attributes\\strictify\\fields\\union") - 1, index);
+    if (attribute == NULL) {
+        return true;
+    }
+
+    uint32_t ordered = 0;
+    for (uint32_t i = 0; i < attribute->argc; i++) {
+        zval value;
+        if (zend_get_attribute_value(&value, attribute, i, function->common.scope) != SUCCESS) {
+            return false;
+        }
+
+        if (Z_TYPE(value) == IS_STRING) {
+            zend_class_entry *ce = resolve_hint_class(Z_STR(value), function->common.scope);
+            if (EG(exception) != NULL) {
+                zval_ptr_dtor(&value);
+                return false;
+            }
+
+            if (ce != NULL) {
+                for (uint32_t j = ordered; j < hint->model_count; j++) {
+                    if (hint->models[j] != ce) {
+                        continue;
+                    }
+
+                    zend_class_entry *swap = hint->models[ordered];
+                    hint->models[ordered] = hint->models[j];
+                    hint->models[j] = swap;
+                    ordered++;
+                    break;
+                }
+            }
+        }
+
+        zval_ptr_dtor(&value);
+    }
+
+    return true;
+}
+
+static bool capture_union_validation_error(const as_parameter_hint *hint, zval *error)
+{
+    if (!hint->model_from_union || hint->model_count < 2 || EG(exception) == NULL || !instanceof_function(EG(exception)->ce, class_AS_Exceptions_ValidationException)) {
+        return false;
+    }
+
+    if (Z_TYPE_P(error) != IS_UNDEF) {
+        zval_ptr_dtor(error);
+    }
+
+    ZVAL_OBJ_COPY(error, EG(exception));
+    zend_clear_exception();
+
+    return true;
+}
+
 /*
  * Resolves the class arms of a userland parameter type hint before any value is
- * looked up: the model to hydrate and the class names that do not exist.
+ * looked up: the models to hydrate and the class names that do not exist.
  *
  * A hint no non-null value can satisfy is reported instead of passing the raw
  * payload to the callable, which would only make the engine raise a TypeError
@@ -746,8 +811,8 @@ static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_ent
 
         if (satisfiable) {
             if (!intersection && EG(exception) == NULL) {
-                hint->model = union_model_arm(type, scope);
-                hint->model_from_union = hint->model != NULL;
+                union_model_arms(type, scope, hint);
+                hint->model_from_union = hint->model_count > 0;
             }
 
             zval_ptr_dtor(&missing);
@@ -776,7 +841,9 @@ static void resolve_parameter_hint(const zend_arg_info *arg_info, zend_class_ent
 
     if (ce != NULL) {
         if (instanceof_function(ce, AS_BaseModel_ce)) {
-            hint->model = ce;
+            hint->models = emalloc(sizeof(*hint->models));
+            hint->models[0] = ce;
+            hint->model_count = 1;
             hint->model_from_union = builtin_arm;
         }
         return;
@@ -1126,10 +1193,12 @@ typedef enum {
  * the constraint attributes of $index in $function.
  */
 static as_model_argument_result model_argument(
-    as_params *params, as_dependencies *dependencies, zend_function *function, uint32_t index, zend_string *field_name, zend_class_entry *ce, bool union_arm, as_arguments *arguments, const char *raw_name,
-    size_t raw_name_len, const as_model_configs_properties *configs
+    as_params *params, as_dependencies *dependencies, zend_function *function, uint32_t index, zend_string *field_name, as_parameter_hint *hint, as_arguments *arguments, const char *raw_name, size_t raw_name_len,
+    const as_model_configs_properties *configs
 )
 {
+    const bool union_arm = hint->model_from_union;
+    zend_class_entry *ce = hint->models[0];
     zval *raw = params_named(params, field_name);
 
     if (raw == NULL) {
@@ -1245,35 +1314,75 @@ static as_model_argument_result model_argument(
         return AS_MODEL_ARGUMENT_FAILED;
     }
 
-    zval model;
-    object_init_ex(&model, ce);
-    if (UNEXPECTED(EG(exception) != NULL)) {
-        zval_ptr_dtor(&model);
+    const bool try_each_model = union_arm && hint->model_count > 1;
+    if (try_each_model && !order_union_model_arms(function, index, hint)) {
         if (has_dependency) {
             zval_ptr_dtor(&dependency);
         }
         return AS_MODEL_ARGUMENT_FAILED;
     }
 
-    const zend_result hydrated = as_hydrate_model(raw, &model, field_name);
+    as_model_argument_result result = AS_MODEL_ARGUMENT_FAILED;
+    zval validation_error;
+    ZVAL_UNDEF(&validation_error);
+
+    for (uint32_t i = 0; i < hint->model_count; i++) {
+        ce = hint->models[i];
+        zval model;
+        object_init_ex(&model, ce);
+        if (UNEXPECTED(EG(exception) != NULL)) {
+            zval_ptr_dtor(&model);
+            break;
+        }
+
+        zval raw_copy;
+        ZVAL_UNDEF(&raw_copy);
+        zval *attempt_raw = raw;
+        if (try_each_model) {
+            ZVAL_COPY(&raw_copy, raw);
+            attempt_raw = &raw_copy;
+        }
+
+        const zend_result hydrated = as_hydrate_model(attempt_raw, &model, field_name);
+        if (Z_TYPE(raw_copy) != IS_UNDEF) {
+            zval_ptr_dtor(&raw_copy);
+        }
+
+        if (hydrated == FAILURE) {
+            zval_ptr_dtor(&model);
+            if (capture_union_validation_error(hint, &validation_error)) {
+                continue;
+            }
+            break;
+        }
+
+        if (!validate_parameter(function, index, field_name, &model, configs, !has_dependency)) {
+            zval_ptr_dtor(&model);
+            if (capture_union_validation_error(hint, &validation_error)) {
+                continue;
+            }
+            break;
+        }
+
+        arguments_push(arguments, &model, raw_name, raw_name_len);
+        zval_ptr_dtor(&model);
+        result = AS_MODEL_ARGUMENT_PUSHED;
+        break;
+    }
+
     if (has_dependency) {
         zval_ptr_dtor(&dependency);
     }
 
-    if (hydrated == FAILURE) {
-        zval_ptr_dtor(&model);
-        return AS_MODEL_ARGUMENT_FAILED;
+    if (result == AS_MODEL_ARGUMENT_PUSHED || EG(exception) != NULL) {
+        if (Z_TYPE(validation_error) != IS_UNDEF) {
+            zval_ptr_dtor(&validation_error);
+        }
+    } else if (Z_TYPE(validation_error) != IS_UNDEF) {
+        zend_throw_exception_object(&validation_error);
     }
 
-    if (!validate_parameter(function, index, field_name, &model, configs, !has_dependency)) {
-        zval_ptr_dtor(&model);
-        return AS_MODEL_ARGUMENT_FAILED;
-    }
-
-    arguments_push(arguments, &model, raw_name, raw_name_len);
-    zval_ptr_dtor(&model);
-
-    return AS_MODEL_ARGUMENT_PUSHED;
+    return result;
 }
 
 /*
@@ -1390,8 +1499,8 @@ static bool build_call_arguments(zend_function *function, zval *params_source, a
                 break;
             }
 
-            if (hint.model != NULL) {
-                const as_model_argument_result model_result = model_argument(&params, dependencies, function, i, field_name, hint.model, hint.model_from_union, arguments, raw_name, raw_name_len, configs);
+            if (hint.model_count > 0) {
+                const as_model_argument_result model_result = model_argument(&params, dependencies, function, i, field_name, &hint, arguments, raw_name, raw_name_len, configs);
                 if (model_result == AS_MODEL_ARGUMENT_FAILED) {
                     result = false;
                     break;

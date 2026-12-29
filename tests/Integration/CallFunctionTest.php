@@ -42,6 +42,23 @@ class CallFunctionUser extends BaseModel
     public string $name;
 }
 
+class CallFunctionPost extends BaseModel
+{
+    public string $title;
+
+    protected function beforeValidation(array $rawData, ModelConfigs $configs): array
+    {
+        $rawData['name'] = 'changed';
+
+        return $rawData;
+    }
+}
+
+class CallFunctionCategory extends BaseModel
+{
+    public string $name;
+}
+
 #[ModelConfigs(strict: false)]
 class CallFunctionLooseUser extends BaseModel
 {
@@ -517,6 +534,48 @@ describe('call function type hints', function () {
         ]);
 
         expect($result)->toBe('Andre');
+    });
+
+    it('hydrates later model arms from the original payload', function () {
+        $result = call(
+            fn (CallFunctionPost|CallFunctionCategory $value): string => $value::class.':'.$value->name,
+            ['value' => ['name' => 'News']],
+        );
+
+        expect($result)->toBe(CallFunctionCategory::class.':News');
+    });
+
+    it('uses native declaration order when multiple model arms accept the payload', function () {
+        $payload = ['value' => ['title' => 'Hello', 'name' => 'News']];
+        $postFirst = fn (CallFunctionPost|CallFunctionCategory $value): string => $value::class;
+        $categoryFirst = fn (CallFunctionCategory|CallFunctionPost $value): string => $value::class;
+
+        expect(call($postFirst, $payload))->toBe(CallFunctionPost::class)
+            ->and(call($categoryFirst, $payload))
+            ->toBe(CallFunctionCategory::class);
+    });
+
+    it('prefers the Union attribute arm order for model hydration', function () {
+        $result = call(
+            fn (
+                #[Union(CallFunctionCategory::class, CallFunctionPost::class)]
+                CallFunctionPost|CallFunctionCategory $value,
+            ): string => $value::class,
+            ['value' => ['title' => 'Hello', 'name' => 'News']],
+        );
+
+        expect($result)->toBe(CallFunctionCategory::class);
+    });
+
+    it('throws a ValidationException when no model arm accepts the payload', function () {
+        try {
+            call(fn (CallFunctionPost|CallFunctionCategory $value) => $value, ['value' => []]);
+            expect(false)->toBeTrue('expected a ValidationException');
+        } catch (ValidationException $e) {
+            expect($e->getErrors())->toBe([
+                'value.name' => ['Field is required'],
+            ]);
+        }
     });
 
     it('passes a value of another arm of a union hint through', function () {

@@ -59,7 +59,7 @@ echo call('contact', ['form' => ['email' => 'a@b.c']]), "\n"; // a@b.c
 
 A required parameter with no source at all, or with a source that is neither an array nor an instance of the model class, reports `Must be <model class>` under its field name. An optional one falls back to its declared default instead, and a `null` source satisfies a nullable hint. Errors raised while hydrating a parameter carry that field name as a dot-notation prefix: `user.age` for the model parameter `$user`, `form.age` for one declared `#[Alias('form')]`.
 
-A union hint that names exactly one `BaseModel` arm hydrates it: `Contact|Unknown $value` reads a params array like `Contact $value`. A payload that belongs to another arm of the hint is passed through untouched.
+A union hint tries each direct `BaseModel` arm until one hydrates successfully. Native type-hint declaration order applies by default, and the arm order of a `#[Union]` attribute takes precedence. The first successful arm wins. A payload that belongs to another arm of the hint is passed through untouched. If no model arm accepts an array payload, `call()` throws the last arm's `ValidationException`.
 
 A type hint that names a class which does not exist can never be satisfied, so the parameter reports it instead of passing the raw payload to the callable. The check covers every arm of a union, an intersection and a DNF group, one message per missing class:
 
