@@ -165,6 +165,15 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- A dependency factory union with exactly one direct `BaseModel` arm hydrates an array definition into that model. Other arms still receive non-array definitions.
+
+  ```php
+  $definitions = [
+      'post' => ['title' => 'Hello'],
+      'value' => fn (stdClass|Post $post) => $post,
+  ];
+  ```
+
 - `call()` tries each direct `BaseModel` arm of a union until one hydrates successfully. Native type-hint declaration order applies by default. The arm order of `#[Union]` takes precedence. The first successful arm wins. If no arm accepts the payload, the last `ValidationException` is thrown.
 
   ```php

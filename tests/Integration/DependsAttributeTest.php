@@ -373,6 +373,38 @@ it('hydrates a model definition of a factory parameter', function () {
     expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('ok');
 });
 
+it('hydrates the only model arm of a factory union', function () {
+    $definitions = [
+        'post' => ['name' => 'union'],
+        'value' => fn (\stdClass|DependsFactoryModel $post): string => $post->name,
+    ];
+
+    expect(call(fn (#[Depends] string $value): string => $value, [], $definitions))->toBe('union');
+});
+
+it('hydrates a model arm alongside builtin arms without taking scalar definitions', function () {
+    $model = call(
+        fn (#[Depends] string $value): string => $value,
+        [],
+        [
+            'post' => ['name' => 'builtin'],
+            'value' => fn (int|DependsFactoryModel $post): string => $post->name,
+        ],
+    );
+
+    $scalar = call(
+        fn (#[Depends] int|DependsFactoryModel $value) => $value,
+        [],
+        [
+            'post' => '30',
+            'value' => fn (int|DependsFactoryModel $post) => $post,
+        ],
+        strict: false,
+    );
+
+    expect($model)->toBe('builtin')->and($scalar)->toBe(30);
+});
+
 it('hydrates the nested models of a factory parameter definition', function () {
     $definitions = [
         'post' => ['name' => 'parent', 'child' => ['name' => 'kid']],
