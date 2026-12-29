@@ -165,6 +165,13 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
+- `call()` tries each direct `BaseModel` arm of a union until one hydrates successfully. Native type-hint declaration order applies by default. The arm order of `#[Union]` takes precedence. The first successful arm wins. If no arm accepts the payload, the last `ValidationException` is thrown.
+
+  ```php
+  call(fn (Post|Category $payload) => $payload, ['payload' => ['name' => 'News']]);
+  // returns Category, after Post rejects the payload
+  ```
+
 - `call()` coerces a scalar to an enum arm of a union type hint, the same way `validate()` coerces a model property. Backed enums accept their backing value, pure enums accept the case name. This runs in both strict and loose mode, matching the model-property behavior.
 
   ```php

@@ -206,6 +206,7 @@ void as_call_before_validation_hook(zval *model, zval *raw_data, zval *configs)
     }
 
     if (Z_TYPE(before_validation_result) == IS_ARRAY) {
+        zval_ptr_dtor(raw_data);
         ZVAL_COPY(raw_data, &before_validation_result);
     }
 
