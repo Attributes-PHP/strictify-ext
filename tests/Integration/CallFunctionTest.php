@@ -599,13 +599,15 @@ describe('call function enum union coercion', function () {
         );
     })->throws(ValidationException::class);
 
-    it('rejects a scalar for an enum arm in strict mode', function () {
-        call(
+    it('coerces a string backing value to an enum arm in strict mode, like validate()', function () {
+        $result = call(
             fn (int|EnumStrTwoValues $value): int|EnumStrTwoValues => $value,
             ['value' => 'one'],
             strict: true,
         );
-    })->throws(ValidationException::class);
+
+        expect($result)->toBe(EnumStrTwoValues::One);
+    });
 });
 
 describe('call function dependencies', function () {

@@ -165,7 +165,7 @@ All notable changes to Strictify are documented here, newest first. See the [ins
 
 ### Changed
 
-- `call()` coerces a scalar to an enum arm of a union type hint in loose mode, the same way `validate()` coerces a model property. Backed enums accept their backing value, pure enums accept the case name. Strict mode still requires an actual enum instance.
+- `call()` coerces a scalar to an enum arm of a union type hint, the same way `validate()` coerces a model property. Backed enums accept their backing value, pure enums accept the case name. This runs in both strict and loose mode, matching the model-property behavior.
 
   ```php
   enum Status: string { case Publish = 'publish'; }
