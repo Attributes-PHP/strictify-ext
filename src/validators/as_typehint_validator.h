@@ -31,6 +31,12 @@ bool as_handle_class_by_ce(as_field *field, as_property_info *prop_info, zend_cl
 bool as_coerce_bool(as_field *field);
 
 /*
+ * Resolves a scalar to an enum case: the backing value for backed enums
+ * and the case name for pure enums. Rewrites $value in place on success.
+ */
+bool as_coerce_enum(zval *value, zend_class_entry *ce);
+
+/*
  * Whether the scalar arms of $mask accept $field->value, coercing it in place
  * when $strict is false. The caller handles null before calling this.
  */

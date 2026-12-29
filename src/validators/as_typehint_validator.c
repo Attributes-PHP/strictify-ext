@@ -61,7 +61,6 @@ void as_shutdown_typehint_validator(void)
 static zend_class_entry *resolve_single_class_type(zend_string *name, zend_class_entry *self_ce);
 static bool handle_intersection(as_field *field, as_property_info *prop_info, const zend_type *value_type);
 static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_model_configs_properties *properties, as_compiled_field *cf);
-static bool coerce_enum(zval *value, zend_class_entry *ce);
 static bool is_datetime_class(zend_class_entry *ce);
 static bool is_basemodel_class_type_hint(as_property_info *prop_info, const zend_type *property_type);
 static bool validate_intersection_group(as_field *field, as_compiled_field *cf, as_property_info *prop_info, zval *errors);
@@ -207,7 +206,7 @@ static bool coerce_datetime(zval *value, zend_class_entry *target_ce, as_model_c
  * owned by the class constants table, so the field value takes its own
  * reference.
  */
-static bool coerce_enum(zval *value, zend_class_entry *ce)
+bool as_coerce_enum(zval *value, zend_class_entry *ce)
 {
     if (Z_TYPE_P(value) == IS_OBJECT) {
         return instanceof_function(Z_OBJCE_P(value), ce);
@@ -265,7 +264,7 @@ bool as_handle_class_by_ce(as_field *field, as_property_info *prop_info, zend_cl
     ZEND_ASSERT(ce != NULL);
 
     if (ce->ce_flags & ZEND_ACC_ENUM) {
-        return coerce_enum(field->value, ce);
+        return as_coerce_enum(field->value, ce);
     }
 
     if (Z_TYPE_P(field->value) == IS_STRING && is_datetime_class(ce)) {

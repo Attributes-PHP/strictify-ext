@@ -75,6 +75,7 @@ static void as_dependency_release(as_dependency *dependency);
 static bool fetch_container_dependency(as_dependencies *dependencies, zval *id, uint32_t parameter_index, as_dependency *dependency);
 static bool fetch_dependency_by_name(as_dependencies *dependencies, zend_string *name, uint32_t parameter_index, as_dependency *dependency);
 static bool fetch_next_positional_dependency(as_dependencies *dependencies, uint32_t parameter_index, as_dependency *dependency);
+static zend_class_entry *resolve_hint_class(zend_string *name, zend_class_entry *scope);
 
 /*
  * Whether the target's arg_info uses the userland layout (zend_arg_info
@@ -156,6 +157,31 @@ static bool validate_parameter_type(zend_function *function, uint32_t index, zen
 
     if (value_type != IS_NULL && as_coerce_scalar_mask(&field, mask & ~(uint32_t)MAY_BE_NULL, configs->strict)) {
         return true;
+    }
+
+    /* The scalar arms rejected the value: a class arm of the union may still
+     * accept it. In loose mode an enum arm coerces a scalar the same way
+     * validate() coerces a model property — backed enums take their backing
+     * value, pure enums take the case name. */
+    if (!configs->strict && value_type != IS_NULL && ZEND_TYPE_HAS_LIST(arg_info->type)) {
+        const zend_type *arm;
+        ZEND_TYPE_LIST_FOREACH(ZEND_TYPE_LIST(arg_info->type), arm)
+        {
+            if (!ZEND_TYPE_HAS_NAME(*arm)) {
+                continue;
+            }
+
+            zend_class_entry *ce = resolve_hint_class(ZEND_TYPE_NAME(*arm), function->common.scope);
+
+            if (UNEXPECTED(EG(exception) != NULL)) {
+                return false;
+            }
+
+            if (ce != NULL && (ce->ce_flags & ZEND_ACC_ENUM) && as_coerce_enum(value, ce)) {
+                return true;
+            }
+        }
+        ZEND_TYPE_LIST_FOREACH_END();
     }
 
     as_property_info property = {

@@ -17,6 +17,9 @@ use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Sensitive;
 use Attributes\Strictify\Fields\Sequence;
+use Attributes\Strictify\Fields\Union;
+use Attributes\Strictify\Tests\Models\Enums\EnumBasicTwoValues;
+use Attributes\Strictify\Tests\Models\Enums\EnumStrTwoValues;
 use Attributes\Strictify\Tests\Models\LazyHydrationModel;
 use Attributes\Strictify\Type;
 use Closure;
@@ -26,6 +29,8 @@ use ReflectionParameter;
 use ReflectionProperty;
 use stdClass;
 use TypeError;
+
+use const Attributes\Strictify\T_INT;
 
 use function Attributes\Strictify\call;
 use function Attributes\Strictify\validate;
@@ -533,6 +538,74 @@ describe('call function type hints', function () {
 
         expect(call($fn, ['value' => 5]))->toBe('int:5');
     });
+});
+
+describe('call function enum union coercion', function () {
+    it('coerces a string backing value to a backed enum arm of a union in loose mode', function () {
+        $result = call(
+            fn (int|EnumStrTwoValues $value): int|EnumStrTwoValues => $value,
+            ['value' => 'one'],
+            strict: false,
+        );
+
+        expect($result)->toBe(EnumStrTwoValues::One);
+    });
+
+    it('coerces a case name to a pure enum arm of a union in loose mode', function () {
+        $result = call(
+            fn (int|EnumBasicTwoValues $value): int|EnumBasicTwoValues => $value,
+            ['value' => 'Two'],
+            strict: false,
+        );
+
+        expect($result)->toBe(EnumBasicTwoValues::Two);
+    });
+
+    it('coerces a string backing value through the Union attribute in loose mode', function () {
+        $result = call(
+            fn (#[Union(T_INT, EnumStrTwoValues::class)] int|EnumStrTwoValues $value): int|EnumStrTwoValues => $value,
+            ['value' => 'two'],
+            strict: false,
+        );
+
+        expect($result)->toBe(EnumStrTwoValues::Two);
+    });
+
+    it('keeps an exact scalar match ahead of enum coercion', function () {
+        $result = call(
+            fn (int|EnumStrTwoValues $value): int|EnumStrTwoValues => $value,
+            ['value' => 42],
+            strict: false,
+        );
+
+        expect($result)->toBe(42);
+    });
+
+    it('passes an already built enum case through', function () {
+        $result = call(
+            fn (int|EnumStrTwoValues $value): int|EnumStrTwoValues => $value,
+            ['value' => EnumStrTwoValues::Two],
+            strict: false,
+        );
+
+        expect($result)->toBe(EnumStrTwoValues::Two);
+    });
+
+    it('rejects a scalar that no arm accepts in loose mode', function () {
+        call(
+            fn (int|EnumStrTwoValues $value): int|EnumStrTwoValues => $value,
+            ['value' => 'not-a-case'],
+            strict: false,
+        );
+    })->throws(ValidationException::class);
+
+    it('rejects a scalar for an enum arm in strict mode', function () {
+        call(
+            fn (int|EnumStrTwoValues $value): int|EnumStrTwoValues => $value,
+            ['value' => 'one'],
+            strict: true,
+        );
+    })->throws(ValidationException::class);
 });
 
 describe('call function dependencies', function () {
