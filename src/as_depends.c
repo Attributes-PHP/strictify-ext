@@ -180,36 +180,53 @@ typedef enum {
 } as_argument_result;
 
 /*
- * The model class a factory parameter declares, or NULL when its hint names
- * anything else. Only a plain class hint hydrates: a union, an intersection or
- * a builtin arm keeps its definition as it is, since the engine owns those.
+ * The only direct BaseModel arm a factory parameter declares, or NULL when its
+ * hint names no model, several models or an intersection. Other arms keep
+ * their definition as it is, since the engine owns those.
  */
 static zend_class_entry *factory_parameter_model(zend_function *function, uint32_t index)
 {
-    const zend_type type = function->common.arg_info[index].type;
+    zend_type type = function->common.arg_info[index].type;
 
-    if (!ZEND_TYPE_IS_SET(type) || ZEND_TYPE_HAS_LIST(type) || !ZEND_TYPE_HAS_NAME(type)) {
+    if (!ZEND_TYPE_IS_SET(type) || ZEND_TYPE_IS_INTERSECTION(type)) {
         return NULL;
     }
 
-    zend_string *name = ZEND_TYPE_NAME(type);
-    zend_class_entry *ce;
+    zend_class_entry *model = NULL;
+    uint32_t models = 0;
+    const zend_type *arm;
 
-    if (zend_string_equals_literal_ci(name, "self")) {
-        ce = function->common.scope;
-    } else if (zend_string_equals_literal_ci(name, "parent")) {
-        ce = function->common.scope != NULL ? function->common.scope->parent : NULL;
-    } else {
-        // zend_lookup_class_ex() autoloads, so a model the run has not loaded
-        // yet still hydrates
-        ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
+    ZEND_TYPE_FOREACH(type, arm)
+    {
+        if (ZEND_TYPE_IS_INTERSECTION(*arm) || !ZEND_TYPE_HAS_NAME(*arm)) {
+            continue;
+        }
+
+        zend_string *name = ZEND_TYPE_NAME(*arm);
+        zend_class_entry *ce;
+
+        if (zend_string_equals_literal_ci(name, "self")) {
+            ce = function->common.scope;
+        } else if (zend_string_equals_literal_ci(name, "parent")) {
+            ce = function->common.scope != NULL ? function->common.scope->parent : NULL;
+        } else {
+            // zend_lookup_class_ex() autoloads, so a model the run has not loaded
+            // yet still hydrates
+            ce = zend_lookup_class_ex(name, NULL, ZEND_FETCH_CLASS_DEFAULT);
+        }
+
+        if (EG(exception) != NULL) {
+            return NULL;
+        }
+
+        if (ce != NULL && instanceof_function(ce, AS_BaseModel_ce)) {
+            model = ce;
+            models++;
+        }
     }
+    ZEND_TYPE_FOREACH_END();
 
-    if (EG(exception) != NULL || ce == NULL || !instanceof_function(ce, AS_BaseModel_ce)) {
-        return NULL;
-    }
-
-    return ce;
+    return models == 1 ? model : NULL;
 }
 
 /*
