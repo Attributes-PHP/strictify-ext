@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration\Constraints;
 
+use Attribute;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
@@ -14,7 +15,7 @@ use RuntimeException;
 use function Attributes\Strictify\validate;
 
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
-final class Even implements Constraint
+final class UserlandEven implements Constraint
 {
     public function validate(mixed $value): bool
     {
@@ -98,7 +99,7 @@ final class Throwing implements Constraint
 describe('userland constraints', function () {
     it('applies a userland constraint to a model property', function () {
         $model = new class extends BaseModel {
-            #[Even]
+            #[UserlandEven]
             public int $value;
         };
 
@@ -146,7 +147,7 @@ describe('userland constraints', function () {
 
     it('collects errors with builtin constraints in declaration order', function () {
         $model = new class extends BaseModel {
-            #[Min(3), Even]
+            #[Min(3), UserlandEven]
             public int $value;
         };
 
@@ -163,7 +164,7 @@ describe('userland constraints', function () {
 
     it('keeps failing values out of the model', function () {
         $model = new class extends BaseModel {
-            #[Even]
+            #[UserlandEven]
             public $value;
         };
         $model->value = 'sentinel';
@@ -179,7 +180,7 @@ describe('userland constraints', function () {
     it('reports the error under the resolved alias name', function () {
         $model = new class extends BaseModel {
             #[Alias('even_value')]
-            #[Even]
+            #[UserlandEven]
             public int $value;
         };
 
@@ -224,7 +225,7 @@ describe('userland constraints', function () {
     it('ignores attribute classes that do not implement Constraint', function () {
         $model = new class extends BaseModel {
             #[\Some\Documentation\Attribute\That\Does\Not\Exist]
-            #[Even]
+            #[UserlandEven]
             public int $value;
         };
 

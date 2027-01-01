@@ -110,12 +110,16 @@ describe('validate function hook handling', function () {
             {
                 expect($rawData)->toBe($this->expectedRawData);
 
+                $this->calledBeforeValidation = true;
+
                 return $rawData;
             }
 
             public function afterValidation(array $rawData, ModelConfigs $configs): void
             {
                 expect($rawData)->toBe($this->expectedRawData);
+
+                $this->calledAfterValidation = true;
             }
 
             public function getExpectedRawData(): array
@@ -125,6 +129,8 @@ describe('validate function hook handling', function () {
         };
 
         validate($model->getExpectedRawData(), $model);
+        expect($model->calledBeforeValidation)->toBeTrue();
+        expect($model->calledAfterValidation)->toBeTrue();
     });
 
     it('changes raw data in beforeValidation', function () {

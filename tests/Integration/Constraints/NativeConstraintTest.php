@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration\Constraints;
 
+use Attribute;
 use Attributes\Strictify\Fields\BaseConstraint;
 use Attributes\Strictify\Fields\Constraint;
 use Attributes\Strictify\Fields\Field;

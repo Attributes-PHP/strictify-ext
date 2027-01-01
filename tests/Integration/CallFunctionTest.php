@@ -227,10 +227,6 @@ describe('call function model hydration', function () {
         expect($result)->toBe(30);
     });
 
-    it('is strict by default like validate', function () {
-        call(fn (CallFunctionStrictUser $user): int => $user->age, ['user' => ['age' => '30']]);
-    })->throws(ValidationException::class);
-
     it('reports field errors through ValidationException like validate', function () {
         try {
             call(fn (CallFunctionStrictUser $user): int => $user->age, ['user' => ['age' => '30']]);

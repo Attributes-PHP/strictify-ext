@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration\Constraints;
 
+use Attribute;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\ModelConfigs;
