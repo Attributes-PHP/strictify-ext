@@ -475,7 +475,7 @@ describe('Union declared directly on a non-array property', function () {
         }
     });
 
-    it('throws a ValueError for an array value instead of treating the arms as an element spec', function () {
+    it('throws an InvalidBaseModelException for an array value instead of treating the arms as an element spec', function () {
         $model = new class extends BaseModel {
             #[Union(Type::int, Type::string)]
             public mixed $example;
@@ -487,7 +487,7 @@ describe('Union declared directly on a non-array property', function () {
         'Union cannot be applied directly to array values; use Sequence(of: new Union(...)) or Dict(of: ...) instead.',
     );
 
-    it('throws a ValueError when declared directly on an array property', function () {
+    it('throws an InvalidBaseModelException when declared directly on an array property', function () {
         $model = new class extends BaseModel {
             #[Union(Type::int)]
             public array $values;
@@ -498,7 +498,7 @@ describe('Union declared directly on a non-array property', function () {
 });
 
 describe('array attribute placement rules', function () {
-    it('throws a ValueError for Sequence on a non-array-like property', function () {
+    it('throws an InvalidBaseModelException for Sequence on a non-array-like property', function () {
         $model = new class extends BaseModel {
             #[Sequence(Type::int)]
             public int $count;
@@ -510,7 +510,7 @@ describe('array attribute placement rules', function () {
         'Sequence/Dict/Intersection can only be declared on array-like properties',
     );
 
-    it('throws a ValueError for Dict on a union property without an array arm', function () {
+    it('throws an InvalidBaseModelException for Dict on a union property without an array arm', function () {
         $model = new class extends BaseModel {
             #[Dict(key: T_INT, of: T_STRING)]
             public int|float $ratio;

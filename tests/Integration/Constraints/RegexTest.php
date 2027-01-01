@@ -58,14 +58,14 @@ describe('Regex validation', function () {
         }
     })->with(['ABC', 'abc1', 'a b', '']);
 
-    it('reports an error for non-string values', function () {
+    it('reports an error for non-string values', function (mixed $value) {
         $model = new class extends BaseModel {
             #[Regex('/x/')]
             public mixed $value;
         };
 
         try {
-            validate(['value' => 123], $model);
+            validate(['value' => $value], $model);
             expect(false)->toBeTrue();
         } catch (ValidationException $e) {
             expect($e->getErrors())->toBe(['value' => ["Must match the pattern '/x/'"]]);
@@ -75,9 +75,10 @@ describe('Regex validation', function () {
         42.5,
         true,
         false,
-        null,
         [[123]],
         new \stdClass,
+        // null is excluded: on a mixed property the engine treats it as
+        // absent and never runs the constraint, so it cannot error here.
     ]);
 
     it('rejects a pattern that does not compile when the field is first compiled', function () {

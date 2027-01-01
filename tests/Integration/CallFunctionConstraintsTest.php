@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Attributes\Strictify\Tests\Integration;
 
+use Attribute;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\InvalidBaseModelException;
 use Attributes\Strictify\Exceptions\ValidationException;

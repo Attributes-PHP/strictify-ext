@@ -13,7 +13,7 @@ describe('call() edge cases', function () {
         expect(call('strtoupper', [], ['abc']))->toBe('ABC');
     });
 
-    it('calls a closure with named params', function () {
+    it('calls a closure with positional dependencies', function () {
         $fn = static fn (int $a, int $b): int => $a + $b;
 
         expect(call($fn, [], [2, 3]))->toBe(5);

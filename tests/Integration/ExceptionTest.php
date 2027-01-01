@@ -30,7 +30,7 @@ it('exposes StrictifyThrowable as the shared marker', function () {
         ->toBeFalse();
 });
 
-it('throws ValidationException from the Exception branch', function () {
+it('ValidationException extends Exception and implements StrictifyThrowable', function () {
     $exception = new ValidationException(['number' => 'Invalid number']);
 
     expect($exception)->toBeInstanceOf(Exception::class)
@@ -42,7 +42,7 @@ it('throws ValidationException from the Exception branch', function () {
         ->toBe(['number' => 'Invalid number']);
 });
 
-it('throws InvalidBaseModelException from the Error branch', function () {
+it('InvalidBaseModelException extends Error and implements StrictifyThrowable', function () {
     $exception = new InvalidBaseModelException('Testing');
 
     expect($exception)->toBeInstanceOf(Error::class)
@@ -55,7 +55,7 @@ it('throws InvalidBaseModelException from the Error branch', function () {
         ->toBe('Testing');
 });
 
-it('throws MaxDepthException from the Error branch', function () {
+it('MaxDepthException extends Error and implements StrictifyThrowable', function () {
     $exception = new MaxDepthException('Testing');
 
     expect($exception)->toBeInstanceOf(Error::class)
@@ -65,7 +65,7 @@ it('throws MaxDepthException from the Error branch', function () {
         ->toBe('Testing');
 });
 
-it('throws CallException from the ArgumentCountError branch', function () {
+it('CallException extends ArgumentCountError and implements StrictifyThrowable', function () {
     $exception = new CallException('Testing');
 
     expect($exception)->toBeInstanceOf(ArgumentCountError::class)
